@@ -15,6 +15,7 @@ import {
   buildFieldReminderMessage,
   getDueFieldReminders,
 } from "@/lib/slack/field-reminders";
+import { deletePriorFieldReminderMessage } from "@/lib/slack/reminder-cleanup";
 import {
   createFieldReminder,
   dismissFieldReminder,
@@ -211,6 +212,19 @@ export async function sendSlackFieldReminders(
         continue;
       }
       if (open) {
+        // Same freshness ask — remove the prior Slack post before posting a replacement.
+        try {
+          await deletePriorFieldReminderMessage({
+            channelId: context.channelId,
+            threadTs: open.slackThreadTs,
+          });
+        } catch (error) {
+          console.warn("Slack prior field-reminder delete failed", {
+            caseNumber: record.shared.caseNumber,
+            fieldKey,
+            error,
+          });
+        }
         await dismissFieldReminder(open.id, record.shared.id, "Replaced by new field reminder");
       }
 

@@ -5,6 +5,7 @@ import { syncSlackChannelsFromGoogleSheetIfConfigured } from "@/lib/google/sheet
 import { renameQuoContactsWithLanguageIfConfigured } from "@/lib/quo/rename-contacts";
 import { sendSlackFieldReminders } from "@/lib/slack/field-reminder-notify";
 import { sendSlackMissingFieldNotices } from "@/lib/slack/missing-field-notify";
+import { cleanupStaleCompletenessFreshnessPosts } from "@/lib/slack/reminder-cleanup";
 import { sendSettledUndisbursedSlackNotices } from "@/lib/slack/settled-undisbursed-notify";
 import { processDailyPulseRecap } from "@/lib/slack/stage-confirmation";
 import { promoteOnboardingToTreatment } from "@/lib/slack/stage-workflow";
@@ -21,6 +22,7 @@ export type DailyJobStep =
   | "dailyPulse"
   | "missingFields"
   | "fieldReminders"
+  | "slackReminderCleanup"
   | "settledUndisbursed"
   | "smsTimeTriggers"
   | "all";
@@ -66,6 +68,13 @@ async function runMissingFields(options: DailyJobOptions) {
     forceSend: force && Boolean(options.caseNumber?.trim()),
     dryRun: options.dryRun,
     settings,
+  });
+}
+
+async function runSlackReminderCleanup(options: DailyJobOptions) {
+  return cleanupStaleCompletenessFreshnessPosts({
+    olderThanDays: 30,
+    dryRun: options.dryRun,
   });
 }
 
@@ -296,6 +305,27 @@ export async function runDailyCronGroup(group: DailyCronGroup, options: DailyJob
     };
   }
 
+  if (group === "slackReminderCleanup") {
+    const cleanupResult = await runDailyJobStep("slackReminderCleanup", () => runSlackReminderCleanup(options));
+    if (cleanupResult.error) errors.push(cleanupResult.error);
+
+    return {
+      ok: errors.length === 0,
+      group,
+      slackReminderCleanup:
+        cleanupResult.data ??
+        ({
+          channelsScanned: 0,
+          candidates: 0,
+          deleted: 0,
+          failed: 0,
+          dryRun: Boolean(options.dryRun),
+          error: cleanupResult.error?.error,
+        } as const),
+      errors: errors.length > 0 ? errors : undefined,
+    };
+  }
+
   if (group === "settledUndisbursed") {
     const settledUndisbursedResult = await runDailyJobStep("settledUndisbursed", () =>
       runSettledUndisbursed(options),
@@ -373,6 +403,11 @@ export async function runDailyJob(step: DailyJobStep, options: DailyJobOptions =
     const fieldRemindersResult = await runDailyJobStep("fieldReminders", () => runFieldReminders(options));
     if (fieldRemindersResult.error) errors.push(fieldRemindersResult.error);
 
+    const slackReminderCleanupResult = await runDailyJobStep("slackReminderCleanup", () =>
+      runSlackReminderCleanup(options),
+    );
+    if (slackReminderCleanupResult.error) errors.push(slackReminderCleanupResult.error);
+
     const settledUndisbursedResult = await runDailyJobStep("settledUndisbursed", () =>
       runSettledUndisbursed(options),
     );
@@ -388,6 +423,7 @@ export async function runDailyJob(step: DailyJobStep, options: DailyJobOptions =
     const slackRan = Boolean(
       missingFieldsResult.data ||
         fieldRemindersResult.data ||
+        slackReminderCleanupResult.data ||
         settledUndisbursedResult.data ||
         pulseResult.data,
     );
@@ -416,6 +452,16 @@ export async function runDailyJob(step: DailyJobStep, options: DailyJobOptions =
       fieldReminders:
         fieldRemindersResult.data ??
         ({ posted: 0, skipped: 0, fields: 0, error: fieldRemindersResult.error?.error } as const),
+      slackReminderCleanup:
+        slackReminderCleanupResult.data ??
+        ({
+          channelsScanned: 0,
+          candidates: 0,
+          deleted: 0,
+          failed: 0,
+          dryRun,
+          error: slackReminderCleanupResult.error?.error,
+        } as const),
       settledUndisbursed:
         settledUndisbursedResult.data ??
         ({ posted: 0, skipped: 0, eligible: 0, error: settledUndisbursedResult.error?.error } as const),
@@ -513,6 +559,14 @@ export async function runDailyJob(step: DailyJobStep, options: DailyJobOptions =
       result: result.data,
       filter: options.caseNumber ? { caseNumber: options.caseNumber, force } : null,
     };
+  }
+
+  if (step === "slackReminderCleanup") {
+    const result = await runDailyJobStep("slackReminderCleanup", () => runSlackReminderCleanup(options));
+    if (result.error) {
+      return { ok: false, step, dryRun, error: result.error.error, errors: [result.error] };
+    }
+    return { ok: true, step, dryRun, result: result.data };
   }
 
   if (step === "settledUndisbursed") {

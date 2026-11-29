@@ -15,6 +15,8 @@ const VALID_STEPS: DailyJobStep[] = [
   "dailyPulse",
   "missingFields",
   "fieldReminders",
+  "slackReminderCleanup",
+  "settledUndisbursed",
   "smsTimeTriggers",
   "all",
 ];

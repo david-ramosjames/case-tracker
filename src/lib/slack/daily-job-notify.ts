@@ -131,6 +131,17 @@ function formatAllJobLines(body: Record<string, unknown>): string[] {
     );
   }
 
+  const slackReminderCleanup = body.slackReminderCleanup as
+    | { deleted?: number; candidates?: number; channelsScanned?: number; failed?: number; error?: string }
+    | undefined;
+  if (slackReminderCleanup?.error) {
+    lines.push(`Reminder cleanup failed: ${slackReminderCleanup.error}`);
+  } else if (slackReminderCleanup) {
+    lines.push(
+      `Reminder cleanup: ${slackReminderCleanup.deleted ?? 0} deleted (${slackReminderCleanup.candidates ?? 0} candidates, ${slackReminderCleanup.channelsScanned ?? 0} channels)`,
+    );
+  }
+
   const settledUndisbursed = body.settledUndisbursed as
     | { posted?: number; skipped?: number; eligible?: number; skippedReason?: string; error?: string }
     | undefined;

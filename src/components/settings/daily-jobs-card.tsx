@@ -84,6 +84,12 @@ const JOB_ROWS: JobRow[] = [
       "Post 90-day field reminders (quarter, minimum, policy limits, etc.). Scheduled cadence is set under Slack field alerts; this manual run always sends.",
   },
   {
+    step: "slackReminderCleanup",
+    title: "Reminder cleanup",
+    description:
+      "Delete Case Tracker completeness/freshness Slack posts older than 30 days. Never deletes SMS approvals or topic-change replies.",
+  },
+  {
     step: "smsTimeTriggers",
     title: "SMS time-in-stage",
     description: "Queue Slack approvals for time-based SMS automations (e.g. LOP Care 24h after signing while in Onboarding).",
@@ -129,6 +135,14 @@ function formatJobResult(step: DailyJobStep, body: Record<string, unknown>): str
     const fieldReminders = body.fieldReminders as { posted?: number; fields?: number } | undefined;
     if (fieldReminders) {
       parts.push(`${fieldReminders.posted ?? 0} field reminder(s) (${fieldReminders.fields ?? 0} fields)`);
+    }
+    const slackReminderCleanup = body.slackReminderCleanup as
+      | { deleted?: number; candidates?: number; channelsScanned?: number }
+      | undefined;
+    if (slackReminderCleanup) {
+      parts.push(
+        `${slackReminderCleanup.deleted ?? 0} stale reminder post(s) deleted (${slackReminderCleanup.candidates ?? 0} candidates across ${slackReminderCleanup.channelsScanned ?? 0} channels)`,
+      );
     }
     const smsTimeTriggers = body.smsTimeTriggers as { queued?: number; matched?: number } | undefined;
     if (smsTimeTriggers) {
@@ -229,6 +243,10 @@ function formatJobResult(step: DailyJobStep, body: Record<string, unknown>): str
     return `Posted ${result.posted ?? 0} reminder(s)${scope} (${result.fields ?? 0} fields, ${result.skipped ?? 0} cases skipped).`;
   }
 
+  if (step === "slackReminderCleanup" && result) {
+    return `Deleted ${result.deleted ?? 0} stale completeness/freshness post(s) (${result.candidates ?? 0} candidates across ${result.channelsScanned ?? 0} channels${result.failed ? `, ${result.failed} failed` : ""}).`;
+  }
+
   if (step === "smsTimeTriggers" && result) {
     const filter = body.filter as { caseNumber?: string } | null | undefined;
     const scope = filter?.caseNumber ? ` for case ${filter.caseNumber}` : "";
@@ -276,6 +294,10 @@ function formatJobPreviewSummary(step: DailyJobStep, body: Record<string, unknow
     const filter = body.filter as { caseNumber?: string } | null | undefined;
     const scope = filter?.caseNumber ? ` for case ${filter.caseNumber}` : "";
     return `Preview: would post ${result.posted ?? 0} reminder(s)${scope} (${result.fields ?? 0} fields, ${result.skipped ?? 0} skipped). Nothing posted.`;
+  }
+
+  if (step === "slackReminderCleanup" && result) {
+    return `Preview: would delete ${result.candidates ?? 0} stale completeness/freshness post(s) across ${result.channelsScanned ?? 0} channels. Nothing deleted.`;
   }
 
   if (step === "smsTimeTriggers" && result) {

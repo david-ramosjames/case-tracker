@@ -495,6 +495,9 @@ export async function resolveSlackChannelId(channelNameOrId: string) {
 export type SlackHistoryMessage = {
   ts: string;
   text?: string;
+  user?: string;
+  bot_id?: string;
+  subtype?: string;
   blocks?: Array<Record<string, unknown>>;
   attachments?: Array<{
     text?: string;
@@ -502,6 +505,46 @@ export type SlackHistoryMessage = {
     blocks?: Array<Record<string, unknown>>;
   }>;
 };
+
+export async function deleteSlackMessage(input: { channel: string; ts: string }) {
+  if (!isSlackEnabled()) return false;
+
+  const channel = resolveSlackChannelParam(input.channel);
+  const ts = input.ts.trim();
+  if (!ts) return false;
+
+  async function attemptDelete() {
+    await reserveSlackPostSlot();
+    await slackApi<{ ok: boolean }>("chat.delete", { channel, ts });
+    return true;
+  }
+
+  try {
+    return await attemptDelete();
+  } catch (error) {
+    const message = errorMessage(error);
+    // Already gone — treat as success for cleanup idempotency.
+    if (message.includes("message_not_found")) {
+      return true;
+    }
+    if (!isNotInChannelError(error)) {
+      console.warn("Slack chat.delete failed", { channel, ts, error: message });
+      return false;
+    }
+
+    await ensureSlackChannelMembership(channel);
+    try {
+      return await attemptDelete();
+    } catch (retryError) {
+      console.warn("Slack chat.delete failed after join", {
+        channel,
+        ts,
+        error: errorMessage(retryError),
+      });
+      return false;
+    }
+  }
+}
 
 function collectRichTextElements(
   element: Record<string, unknown>,

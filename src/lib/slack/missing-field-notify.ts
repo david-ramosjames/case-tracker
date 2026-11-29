@@ -13,6 +13,7 @@ import {
 } from "@/lib/attorney-score";
 import { getSlackFieldAlertSkipReason } from "@/lib/slack/field-alert-guards";
 import { getIncompleteCompletenessLabels } from "@/lib/slack/field-reminders";
+import { deleteSameAskMissingFieldPosts } from "@/lib/slack/reminder-cleanup";
 import { type CaseRecord, type CaseTrackerSettings } from "@/lib/types";
 import { daysSince } from "@/lib/utils";
 
@@ -233,6 +234,21 @@ export async function sendSlackMissingFieldNotices(
             "_Test missing-fields notice — this case has no empty completeness fields._",
             `<${appUrl}/cases/${record.shared.id}|Open in Case Tracker>`,
           ].join("\n");
+
+    // Drop prior completeness asks with the exact same empty-fields list (noise reduction).
+    if (missing.length > 0) {
+      try {
+        await deleteSameAskMissingFieldPosts({
+          channelId: context.channelId,
+          missingFields: missing,
+        });
+      } catch (error) {
+        console.warn("Slack same-ask cleanup failed", {
+          caseNumber: record.shared.caseNumber,
+          error,
+        });
+      }
+    }
 
     const message = await postSlackMessage({ channel: context.channelId, text });
     if (!message?.ts) {

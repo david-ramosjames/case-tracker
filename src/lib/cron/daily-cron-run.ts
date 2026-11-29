@@ -10,6 +10,7 @@ export type DailyCronGroup =
   | "dailyPulse"
   | "missingFields"
   | "fieldReminders"
+  | "slackReminderCleanup"
   | "settledUndisbursed"
   | "sms";
 
@@ -22,6 +23,7 @@ export const DAILY_CRON_GROUP_ORDER: DailyCronGroup[] = [
   "dailyPulse",
   "missingFields",
   "fieldReminders",
+  "slackReminderCleanup",
   "settledUndisbursed",
   "sms",
 ];
@@ -42,6 +44,7 @@ export const DAILY_CRON_BATCHES: DailyCronGroup[][] = [
     "dailyPulse",
     "missingFields",
     "fieldReminders",
+    "slackReminderCleanup",
     "settledUndisbursed",
     "sms",
   ],
@@ -218,6 +221,7 @@ export function mergeDailyCronRunToAllResult(run: DailyCronRunState | null) {
   const pulse = run?.groups.dailyPulse;
   const missingFields = run?.groups.missingFields;
   const fieldReminders = run?.groups.fieldReminders;
+  const slackReminderCleanup = run?.groups.slackReminderCleanup;
   const sms = run?.groups.sms;
 
   return {
@@ -270,6 +274,9 @@ export function mergeDailyCronRunToAllResult(run: DailyCronRunState | null) {
     missingFields: (missingFields?.missingFields as Record<string, unknown>) ?? { posted: 0, skipped: 0 },
     fieldReminders:
       (fieldReminders?.fieldReminders as Record<string, unknown>) ?? { posted: 0, skipped: 0, fields: 0 },
+    slackReminderCleanup:
+      (slackReminderCleanup?.slackReminderCleanup as Record<string, unknown>) ??
+      ({ channelsScanned: 0, candidates: 0, deleted: 0, failed: 0, dryRun: false } as const),
     smsTimeTriggers:
       (sms?.smsTimeTriggers as Record<string, unknown>) ?? { queued: 0, matched: 0, skipped: 0, automations: 0 },
     errors: errors.length > 0 ? errors : undefined,
