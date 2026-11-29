@@ -10,8 +10,6 @@ import {
 import { isSlackEnabled } from "@/lib/slack/config";
 import { loadSlackChannelMapByCaseNumber } from "@/lib/slack/channels";
 
-const THIRTY_DAYS_SEC = 30 * 24 * 60 * 60;
-
 /** Normalize completeness empty-field labels for same-ask comparison. */
 export function normalizeMissingFieldsAsk(labels: string[]) {
   return [...labels]
@@ -33,16 +31,44 @@ export function extractEmptyFieldsAsk(text: string): string | null {
   return normalizeMissingFieldsAsk(labels);
 }
 
-/** SMS approvals + topic-change replies — never delete these. */
+/**
+ * Posts that must never be deleted by cleanup / same-ask replace:
+ * SMS approvals + follow-ups, topic changes, stage updates, pulse confirmations,
+ * comments/notes, Sources & Lit updates, and ops/admin summaries.
+ */
 export function isProtectedSlackBotPost(text: string) {
   const value = text.toLowerCase();
   return (
+    // SMS approvals + in-thread follow-ups
     value.includes("pending client sms") ||
+    value.includes("client sms sent via quo") ||
+    value.includes("could not send client sms") ||
+    // Topic-change replies
     value.includes("case tracker updated from channel topic") ||
     value.includes("could not fully apply this topic change") ||
     (value.includes("not allowed:") && value.includes("topic")) ||
     value.includes("structured topic") ||
-    value.includes("update the channel topic")
+    value.includes("update the channel topic") ||
+    // Stage updated notices
+    value.includes("case stage updated to") ||
+    // Daily pulse stage confirmations
+    value.includes("pending pulse update") ||
+    value.includes("pulse suggests:") ||
+    // Comments / notes
+    value.includes("*manager note*") ||
+    value.includes("*attorney update*") ||
+    value.includes("*risk flag*") ||
+    /\*comment\*\s+on /i.test(text) ||
+    // Sources & Litigation Detail saves
+    value.includes("sources & litigation detail updated") ||
+    value.includes("sources and litigation detail updated") ||
+    // Ops / admin (cron, saturday jobs)
+    value.includes("saturday evidence enrichment") ||
+    value.includes("missing-field notices:") ||
+    value.includes("field reminders:") ||
+    value.includes("reminder cleanup:") ||
+    value.includes("daily cron") ||
+    value.includes("settlement sync:")
   );
 }
 
@@ -66,6 +92,42 @@ export function isFreshnessReminderPost(text: string) {
   return hasFreshnessCue && (hasScore || text.includes("Open in Case Tracker"));
 }
 
+/** Legacy bundled reminder (`*Case tracker update needed*`) — eligible for 30-day cleanup only. */
+export function isLegacyCaseTrackerUpdateNeededPost(text: string) {
+  if (isProtectedSlackBotPost(text)) return false;
+  return /\*?Case tracker update needed\*?/i.test(text);
+}
+
+/** Settled — not yet disbursed progress posts. */
+export function isSettledUndisbursedPost(text: string) {
+  if (isProtectedSlackBotPost(text)) return false;
+  return /Settled\s*[—–-]\s*not yet disbursed/i.test(text);
+}
+
+/**
+ * Fingerprint of disbursement progress bullets so we only delete an exact repeat
+ * (same Release/Reductions/Check/Closing/Disbursed/Plan/quarter/status).
+ */
+export function settledUndisbursedFingerprint(text: string): string | null {
+  if (!isSettledUndisbursedPost(text)) return null;
+  const bullets = [...text.matchAll(/•\s*\*([^*]+):\*\s*([^\n]+)/g)].map(
+    (match) => `${match[1]!.trim().toLowerCase()}:${match[2]!.trim().toLowerCase()}`,
+  );
+  if (bullets.length === 0) return null;
+  return bullets.join("|");
+}
+
+/** Targets for the 30-day stale cleanup job. */
+export function isStaleCleanupTargetPost(text: string) {
+  if (!text.trim() || isProtectedSlackBotPost(text)) return false;
+  return (
+    isCompletenessAskPost(text) ||
+    isFreshnessReminderPost(text) ||
+    isLegacyCaseTrackerUpdateNeededPost(text)
+  );
+}
+
+/** @deprecated Prefer isStaleCleanupTargetPost — kept for older imports/tests. */
 export function isCompletenessOrFreshnessPost(text: string) {
   if (!text.trim() || isProtectedSlackBotPost(text)) return false;
   return isCompletenessAskPost(text) || isFreshnessReminderPost(text);
@@ -129,6 +191,41 @@ export async function deleteSameAskMissingFieldPosts(input: {
   return { deleted, matched };
 }
 
+/**
+ * Before posting a new settled-undisbursed progress notice, delete prior bot posts
+ * in the channel with the exact same progress fingerprint.
+ */
+export async function deleteSameAskSettledUndisbursedPosts(input: {
+  channelId: string;
+  messageText: string;
+  dryRun?: boolean;
+}) {
+  if (!isSlackEnabled()) return { deleted: 0, matched: 0 };
+  const channel = normalizeSlackChannelId(input.channelId);
+  if (!channel) return { deleted: 0, matched: 0 };
+
+  const askKey = settledUndisbursedFingerprint(input.messageText);
+  if (!askKey) return { deleted: 0, matched: 0 };
+
+  const botUserId = await getSlackBotUserId();
+  const history = await fetchChannelHistory(channel, { limit: 100 });
+  let matched = 0;
+  let deleted = 0;
+
+  for (const message of history) {
+    if (!message.ts || !isBotMessage(message, botUserId)) continue;
+    const text = messageText(message);
+    if (!isSettledUndisbursedPost(text) || isProtectedSlackBotPost(text)) continue;
+    if (settledUndisbursedFingerprint(text) !== askKey) continue;
+    matched += 1;
+    if (input.dryRun) continue;
+    const ok = await deleteSlackMessage({ channel, ts: message.ts });
+    if (ok) deleted += 1;
+  }
+
+  return { deleted, matched };
+}
+
 /** Delete a specific prior field-reminder Slack message when replacing it. */
 export async function deletePriorFieldReminderMessage(input: {
   channelId: string;
@@ -152,8 +249,8 @@ export type ReminderCleanupResult = {
 };
 
 /**
- * Delete Case Tracker completeness/freshness bot posts older than `olderThanDays`.
- * Skips SMS approval and topic-change messages.
+ * Delete Case Tracker completeness/freshness/legacy reminder posts older than `olderThanDays`.
+ * Never deletes protected post types (SMS, topic, stage, pulse, comments, ops).
  */
 export async function cleanupStaleCompletenessFreshnessPosts(options?: {
   olderThanDays?: number;
@@ -205,7 +302,7 @@ export async function cleanupStaleCompletenessFreshnessPosts(options?: {
       // Double-check age from ts (conversations.history latest is exclusive).
       if (Number(message.ts) >= Number(latestExclusive)) continue;
       const text = messageText(message);
-      if (!isCompletenessOrFreshnessPost(text)) continue;
+      if (!isStaleCleanupTargetPost(text)) continue;
 
       result.candidates += 1;
       if (dryRun) continue;

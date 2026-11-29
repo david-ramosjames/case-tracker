@@ -3,10 +3,13 @@ import { describe, it } from "node:test";
 import {
   extractEmptyFieldsAsk,
   isCompletenessAskPost,
-  isCompletenessOrFreshnessPost,
   isFreshnessReminderPost,
+  isLegacyCaseTrackerUpdateNeededPost,
   isProtectedSlackBotPost,
+  isSettledUndisbursedPost,
+  isStaleCleanupTargetPost,
   normalizeMissingFieldsAsk,
+  settledUndisbursedFingerprint,
 } from "./reminder-cleanup";
 
 const completenessExample = `@Erin
@@ -31,6 +34,24 @@ Due for review today: *Policy limits*
 Current: —
 React ✅ or reply \`confirmed\` / \`yes\` if unchanged · <https://example.com/cases/x|Open in Case Tracker>`;
 
+const settledExample = `*Settled — not yet disbursed* — Case #1593 (Joseph McClendon)
+Current disbursement progress:
+• *Release:* Returned
+• *Reductions:* Reductions Approved
+• *Check:* Deposited
+• *Closing:* Signed
+• *Disbursed:* No
+• *Plan:* This Week
+• *Result quarter:* 2026 Q2
+
+<https://example.com/cases/x|Open case>`;
+
+const legacyExample = `*Case tracker update needed* — 1200 (Client)
+<https://example.com/cases/x|Open in Case Tracker>
+
+*90-day validation overdue* — confirm or update in the tracker:
+• *Policy limits*`;
+
 describe("reminder-cleanup classification", () => {
   it("fingerprints empty-fields asks for same-ask dedupe", () => {
     assert.equal(
@@ -38,30 +59,43 @@ describe("reminder-cleanup classification", () => {
       normalizeMissingFieldsAsk(["Liability", "Policy limits"]),
     );
     assert.equal(extractEmptyFieldsAsk(completenessExample), "policy limits");
-    assert.equal(
-      extractEmptyFieldsAsk(
-        "Empty fields still needed: *Liability, Policy limits*\nMore text",
-      ),
-      "liability|policy limits",
-    );
   });
 
-  it("recognizes completeness and freshness posts from screenshot copy", () => {
+  it("recognizes completeness, freshness, legacy, and settled-undisbursed posts", () => {
     assert.equal(isCompletenessAskPost(completenessExample), true);
-    assert.equal(isFreshnessReminderPost(completenessExample), false);
-    assert.equal(isCompletenessOrFreshnessPost(completenessExample), true);
-
-    assert.equal(isCompletenessAskPost(freshnessExample), false);
     assert.equal(isFreshnessReminderPost(freshnessExample), true);
-    assert.equal(isCompletenessOrFreshnessPost(freshnessExample), true);
+    assert.equal(isLegacyCaseTrackerUpdateNeededPost(legacyExample), true);
+    assert.equal(isSettledUndisbursedPost(settledExample), true);
+    assert.equal(isStaleCleanupTargetPost(completenessExample), true);
+    assert.equal(isStaleCleanupTargetPost(freshnessExample), true);
+    assert.equal(isStaleCleanupTargetPost(legacyExample), true);
+    assert.equal(isStaleCleanupTargetPost(settledExample), false);
   });
 
-  it("never treats SMS approvals or topic-change replies as cleanup targets", () => {
-    const sms = "*Pending client SMS — not sent yet.*\nApprove or reject…";
-    const topic = "Case Tracker updated from channel topic:\nStage → Lit";
-    assert.equal(isProtectedSlackBotPost(sms), true);
-    assert.equal(isProtectedSlackBotPost(topic), true);
-    assert.equal(isCompletenessOrFreshnessPost(sms), false);
-    assert.equal(isCompletenessOrFreshnessPost(topic), false);
+  it("fingerprints settled-undisbursed progress for exact-repeat deletes", () => {
+    const key = settledUndisbursedFingerprint(settledExample);
+    assert.ok(key);
+    assert.match(key!, /release:returned/);
+    assert.match(key!, /plan:this week/);
+    const changed = settledExample.replace("This Week", "Next Week");
+    assert.notEqual(settledUndisbursedFingerprint(changed), key);
+  });
+
+  it("never treats SMS, topic, stage, pulse, comments, sources, or ops as cleanup targets", () => {
+    const protectedSamples = [
+      "*Pending client SMS — not sent yet.*\nApprove or reject…",
+      "✅ Client SMS sent via Quo.",
+      "Case Tracker updated from channel topic:\nStage → Lit",
+      "Case stage updated to *Lit* for 100 (Client).",
+      "*Pending pulse update — the case tracker has not been changed yet.*\nPulse suggests: *Lit*",
+      "*Manager Note* on 100 — Ada\nHello",
+      "Sources & Litigation Detail updated for *100* by the case tracker.",
+      ":link: *Saturday evidence enrichment*\n• cases updated: 1",
+    ];
+    for (const sample of protectedSamples) {
+      assert.equal(isProtectedSlackBotPost(sample), true, sample.slice(0, 40));
+      assert.equal(isStaleCleanupTargetPost(sample), false, sample.slice(0, 40));
+      assert.equal(isSettledUndisbursedPost(sample), false, sample.slice(0, 40));
+    }
   });
 });

@@ -12,6 +12,7 @@ import { resolveChannelUserMentions } from "@/lib/slack/channel-topic";
 import { fetchChannelTopic, normalizeSlackChannelId, postSlackMessage } from "@/lib/slack/client";
 import { loadSlackChannelMapByCaseNumber } from "@/lib/slack/channels";
 import { isSlackEnabled } from "@/lib/slack/config";
+import { deleteSameAskSettledUndisbursedPosts } from "@/lib/slack/reminder-cleanup";
 import { type AttorneyGoal, type CaseRecord } from "@/lib/types";
 
 /**
@@ -168,6 +169,17 @@ export async function sendSettledUndisbursedSlackNotices(
     const text = buildSettledUndisbursedProgressMessage(record, appUrl, {
       topicMentions: topicMentions || undefined,
     });
+
+    // Drop prior settled-undisbursed posts with the exact same progress snapshot.
+    try {
+      await deleteSameAskSettledUndisbursedPosts({ channelId, messageText: text });
+    } catch (error) {
+      console.warn("Slack settled-undisbursed same-ask cleanup failed", {
+        caseNumber: record.shared.caseNumber,
+        error,
+      });
+    }
+
     const message = await postSlackMessage({ channel: channelId, text });
     if (!message?.ts) {
       skipped += 1;
