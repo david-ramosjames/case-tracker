@@ -275,7 +275,7 @@ export async function cleanupStaleCompletenessFreshnessPosts(options?: {
   const channelIds = [
     ...new Set(
       [...channelMap.values()]
-        .map((row) => normalizeSlackChannelId(row.slackChannelId))
+        .map((row) => normalizeSlackChannelId(row.slackChannelId ?? ""))
         .filter((id): id is string => Boolean(id)),
     ),
   ];
