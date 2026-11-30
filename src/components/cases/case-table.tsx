@@ -815,7 +815,7 @@ export function CaseTable({
             <div className="pointer-events-none absolute right-0 top-0 z-30 h-full w-12 bg-gradient-to-l from-white to-transparent" />
             <div
               ref={tableScrollRef}
-              className="table-main-scroll max-h-[calc(100vh-23rem)] min-h-[28rem]"
+              className="table-main-scroll max-h-[calc(100dvh-12rem)] min-h-[36rem]"
               onScroll={(event) => syncScroll(event, topScrollRef)}
             >
           <Table ref={tableRef} className="min-w-[2284px] table-fixed">
