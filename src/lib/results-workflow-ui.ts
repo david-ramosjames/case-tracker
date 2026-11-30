@@ -15,9 +15,9 @@ export function coerceDisbursementPlan(value: string | null | undefined): Disbur
 }
 
 /** Days-since-settlement heat map for the Results disbursement meeting. */
-export function daysSinceSettlementTone(days: number): "green" | "orange" | "red" {
+export function daysSinceSettlementTone(days: number): "green" | "yellow" | "red" {
   if (days > 30) return "red";
-  if (days >= 23) return "orange";
+  if (days >= 23) return "yellow";
   return "green";
 }
 
@@ -25,7 +25,7 @@ export function daysSinceSettlementClass(days: number | null) {
   if (days == null) return "";
   const tone = daysSinceSettlementTone(days);
   if (tone === "red") return "bg-rose-100 font-semibold text-rose-800";
-  if (tone === "orange") return "bg-amber-100 font-semibold text-amber-900";
+  if (tone === "yellow") return "bg-yellow-200 font-semibold text-yellow-950";
   return "bg-emerald-100 font-medium text-emerald-900";
 }
 

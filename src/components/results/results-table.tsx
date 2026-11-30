@@ -578,7 +578,7 @@ export function ResultsTable({
         </div>
         {saveMessage ? <p className="mt-3 text-sm font-medium text-pink-600">{saveMessage}</p> : null}
         <p className="mt-3 text-xs text-muted-foreground">
-          Changes save automatically. Days since settlement: green &lt;23, orange 23–30, red &gt;30.
+          Changes save automatically. Days since settlement: green &lt;23, yellow 23–30, red &gt;30.
         </p>
 
         <div className="mt-4 rounded-lg border bg-white">
