@@ -79,13 +79,7 @@ export function AttorneyFieldsChecklist({
             <div className="mb-2 flex items-start justify-between gap-2">
               <div>
                 <p className="text-sm font-medium text-navy-950">{field.label}</p>
-                <p className="text-xs text-muted-foreground">
-                  {field.reviewKind === "validation_90d"
-                    ? "90-day review"
-                    : field.id === "referralFee"
-                      ? "Set once"
-                      : "Optional"}
-                </p>
+                <p className="text-xs text-muted-foreground">{field.subtitle}</p>
               </div>
               {statusBadge(getAttorneySourcedFieldStatus(record, field.id))}
             </div>

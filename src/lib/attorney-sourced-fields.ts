@@ -28,16 +28,26 @@ export type AttorneySourcedFieldMeta = {
   id: AttorneySourcedFieldId;
   label: string;
   shortLabel: string;
+  /** Short hint under the field title (required vs optional, review cadence). */
+  subtitle: string;
   reviewKind: AttorneyFieldReviewKind;
   validationFieldId?: ValidationFieldId;
 };
 
 export const ATTORNEY_SOURCED_FIELDS: AttorneySourcedFieldMeta[] = [
-  { id: "liability", label: "Liability", shortLabel: "Liability", reviewKind: "validation_90d", validationFieldId: "liability" },
+  {
+    id: "liability",
+    label: "Liability",
+    shortLabel: "Liability",
+    subtitle: "90-day review",
+    reviewKind: "validation_90d",
+    validationFieldId: "liability",
+  },
   {
     id: "targetResolutionQuarter",
     label: EXPECTED_DISBURSEMENT_QUARTER_LABEL,
     shortLabel: "Exp. disburse Q",
+    subtitle: "90-day review",
     reviewKind: "validation_90d",
     validationFieldId: "targetResolutionQuarter",
   },
@@ -45,14 +55,22 @@ export const ATTORNEY_SOURCED_FIELDS: AttorneySourcedFieldMeta[] = [
     id: "minimumValue",
     label: "Minimum value",
     shortLabel: "Minimum value",
+    subtitle: "90-day review",
     reviewKind: "validation_90d",
     validationFieldId: "minimumValue",
   },
-  { id: "referralFee", label: "Referral fee", shortLabel: "Referral fee", reviewKind: "none" },
+  {
+    id: "referralFee",
+    label: "Referral fee",
+    shortLabel: "Referral fee",
+    subtitle: "Set once",
+    reviewKind: "none",
+  },
   {
     id: "policyLimits",
     label: "Policy coverage / limits",
     shortLabel: "Policy",
+    subtitle: "90-day review",
     reviewKind: "validation_90d",
     validationFieldId: "policyLimits",
   },
@@ -60,10 +78,17 @@ export const ATTORNEY_SOURCED_FIELDS: AttorneySourcedFieldMeta[] = [
     id: "policyInfoSource",
     label: "Policy Source",
     shortLabel: "Policy Source",
+    subtitle: "Required · no 90-day review",
     reviewKind: "none",
   },
-  { id: "injuries", label: "Injuries", shortLabel: "Injuries", reviewKind: "none" },
-  { id: "caseDescription", label: "Description", shortLabel: "Description", reviewKind: "none" },
+  { id: "injuries", label: "Injuries", shortLabel: "Injuries", subtitle: "Optional", reviewKind: "none" },
+  {
+    id: "caseDescription",
+    label: "Description",
+    shortLabel: "Description",
+    subtitle: "Optional",
+    reviewKind: "none",
+  },
 ];
 
 export const ATTORNEY_SOURCED_FIELD_BY_ID = Object.fromEntries(
