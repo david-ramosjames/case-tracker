@@ -31,6 +31,8 @@ import {
   DISBURSED_STATUS_OPTIONS,
   RELEASE_STATUS_OPTIONS,
   getTargetPeriodOptions,
+  getTargetPeriodSelectOptions,
+  toStandardTargetPeriodLabel,
 } from "@/lib/case-options";
 import {
   getCommissionYearResultAmounts,
@@ -87,7 +89,11 @@ function daysSinceSettlement(record: CaseRecord, asOfYmd = chicagoTodayYmd()) {
 }
 
 type ResultPersistPatch = {
-  result: SettlementResult;
+  result?: SettlementResult;
+  trackerFields?: {
+    targetResolutionQuarter?: string | null;
+    targetResolutionQuarterValidatedAt?: string | null;
+  };
 };
 
 const SAVED_INDICATOR_MS = 2500;
@@ -166,7 +172,7 @@ export function ResultsTable({
   const topScrollRef = useRef<HTMLDivElement>(null);
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
-  const [scrollWidth, setScrollWidth] = useState(2688);
+  const [scrollWidth, setScrollWidth] = useState(2832);
   const syncScroll = useMemo(() => createSyncedHorizontalScroll(), []);
   const todayYmd = useMemo(() => chicagoTodayYmd(), []);
 
@@ -305,7 +311,7 @@ export function ResultsTable({
 
   useEffect(() => {
     function updateScrollWidth() {
-      setScrollWidth(tableRef.current?.scrollWidth ?? 2688);
+      setScrollWidth(tableRef.current?.scrollWidth ?? 2832);
     }
 
     updateScrollWidth();
@@ -381,7 +387,11 @@ export function ResultsTable({
   }
 
   function mergePersistPatch(caseId: string, patch: ResultPersistPatch) {
-    pendingPatchesRef.current.set(caseId, patch);
+    const existing = pendingPatchesRef.current.get(caseId) ?? {};
+    pendingPatchesRef.current.set(caseId, {
+      result: patch.result ?? existing.result,
+      trackerFields: { ...existing.trackerFields, ...patch.trackerFields },
+    });
   }
 
   function queuePersist(caseId: string, patch: ResultPersistPatch) {
@@ -404,6 +414,15 @@ export function ResultsTable({
       const patch = pendingPatchesRef.current.get(caseId);
       if (!patch) return;
 
+      const trackerPayload = {
+        ...(patch.result ? { result: patch.result } : {}),
+        ...(patch.trackerFields ?? {}),
+      };
+      if (Object.keys(trackerPayload).length === 0) {
+        pendingPatchesRef.current.delete(caseId);
+        return;
+      }
+
       pendingPatchesRef.current.delete(caseId);
       const snapshotBefore =
         preEditSnapshotsRef.current.get(caseId) ?? recordsRef.current.find((record) => record.shared.id === caseId);
@@ -416,8 +435,8 @@ export function ResultsTable({
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            tracker: { result: patch.result },
-            changeInput: { result: patch.result },
+            tracker: trackerPayload,
+            changeInput: trackerPayload,
             markReviewed: true,
           }),
         });
@@ -428,7 +447,8 @@ export function ResultsTable({
         }
 
         const body = (await response.json()) as { tracker?: TrackerEntry };
-        if (body.tracker) {
+        // Don't clobber newer local edits that queued while this request was in flight.
+        if (body.tracker && !pendingPatchesRef.current.has(caseId)) {
           setWorkingRecords((current) =>
             current.map((record) =>
               record.shared.id === caseId ? { ...record, tracker: body.tracker! } : record,
@@ -436,8 +456,10 @@ export function ResultsTable({
           );
         }
 
-        preEditSnapshotsRef.current.delete(caseId);
-        markRowSaved(caseId);
+        if (!pendingPatchesRef.current.has(caseId)) {
+          preEditSnapshotsRef.current.delete(caseId);
+          markRowSaved(caseId);
+        }
       } catch (error) {
         clearRowSaveStatus(caseId);
         preEditSnapshotsRef.current.delete(caseId);
@@ -467,6 +489,32 @@ export function ResultsTable({
       current.map((entry) => (entry.shared.id === recordId ? nextRecord : entry)),
     );
     queuePersist(recordId, { result: nextRecord.tracker.result });
+  }
+
+  function updateExpectedDisburseQuarter(recordId: string, value: string) {
+    const record = recordsRef.current.find((entry) => entry.shared.id === recordId);
+    if (!record) return;
+
+    const now = new Date().toISOString();
+    const nextQuarter = value.trim() || null;
+    const nextRecord: CaseRecord = {
+      ...record,
+      tracker: {
+        ...record.tracker,
+        targetResolutionQuarter: nextQuarter,
+        targetResolutionQuarterValidatedAt: now,
+      },
+    };
+
+    setWorkingRecords((current) =>
+      current.map((entry) => (entry.shared.id === recordId ? nextRecord : entry)),
+    );
+    queuePersist(recordId, {
+      trackerFields: {
+        targetResolutionQuarter: nextQuarter,
+        targetResolutionQuarterValidatedAt: now,
+      },
+    });
   }
 
   function updateResultWorkflow<K extends "releaseStatus" | "closingStatus" | "checkStatus" | "disbursedStatus">(
@@ -550,7 +598,7 @@ export function ResultsTable({
               className="table-main-scroll max-h-[calc(100dvh-12rem)] min-h-[36rem]"
               onScroll={(event) => syncScroll(event, topScrollRef)}
             >
-          <Table ref={tableRef} className="min-w-[2688px] table-fixed">
+          <Table ref={tableRef} className="min-w-[2832px] table-fixed">
             <TableHeader className="sticky top-0 z-20 bg-slate-50 shadow-sm">
               <TableRow>
                 <TableHead className="sticky left-0 z-40 w-24 bg-slate-50 align-top shadow-[1px_0_0_0_hsl(var(--border))]">
@@ -700,6 +748,7 @@ export function ResultsTable({
                   </TableHead>
                 ) : null}
                 {showDisburseDate ? <TableHead className="w-48">Disburse Date</TableHead> : null}
+                <TableHead className="w-36">Exp. disburse Q</TableHead>
                 <TableHead className="w-56">Status</TableHead>
                 {showActions ? <TableHead className="w-28">Actions</TableHead> : null}
               </TableRow>
@@ -890,15 +939,27 @@ export function ResultsTable({
                         <Input className="h-9 w-full text-xs" type="date" value={toDateInput(result.disburseDate)} onChange={(event) => updateResult(record.shared.id, (current) => ({ ...current, disburseDate: fromDateInput(event.target.value) }))} />
                       </TableCell>
                     ) : null}
+                    <TableCell className="w-36">
+                      <InlineSelect
+                        value={toStandardTargetPeriodLabel(record.tracker.targetResolutionQuarter) ?? ""}
+                        onChange={(value) => updateExpectedDisburseQuarter(record.shared.id, value)}
+                      >
+                        <option value="">Not set</option>
+                        {getTargetPeriodSelectOptions(record.tracker.targetResolutionQuarter).map((option) => (
+                          <option key={option} value={option}>
+                            {option}
+                          </option>
+                        ))}
+                      </InlineSelect>
+                    </TableCell>
                     <TableCell className="w-56">
-                      <Input
-                        className="h-9 w-full text-xs"
+                      <InlineTextInput
                         value={result.disbursementStatusNote ?? ""}
                         placeholder="Meeting note…"
-                        onChange={(event) =>
+                        onCommit={(value) =>
                           updateResult(record.shared.id, (current) => ({
                             ...current,
-                            disbursementStatusNote: event.target.value,
+                            disbursementStatusNote: value.trim() || null,
                           }))
                         }
                       />
@@ -979,6 +1040,50 @@ function SortableHead({
         <Icon className={isActive ? "h-3.5 w-3.5 text-pink-500" : "h-3.5 w-3.5"} />
       </button>
     </TableHead>
+  );
+}
+
+/** Local draft text field — commit on blur so keystrokes are not raced by autosave. */
+function InlineTextInput({
+  value,
+  placeholder,
+  onCommit,
+}: {
+  value: string;
+  placeholder?: string;
+  onCommit: (value: string) => void;
+}) {
+  const [isFocused, setIsFocused] = useState(false);
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => {
+    if (!isFocused) setDraft(value);
+  }, [isFocused, value]);
+
+  function commit() {
+    const next = draft;
+    setIsFocused(false);
+    if (next === value) return;
+    onCommit(next);
+  }
+
+  return (
+    <Input
+      className="h-9 w-full text-xs"
+      value={draft}
+      placeholder={placeholder}
+      onChange={(event) => setDraft(event.target.value)}
+      onFocus={() => setIsFocused(true)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") {
+          setDraft(value);
+          setIsFocused(false);
+          event.currentTarget.blur();
+        }
+      }}
+    />
   );
 }
 
