@@ -11,11 +11,9 @@ import {
   Eye,
   Loader2,
 } from "lucide-react";
-import { CaseCompletionCell } from "@/components/cases/case-completion-cell";
 import { CaseNumberLink } from "@/components/cases/case-number-link";
 import { deriveCaseStatusFromTracker } from "@/lib/case-status";
 import { type ViewerContext } from "@/lib/auth/access";
-import { getCaseCompletionScore } from "@/lib/calculations";
 import { compareCaseNumbers } from "@/lib/csv/parse";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -72,7 +70,6 @@ import { createSyncedHorizontalScroll } from "@/lib/ui/synced-horizontal-scroll"
 import { useEffect, useMemo, useRef, useState } from "react";
 
 type SortKey =
-  | "completion"
   | "caseNumber"
   | "clientName"
   | "settlementDate"
@@ -123,7 +120,7 @@ export function ResultsTable({
   records,
   goals,
   users,
-  settings,
+  settings: _settings,
   viewer,
   initialDisbursed = "all",
 }: {
@@ -169,7 +166,7 @@ export function ResultsTable({
   const topScrollRef = useRef<HTMLDivElement>(null);
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
-  const [scrollWidth, setScrollWidth] = useState(2800);
+  const [scrollWidth, setScrollWidth] = useState(2688);
   const syncScroll = useMemo(() => createSyncedHorizontalScroll(), []);
   const todayYmd = useMemo(() => chicagoTodayYmd(), []);
 
@@ -228,13 +225,6 @@ export function ResultsTable({
         const dir = sortDirection === "asc" ? 1 : -1;
         const tieBreak = () => compareCaseNumbers(a.shared.caseNumber, b.shared.caseNumber);
 
-        if (sortKey === "completion") {
-          const aScore = getCaseCompletionScore(a, settings).percent;
-          const bScore = getCaseCompletionScore(b, settings).percent;
-          const cmp = aScore - bScore;
-          return cmp !== 0 ? dir * cmp : tieBreak();
-        }
-
         if (sortKey === "caseNumber") {
           return dir * compareCaseNumbers(a.shared.caseNumber, b.shared.caseNumber);
         }
@@ -284,7 +274,6 @@ export function ResultsTable({
     release,
     rowSaveStatus,
     search,
-    settings,
     sortDirection,
     sortKey,
     todayYmd,
@@ -316,7 +305,7 @@ export function ResultsTable({
 
   useEffect(() => {
     function updateScrollWidth() {
-      setScrollWidth(tableRef.current?.scrollWidth ?? 2800);
+      setScrollWidth(tableRef.current?.scrollWidth ?? 2688);
     }
 
     updateScrollWidth();
@@ -343,7 +332,7 @@ export function ResultsTable({
       return;
     }
     setSortKey(nextKey);
-    setSortDirection(nextKey === "clientName" || nextKey === "completion" ? "asc" : "desc");
+    setSortDirection(nextKey === "clientName" ? "asc" : "desc");
   }
 
   function markRowSaving(caseId: string) {
@@ -558,14 +547,13 @@ export function ResultsTable({
             <div className="pointer-events-none absolute right-0 top-0 z-30 h-full w-12 bg-gradient-to-l from-white to-transparent" />
             <div
               ref={tableScrollRef}
-              className="table-main-scroll max-h-[calc(100vh-23rem)] min-h-[28rem]"
+              className="table-main-scroll max-h-[calc(100dvh-12rem)] min-h-[36rem]"
               onScroll={(event) => syncScroll(event, topScrollRef)}
             >
-          <Table ref={tableRef} className="min-w-[2800px] table-fixed">
+          <Table ref={tableRef} className="min-w-[2688px] table-fixed">
             <TableHeader className="sticky top-0 z-20 bg-slate-50 shadow-sm">
               <TableRow>
-                <SortableHead label="% Complete" sortKey="completion" active={sortKey} direction={sortDirection} onSort={requestSort} className="sticky left-0 z-40 w-28 bg-slate-50 shadow-[1px_0_0_0_hsl(var(--border))]" />
-                <TableHead className="sticky left-28 z-40 w-24 bg-slate-50 align-top shadow-[1px_0_0_0_hsl(var(--border))]">
+                <TableHead className="sticky left-0 z-40 w-24 bg-slate-50 align-top shadow-[1px_0_0_0_hsl(var(--border))]">
                   <HeaderFilter
                     label="Open/Closed"
                     value={caseStatus}
@@ -577,9 +565,9 @@ export function ResultsTable({
                     ]}
                   />
                 </TableHead>
-                <SortableHead label="Case #" sortKey="caseNumber" active={sortKey} direction={sortDirection} onSort={requestSort} className="sticky left-[13rem] z-40 w-28 bg-slate-50 shadow-[1px_0_0_0_hsl(var(--border))]" />
-                <SortableHead label="Client" sortKey="clientName" active={sortKey} direction={sortDirection} onSort={requestSort} className="sticky left-[20rem] z-40 w-44 bg-slate-50 shadow-[1px_0_0_0_hsl(var(--border))]" />
-                <TableHead className="sticky left-[31rem] z-40 w-40 bg-slate-50 align-top shadow-[1px_0_0_0_hsl(var(--border))]">
+                <SortableHead label="Case #" sortKey="caseNumber" active={sortKey} direction={sortDirection} onSort={requestSort} className="sticky left-24 z-40 w-28 bg-slate-50 shadow-[1px_0_0_0_hsl(var(--border))]" />
+                <SortableHead label="Client" sortKey="clientName" active={sortKey} direction={sortDirection} onSort={requestSort} className="sticky left-[13rem] z-40 w-44 bg-slate-50 shadow-[1px_0_0_0_hsl(var(--border))]" />
+                <TableHead className="w-40 align-top">
                   {viewer.canViewAllCases ? (
                     <HeaderMultiFilter
                       label="Attorney"
@@ -736,16 +724,13 @@ export function ResultsTable({
 
                 return (
                   <TableRow key={record.shared.id}>
-                    <TableCell className="sticky left-0 z-10 w-28 bg-white shadow-[1px_0_0_0_hsl(var(--border))]">
-                      <CaseCompletionCell record={record} settings={settings} />
-                    </TableCell>
-                    <TableCell className="sticky left-28 z-10 w-24 bg-white shadow-[1px_0_0_0_hsl(var(--border))]">
+                    <TableCell className="sticky left-0 z-10 w-24 bg-white shadow-[1px_0_0_0_hsl(var(--border))]">
                       <ResultCaseStatusBadge record={record} />
                     </TableCell>
-                    <TableCell className="sticky left-[13rem] z-10 w-28 bg-white shadow-[1px_0_0_0_hsl(var(--border))]">
+                    <TableCell className="sticky left-24 z-10 w-28 bg-white shadow-[1px_0_0_0_hsl(var(--border))]">
                       <CaseNumberLink caseId={record.shared.id} caseNumber={record.shared.caseNumber} openInNewTab />
                     </TableCell>
-                    <TableCell className="sticky left-[20rem] z-10 w-44 bg-white font-medium text-navy-950 shadow-[1px_0_0_0_hsl(var(--border))]">
+                    <TableCell className="sticky left-[13rem] z-10 w-44 bg-white font-medium text-navy-950 shadow-[1px_0_0_0_hsl(var(--border))]">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span>{record.shared.clientName}</span>
                         {isMultiDisbursement ? (
@@ -755,7 +740,7 @@ export function ResultsTable({
                         ) : null}
                       </div>
                     </TableCell>
-                    <TableCell className="sticky left-[31rem] z-10 w-40 bg-white font-medium text-navy-950 shadow-[1px_0_0_0_hsl(var(--border))]">{record.attorney.name}</TableCell>
+                    <TableCell className="w-40 font-medium text-navy-950">{record.attorney.name}</TableCell>
                     <TableCell className="w-36">{record.paralegal.name}</TableCell>
                     {showSettlementDate ? (
                       <TableCell className="w-48">

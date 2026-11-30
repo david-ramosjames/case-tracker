@@ -102,8 +102,8 @@ export default async function ClientContactPage() {
     return actionFlags.has(sentimentFlagKey(caseNumber, clientName));
   }
 
-  function noteFor(caseNumber: string, clientName: string) {
-    return sentimentNotes.get(sentimentFlagKey(caseNumber, clientName)) ?? null;
+  function notesFor(caseNumber: string, clientName: string) {
+    return sentimentNotes.get(sentimentFlagKey(caseNumber, clientName)) ?? [];
   }
 
   const rows = open.map((record) => {
@@ -140,7 +140,7 @@ export default async function ClientContactPage() {
       sentimentWindowStart: sentiment?.windowStart ?? null,
       sentimentWindowEnd: sentiment?.windowEnd ?? null,
       sentimentScoredAt: sentiment?.scoredAt ?? null,
-      sentimentNote: noteFor(record.shared.caseNumber, record.shared.clientName),
+      sentimentNotes: notesFor(record.shared.caseNumber, record.shared.clientName),
       clientPhones: phonesForCase(record),
       actionRequired: isActionRequired(record.shared.caseNumber, record.shared.clientName),
       quoUrl: quoUrlForCase(record, stored),
@@ -184,7 +184,7 @@ export default async function ClientContactPage() {
       sentimentWindowStart: reading.windowStart,
       sentimentWindowEnd: reading.windowEnd,
       sentimentScoredAt: reading.scoredAt,
-      sentimentNote: noteFor(record.shared.caseNumber, reading.clientName),
+      sentimentNotes: notesFor(record.shared.caseNumber, reading.clientName),
       clientPhones: phonesForCase(record),
       actionRequired: isActionRequired(record.shared.caseNumber, reading.clientName),
       quoUrl: quoUrlForCase(record, stored),
@@ -206,7 +206,7 @@ export default async function ClientContactPage() {
       sentimentWindowStart: null,
       sentimentWindowEnd: null,
       sentimentScoredAt: null,
-      sentimentNote: noteFor(row.caseNumber, row.clientName),
+      sentimentNotes: notesFor(row.caseNumber, row.clientName),
     });
   }
 

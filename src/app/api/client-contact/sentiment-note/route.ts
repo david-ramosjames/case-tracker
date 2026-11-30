@@ -55,7 +55,7 @@ export async function POST(request: Request) {
     }
 
     const contactName = clientName || record.shared.clientName;
-    await saveSentimentNote({
+    const notes = await saveSentimentNote({
       caseNumber: record.shared.caseNumber,
       clientName: contactName,
       note,
@@ -83,7 +83,7 @@ export async function POST(request: Request) {
       mentionSlackUserIds: attorneySlackUserId ? [attorneySlackUserId] : [],
     });
 
-    return NextResponse.json({ ok: true, commentId: comment.id, note });
+    return NextResponse.json({ ok: true, commentId: comment.id, note, notes });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unable to post note.";
     return NextResponse.json({ error: message }, { status: 500 });

@@ -473,9 +473,38 @@ export async function listSentimentActionFlags(caseNumbers: string[]) {
   return flags;
 }
 
-/** Latest Sentiment-tab notes keyed by case_number + Quo contact name. */
+/** Parse stored Sentiment-tab notes (JSON string[] or legacy plain string). */
+export function parseStoredSentimentNotes(raw: string | null | undefined): string[] {
+  const trimmed = String(raw ?? "").trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      if (Array.isArray(parsed)) {
+        return parsed
+          .map((item) => {
+            if (typeof item === "string") return item.trim();
+            if (item && typeof item === "object" && "text" in item) {
+              return String((item as { text?: unknown }).text ?? "").trim();
+            }
+            return "";
+          })
+          .filter(Boolean);
+      }
+    } catch {
+      /* treat as plain text */
+    }
+  }
+  return [trimmed];
+}
+
+export function serializeSentimentNotes(notes: string[]) {
+  return JSON.stringify(notes.map((text) => text.trim()).filter(Boolean));
+}
+
+/** Sentiment-tab note history keyed by case_number + Quo contact name. */
 export async function listSentimentNotes(caseNumbers: string[]) {
-  const notes = new Map<string, string>();
+  const notes = new Map<string, string[]>();
   const keys = [...new Set(caseNumbers.map((value) => cleanCaseNumber(value)).filter(Boolean))];
   if (keys.length === 0) return notes;
 
@@ -489,14 +518,15 @@ export async function listSentimentNotes(caseNumbers: string[]) {
       .not("note", "is", null);
     if (error) throw new Error(error.message);
     for (const row of data ?? []) {
-      const note = String(row.note ?? "").trim();
-      if (!note) continue;
-      notes.set(sentimentFlagKey(row.case_number, row.client_name ?? ""), note);
+      const parsed = parseStoredSentimentNotes(String(row.note ?? ""));
+      if (!parsed.length) continue;
+      notes.set(sentimentFlagKey(row.case_number, row.client_name ?? ""), parsed);
     }
   }
   return notes;
 }
 
+/** Append a Sentiment-tab note (keeps prior notes for the compose history UI). */
 export async function saveSentimentNote(input: {
   caseNumber: string;
   clientName: string;
@@ -510,11 +540,23 @@ export async function saveSentimentNote(input: {
 
   const admin = requireAdmin();
   const now = new Date().toISOString();
+
+  const { data: existing, error: readError } = await admin
+    .from("case_client_sentiment_flags")
+    .select("note")
+    .eq("case_number", caseNumber)
+    .eq("client_name", clientName)
+    .maybeSingle();
+  if (readError) throw new Error(readError.message);
+
+  const prior = parseStoredSentimentNotes(existing?.note ?? null);
+  const nextNotes = [...prior, note];
+
   const { error } = await admin.from("case_client_sentiment_flags").upsert(
     {
       case_number: caseNumber,
       client_name: clientName,
-      note,
+      note: serializeSentimentNotes(nextNotes),
       note_updated_at: now,
       updated_at: now,
       updated_by: input.updatedBy?.trim() || null,
@@ -522,6 +564,8 @@ export async function saveSentimentNote(input: {
     { onConflict: "case_number,client_name" },
   );
   if (error) throw new Error(error.message);
+
+  return nextNotes;
 }
 
 /** Persist Slack permalinks for known qualifying call ids (one upsert per case). */

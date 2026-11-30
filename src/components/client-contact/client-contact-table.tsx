@@ -76,8 +76,8 @@ export type ClientContactRow = {
   sentimentWindowStart?: string | null;
   sentimentWindowEnd?: string | null;
   sentimentScoredAt: string | null;
-  /** Latest note posted from the Sentiment tab (stays visible after Post). */
-  sentimentNote?: string | null;
+  /** Notes already posted from the Sentiment tab (shown above the compose field). */
+  sentimentNotes?: string[];
   clientPhones?: string[];
   actionRequired: boolean;
   quoUrl: string | null;
@@ -116,6 +116,7 @@ export function ClientContactView({
   const [actionOverrides, setActionOverrides] = useState<Record<string, boolean>>({});
   const [actionSaving, setActionSaving] = useState<Record<string, boolean>>({});
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [noteHistory, setNoteHistory] = useState<Record<string, string[]>>({});
   const [noteSaving, setNoteSaving] = useState<Record<string, boolean>>({});
   const [noteStatus, setNoteStatus] = useState<Record<string, string>>({});
   const [focusedCaseNumber, setFocusedCaseNumber] = useState<string | null>(null);
@@ -174,9 +175,15 @@ export function ClientContactView({
     return key in actionOverrides ? actionOverrides[key] : row.actionRequired;
   }
 
+  function postedNotesFor(row: ClientContactRow) {
+    const key = actionFlagKey(row);
+    if (key in noteHistory) return noteHistory[key];
+    return row.sentimentNotes ?? [];
+  }
+
   async function submitSentimentNote(row: ClientContactRow) {
     const key = actionFlagKey(row);
-    const note = (noteDrafts[key] ?? row.sentimentNote ?? "").trim();
+    const note = (noteDrafts[key] ?? "").trim();
     if (!note) return;
     setNoteSaving((current) => ({ ...current, [key]: true }));
     setNoteStatus((current) => ({ ...current, [key]: "" }));
@@ -191,12 +198,18 @@ export function ClientContactView({
           sentiment: row.sentiment,
         }),
       });
+      const detail = (await response.json().catch(() => null)) as
+        | { error?: string; notes?: string[] }
+        | null;
       if (!response.ok) {
-        const detail = (await response.json().catch(() => null)) as { error?: string } | null;
         throw new Error(detail?.error || "Unable to post note.");
       }
-      // Keep the note in the column so it can be read later / edited and re-posted.
-      setNoteDrafts((current) => ({ ...current, [key]: note }));
+      // Move the note into history and clear the compose field for the next post.
+      setNoteHistory((current) => ({
+        ...current,
+        [key]: Array.isArray(detail?.notes) ? detail.notes : [...postedNotesFor(row), note],
+      }));
+      setNoteDrafts((current) => ({ ...current, [key]: "" }));
       setNoteStatus((current) => ({ ...current, [key]: "Posted" }));
     } catch (error) {
       setNoteStatus((current) => ({
@@ -729,6 +742,7 @@ export function ClientContactView({
           noteDrafts={noteDrafts}
           noteSaving={noteSaving}
           noteStatus={noteStatus}
+          postedNotesFor={postedNotesFor}
           onNoteChange={(row, value) => {
             const key = actionFlagKey(row);
             setNoteDrafts((current) => ({ ...current, [key]: value }));
@@ -888,6 +902,7 @@ function SentimentTable({
   noteDrafts,
   noteSaving,
   noteStatus,
+  postedNotesFor,
   onNoteChange,
   onNoteSubmit,
 }: {
@@ -902,6 +917,7 @@ function SentimentTable({
   noteDrafts: Record<string, string>;
   noteSaving: Record<string, boolean>;
   noteStatus: Record<string, string>;
+  postedNotesFor: (row: ClientContactRow) => string[];
   onNoteChange: (row: ClientContactRow, value: string) => void;
   onNoteSubmit: (row: ClientContactRow) => void;
 }) {
@@ -940,7 +956,8 @@ function SentimentTable({
               const rowKey = `${row.caseNumber.trim()}\t${row.clientName.trim()}`;
               const saving = Boolean(actionSaving[rowKey]);
               const noteBusy = Boolean(noteSaving[rowKey]);
-              const noteValue = noteDrafts[rowKey] ?? row.sentimentNote ?? "";
+              const noteValue = noteDrafts[rowKey] ?? "";
+              const postedNotes = postedNotesFor(row);
               const noteMessage = noteStatus[rowKey] ?? "";
               const reason =
                 label === "Unknown"
@@ -993,11 +1010,26 @@ function SentimentTable({
                         onNoteSubmit(row);
                       }}
                     >
+                      {postedNotes.length > 0 ? (
+                        <ul className="max-h-24 space-y-1 overflow-y-auto">
+                          {postedNotes.map((posted, index) => (
+                            <li
+                              key={`${rowKey}:note:${index}`}
+                              className="rounded-md border border-emerald-100 bg-emerald-50/70 px-2 py-1 text-[11px] leading-snug text-navy-950"
+                            >
+                              <span className="mb-0.5 block text-[9px] font-medium uppercase tracking-wide text-emerald-800">
+                                Sent
+                              </span>
+                              <span className="whitespace-pre-wrap">{posted}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
                       <textarea
                         value={noteValue}
                         disabled={noteBusy}
                         placeholder="Add note…"
-                        rows={noteValue.trim() ? 3 : 2}
+                        rows={2}
                         className="min-h-[2.5rem] w-full resize-y rounded-md border border-input bg-transparent px-2 py-1 text-xs leading-snug shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
                         aria-label={`Note for ${row.clientName}`}
                         onChange={(event) => onNoteChange(row, event.target.value)}
