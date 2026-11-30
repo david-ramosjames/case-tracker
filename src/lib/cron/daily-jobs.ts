@@ -305,27 +305,6 @@ export async function runDailyCronGroup(group: DailyCronGroup, options: DailyJob
     };
   }
 
-  if (group === "slackReminderCleanup") {
-    const cleanupResult = await runDailyJobStep("slackReminderCleanup", () => runSlackReminderCleanup(options));
-    if (cleanupResult.error) errors.push(cleanupResult.error);
-
-    return {
-      ok: errors.length === 0,
-      group,
-      slackReminderCleanup:
-        cleanupResult.data ??
-        ({
-          channelsScanned: 0,
-          candidates: 0,
-          deleted: 0,
-          failed: 0,
-          dryRun: Boolean(options.dryRun),
-          error: cleanupResult.error?.error,
-        } as const),
-      errors: errors.length > 0 ? errors : undefined,
-    };
-  }
-
   if (group === "settledUndisbursed") {
     const settledUndisbursedResult = await runDailyJobStep("settledUndisbursed", () =>
       runSettledUndisbursed(options),
@@ -403,11 +382,6 @@ export async function runDailyJob(step: DailyJobStep, options: DailyJobOptions =
     const fieldRemindersResult = await runDailyJobStep("fieldReminders", () => runFieldReminders(options));
     if (fieldRemindersResult.error) errors.push(fieldRemindersResult.error);
 
-    const slackReminderCleanupResult = await runDailyJobStep("slackReminderCleanup", () =>
-      runSlackReminderCleanup(options),
-    );
-    if (slackReminderCleanupResult.error) errors.push(slackReminderCleanupResult.error);
-
     const settledUndisbursedResult = await runDailyJobStep("settledUndisbursed", () =>
       runSettledUndisbursed(options),
     );
@@ -423,7 +397,6 @@ export async function runDailyJob(step: DailyJobStep, options: DailyJobOptions =
     const slackRan = Boolean(
       missingFieldsResult.data ||
         fieldRemindersResult.data ||
-        slackReminderCleanupResult.data ||
         settledUndisbursedResult.data ||
         pulseResult.data,
     );
@@ -452,16 +425,6 @@ export async function runDailyJob(step: DailyJobStep, options: DailyJobOptions =
       fieldReminders:
         fieldRemindersResult.data ??
         ({ posted: 0, skipped: 0, fields: 0, error: fieldRemindersResult.error?.error } as const),
-      slackReminderCleanup:
-        slackReminderCleanupResult.data ??
-        ({
-          channelsScanned: 0,
-          candidates: 0,
-          deleted: 0,
-          failed: 0,
-          dryRun,
-          error: slackReminderCleanupResult.error?.error,
-        } as const),
       settledUndisbursed:
         settledUndisbursedResult.data ??
         ({ posted: 0, skipped: 0, eligible: 0, error: settledUndisbursedResult.error?.error } as const),

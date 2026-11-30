@@ -131,17 +131,6 @@ function formatAllJobLines(body: Record<string, unknown>): string[] {
     );
   }
 
-  const slackReminderCleanup = body.slackReminderCleanup as
-    | { deleted?: number; candidates?: number; channelsScanned?: number; failed?: number; error?: string }
-    | undefined;
-  if (slackReminderCleanup?.error) {
-    lines.push(`Reminder cleanup failed: ${slackReminderCleanup.error}`);
-  } else if (slackReminderCleanup) {
-    lines.push(
-      `Reminder cleanup: ${slackReminderCleanup.deleted ?? 0} deleted (${slackReminderCleanup.candidates ?? 0} candidates, ${slackReminderCleanup.channelsScanned ?? 0} channels)`,
-    );
-  }
-
   const settledUndisbursed = body.settledUndisbursed as
     | { posted?: number; skipped?: number; eligible?: number; skippedReason?: string; error?: string }
     | undefined;
@@ -209,6 +198,8 @@ function formatSingleStepLine(step: DailyJobStep, body: Record<string, unknown>)
       return `Missing-field notices: ${result.posted ?? 0} posted`;
     case "fieldReminders":
       return `Field reminders: ${result.posted ?? 0} posted`;
+    case "slackReminderCleanup":
+      return `Reminder cleanup: ${result.deleted ?? 0} deleted (${result.candidates ?? 0} candidates, ${result.channelsScanned ?? 0} channels)`;
     case "settledUndisbursed":
       return `Settled not disbursed: ${result.posted ?? 0} posted`;
     case "smsTimeTriggers":
@@ -273,7 +264,7 @@ const DAILY_CRON_BATCH_LABELS = [
   "Quo phone sync",
   "Quo language + Slack channels",
   "Settlement sheet sync",
-  "Pulse / reminders / settled-undisbursed / SMS",
+  "Pulse / missing fields / reminders / settled-undisbursed / SMS",
 ] as const;
 
 /** Post immediately when cron starts so a hung/killed run is still visible in #daily-pulse. */

@@ -10,10 +10,14 @@ export type DailyCronGroup =
   | "dailyPulse"
   | "missingFields"
   | "fieldReminders"
-  | "slackReminderCleanup"
   | "settledUndisbursed"
   | "sms";
 
+/**
+ * Morning/afternoon chained cron groups only.
+ * `slackReminderCleanup` runs on its own evening cron (`/api/cron/slack-reminder-cleanup`)
+ * so channel history scans do not share the 800s morning batch budget.
+ */
 export const DAILY_CRON_GROUP_ORDER: DailyCronGroup[] = [
   "quoPhoneSync",
   "quoLanguageTag",
@@ -23,7 +27,6 @@ export const DAILY_CRON_GROUP_ORDER: DailyCronGroup[] = [
   "dailyPulse",
   "missingFields",
   "fieldReminders",
-  "slackReminderCleanup",
   "settledUndisbursed",
   "sms",
 ];
@@ -44,11 +47,17 @@ export const DAILY_CRON_BATCHES: DailyCronGroup[][] = [
     "dailyPulse",
     "missingFields",
     "fieldReminders",
-    "slackReminderCleanup",
     "settledUndisbursed",
     "sms",
   ],
 ];
+
+/** Evening Central hour for the standalone Slack reminder cleanup cron. */
+export const SLACK_REMINDER_CLEANUP_CENTRAL_HOUR = 20;
+
+export function isSlackReminderCleanupWindow(now = new Date()) {
+  return getCentralHour(now) === SLACK_REMINDER_CLEANUP_CENTRAL_HOUR;
+}
 
 /** Batch indexes whose groups have no mutual dependency and can run in parallel. */
 export const DAILY_CRON_PARALLEL_BATCH_INDEXES = new Set<number>();
@@ -221,7 +230,7 @@ export function mergeDailyCronRunToAllResult(run: DailyCronRunState | null) {
   const pulse = run?.groups.dailyPulse;
   const missingFields = run?.groups.missingFields;
   const fieldReminders = run?.groups.fieldReminders;
-  const slackReminderCleanup = run?.groups.slackReminderCleanup;
+  const settledUndisbursed = run?.groups.settledUndisbursed;
   const sms = run?.groups.sms;
 
   return {
@@ -274,9 +283,9 @@ export function mergeDailyCronRunToAllResult(run: DailyCronRunState | null) {
     missingFields: (missingFields?.missingFields as Record<string, unknown>) ?? { posted: 0, skipped: 0 },
     fieldReminders:
       (fieldReminders?.fieldReminders as Record<string, unknown>) ?? { posted: 0, skipped: 0, fields: 0 },
-    slackReminderCleanup:
-      (slackReminderCleanup?.slackReminderCleanup as Record<string, unknown>) ??
-      ({ channelsScanned: 0, candidates: 0, deleted: 0, failed: 0, dryRun: false } as const),
+    settledUndisbursed:
+      (settledUndisbursed?.settledUndisbursed as Record<string, unknown>) ??
+      ({ posted: 0, skipped: 0, eligible: 0 } as const),
     smsTimeTriggers:
       (sms?.smsTimeTriggers as Record<string, unknown>) ?? { queued: 0, matched: 0, skipped: 0, automations: 0 },
     errors: errors.length > 0 ? errors : undefined,

@@ -87,7 +87,7 @@ const JOB_ROWS: JobRow[] = [
     step: "slackReminderCleanup",
     title: "Reminder cleanup",
     description:
-      "Delete Case Tracker completeness/freshness Slack posts older than 30 days. Never deletes SMS approvals or topic-change replies.",
+      "Delete Case Tracker completeness/freshness/legacy Slack posts older than 30 days. Runs on its own 8 PM Central cron (not the morning chain). Never deletes SMS, topic, stage, pulse, comments, or ops posts.",
   },
   {
     step: "smsTimeTriggers",
@@ -135,14 +135,6 @@ function formatJobResult(step: DailyJobStep, body: Record<string, unknown>): str
     const fieldReminders = body.fieldReminders as { posted?: number; fields?: number } | undefined;
     if (fieldReminders) {
       parts.push(`${fieldReminders.posted ?? 0} field reminder(s) (${fieldReminders.fields ?? 0} fields)`);
-    }
-    const slackReminderCleanup = body.slackReminderCleanup as
-      | { deleted?: number; candidates?: number; channelsScanned?: number }
-      | undefined;
-    if (slackReminderCleanup) {
-      parts.push(
-        `${slackReminderCleanup.deleted ?? 0} stale reminder post(s) deleted (${slackReminderCleanup.candidates ?? 0} candidates across ${slackReminderCleanup.channelsScanned ?? 0} channels)`,
-      );
     }
     const smsTimeTriggers = body.smsTimeTriggers as { queued?: number; matched?: number } | undefined;
     if (smsTimeTriggers) {

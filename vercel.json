@@ -87,6 +87,14 @@
     {
       "path": "/api/cron/settled-undisbursed",
       "schedule": "0 18 * * 3"
+    },
+    {
+      "path": "/api/cron/slack-reminder-cleanup",
+      "schedule": "0 1 * * *"
+    },
+    {
+      "path": "/api/cron/slack-reminder-cleanup",
+      "schedule": "0 2 * * *"
     }
   ],
   "functions": {
@@ -109,6 +117,9 @@
       "maxDuration": 800
     },
     "src/app/api/cron/settled-undisbursed/route.ts": {
+      "maxDuration": 800
+    },
+    "src/app/api/cron/slack-reminder-cleanup/route.ts": {
       "maxDuration": 800
     },
     "src/app/api/admin/slack-topic-sync-all/route.ts": {
