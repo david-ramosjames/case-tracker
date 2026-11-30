@@ -210,7 +210,10 @@ export function ResultsTable({
         if (!matchesSearch) return false;
         const status = deriveCaseStatusFromTracker(record.tracker.caseStage, record.tracker.result);
         if (caseStatus !== "all" && status !== caseStatus) return false;
-        if (attorneyIds.length > 0 && !attorneyIds.includes(record.shared.attorneyId)) return false;
+        if (attorneyIds.length > 0) {
+          const attorneyKey = record.shared.attorneyId || "unassigned-attorney";
+          if (!attorneyIds.includes(attorneyKey)) return false;
+        }
         const pinRow = isRowPinnedBySaveFeedback(record.shared.id, rowSaveStatus);
         if (release !== "all" && result.releaseStatus !== release && !pinRow) return false;
         if (closing !== "all" && result.closingStatus !== closing && !pinRow) return false;
@@ -621,7 +624,10 @@ export function ResultsTable({
                       label="Attorney"
                       selected={attorneyIds}
                       onChange={setAttorneyIds}
-                      options={attorneys.map((item) => ({ value: item.id, label: item.name }))}
+                      options={[
+                        { value: "unassigned-attorney", label: "Unassigned" },
+                        ...attorneys.map((item) => ({ value: item.id, label: item.name })),
+                      ]}
                     />
                   ) : (
                     <span className="text-xs font-semibold uppercase text-muted-foreground">Attorney</span>

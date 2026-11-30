@@ -1,6 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import {
+  type ReactNode,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { CaseNumberLink } from "@/components/cases/case-number-link";
 import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, Download, Eye, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -50,7 +59,6 @@ import {
 import { createSyncedHorizontalScroll } from "@/lib/ui/synced-horizontal-scroll";
 import { cn, formatDate, formatOptionalDate, parseCalendarDate } from "@/lib/utils";
 import { cleanCaseNumber, compareCaseNumbers } from "@/lib/csv/parse";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 type SortKey = "completion" | "attorneyScore" | "caseNumber" | "clientName" | "dateSigned" | "dol" | "minimumValue" | "policyLimits";
 type SortDirection = "asc" | "desc";
@@ -162,6 +170,8 @@ export function CaseTable({
   const [quarter, setQuarter] = useState("all");
   const [sortKey, setSortKey] = useState<SortKey>("attorneyScore");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const [isFilterPending, startFilterTransition] = useTransition();
+  const deferredAttorneyIds = useDeferredValue(attorneyIds);
   const topScrollRef = useRef<HTMLDivElement>(null);
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
@@ -235,7 +245,10 @@ export function CaseTable({
           (record.legalAssistant?.name.toLowerCase().includes(normalizedSearch) ?? false);
 
         if (!matchesSearch) return false;
-        if (attorneyIds.length > 0 && !attorneyIds.includes(record.shared.attorneyId)) return false;
+        if (deferredAttorneyIds.length > 0) {
+          const attorneyKey = record.shared.attorneyId || "unassigned-attorney";
+          if (!deferredAttorneyIds.includes(attorneyKey)) return false;
+        }
         if (paralegal !== "all" && record.shared.paralegalId !== paralegal) return false;
         if (legalAssistant === "unassigned" && record.shared.legalAssistantId) return false;
         if (
@@ -311,7 +324,7 @@ export function CaseTable({
         const cmp = aValue - bValue;
         return cmp !== 0 ? dir * cmp : tieBreak();
       });
-  }, [attorneyIds, caseSize, caseType, goals, legalAssistant, liability, paralegal, qualityFilter, quarter, rowSaveStatus, search, settings, sortDirection, sortKey, stage, status, workingRecords]);
+  }, [deferredAttorneyIds, caseSize, caseType, goals, legalAssistant, liability, paralegal, qualityFilter, quarter, rowSaveStatus, search, settings, sortDirection, sortKey, stage, status, workingRecords]);
 
   function requestSort(nextKey: SortKey) {
     if (nextKey === sortKey) {
@@ -757,7 +770,7 @@ export function CaseTable({
                 Clear column filters
               </Button>
             ) : null}
-            <p className="text-sm text-muted-foreground lg:ml-auto">
+            <p className={cn("text-sm text-muted-foreground lg:ml-auto", isFilterPending && "opacity-60")}>
               {status === "Active" ? (
                 filteredRecords.length === activeRecords.length ? (
                   <>{activeRecords.length} active case{activeRecords.length === 1 ? "" : "s"}</>
@@ -829,8 +842,13 @@ export function CaseTable({
                     <HeaderMultiFilter
                       label="Attorney"
                       selected={attorneyIds}
-                      onChange={setAttorneyIds}
-                      options={attorneys.map((item) => ({ value: item.id, label: item.name }))}
+                      onChange={(next) => {
+                        startFilterTransition(() => setAttorneyIds(next));
+                      }}
+                      options={[
+                        { value: "unassigned-attorney", label: "Unassigned" },
+                        ...attorneys.map((item) => ({ value: item.id, label: item.name })),
+                      ]}
                     />
                   ) : (
                     <span className="text-xs font-semibold uppercase text-muted-foreground">Attorney</span>

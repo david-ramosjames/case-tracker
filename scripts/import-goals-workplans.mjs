@@ -10,15 +10,15 @@
  * Usage:
  *   node scripts/import-goals-workplans.mjs [xlsx] [--json out.json] [--sql out.sql]
  *
- * Week anchors (meeting Monday = THIS_WEEK; prior work week = LAST_WEEK):
- *   2026-11-23 meeting → LAST_WEEK 2026-11-16, THIS_WEEK 2026-11-23
+ * Week anchors (meeting Monday = THIS_WEEK; prior meeting Monday = LAST_WEEK):
+ *   2026-11-30 meeting → LAST_WEEK 2026-11-23, THIS_WEEK 2026-11-30
  */
 import ExcelJS from "exceljs";
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const LAST_WEEK = "2026-11-16";
-const THIS_WEEK = "2026-11-23";
+const LAST_WEEK = "2026-11-23";
+const THIS_WEEK = "2026-11-30";
 
 const ATTORNEY_COLS = [
   { col: 2, name: "Erin", id: "8387bf99-0b0e-48d4-89c3-ecf03034bbd0" },
@@ -354,7 +354,7 @@ function parseParalegalSheet(sheet, meta) {
 
 const args = process.argv.slice(2);
 const filePath = resolve(
-  args.find((a) => !a.startsWith("--")) || "C:/Users/david/Downloads/RJL 2026 GOALS (4).xlsx",
+  args.find((a) => !a.startsWith("--")) || "C:/Users/david/Downloads/RJL 2026 GOALS (5).xlsx",
 );
 const jsonIdx = args.indexOf("--json");
 const sqlIdx = args.indexOf("--sql");
