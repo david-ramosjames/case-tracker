@@ -47,11 +47,15 @@ export function isClosedCase(record: Pick<CaseRecord, "shared">) {
 }
 
 /**
- * Signed-case metrics: one row per case with a dateSigned, excluding referred-out.
- * Older matters may only have DocketFlow created_at — that still counts when present.
+ * Signed-case metrics: one row per case with a real signature date (Sign Flow or
+ * Date Signed override). DocketFlow created_at alone does not count — that catches
+ * intake-style / placeholder case numbers (e.g. MMDDYY) that never got a stamp.
+ * Referred-out cases are excluded. Case records may still show DF create as a
+ * display fallback for age when no signature exists.
  */
 export function countsTowardSignedCaseMetrics(record: Pick<CaseRecord, "shared" | "tracker">): boolean {
   if (record.tracker.caseStage === "Referred") return false;
+  if (!record.shared.dateSignedFromSignature) return false;
   const signed = record.shared.dateSigned?.trim();
   return Boolean(signed && /^\d{4}-\d{2}-\d{2}/.test(signed));
 }

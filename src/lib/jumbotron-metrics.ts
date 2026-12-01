@@ -213,7 +213,7 @@ export function computeSignedCasesByMonth(
 
   for (const record of records) {
     if (!matchesJumbotronFilters(record, filters)) continue;
-    // Referred-out cases are not “cases signed.” DF create date is fine when Sign Flow is missing.
+    // Referred-out excluded; DF create-date-only (no Sign Flow / Date Signed) does not count.
     if (!countsTowardSignedCaseMetrics(record)) continue;
 
     const dateSigned = record.shared.dateSigned;
