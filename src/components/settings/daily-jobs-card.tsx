@@ -236,7 +236,10 @@ function formatJobResult(step: DailyJobStep, body: Record<string, unknown>): str
   }
 
   if (step === "slackReminderCleanup" && result) {
-    return `Deleted ${result.deleted ?? 0} stale completeness/freshness post(s) (${result.candidates ?? 0} candidates across ${result.channelsScanned ?? 0} channels${result.failed ? `, ${result.failed} failed` : ""}).`;
+    const partial = result.partial
+      ? ` Partial — next cursor ${result.cursor ?? 0}/${result.totalChannels ?? "?"}${result.stopReason ? ` (${result.stopReason})` : ""}.`
+      : "";
+    return `Deleted ${result.deleted ?? 0} stale completeness/freshness post(s) (${result.candidates ?? 0} candidates across ${result.channelsScanned ?? 0} channels${result.failed ? `, ${result.failed} failed` : ""}).${partial}`;
   }
 
   if (step === "smsTimeTriggers" && result) {

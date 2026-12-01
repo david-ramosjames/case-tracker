@@ -115,6 +115,43 @@ describe("auto-progress", () => {
       }),
       true,
     );
+    assert.equal(
+      isLitigationAttendanceEvent({
+        title: "3 Days Reminder - Hearing - RT",
+        eventKind: "other_event",
+        category: "other",
+        scheduleKind: "deadline",
+      }),
+      false,
+    );
+    // Even if mis-tagged as a meeting, reminder / announce-ready / prep must not count.
+    assert.equal(
+      isLitigationAttendanceEvent({
+        title: "3 Days Reminder - Hearing - RT",
+        eventKind: "other_event",
+        category: "other",
+        scheduleKind: "meeting",
+      }),
+      false,
+    );
+    assert.equal(
+      isLitigationAttendanceEvent({
+        title: "Announce Ready - Hearing - RT",
+        eventKind: "other_event",
+        category: "other",
+        scheduleKind: "meeting",
+      }),
+      false,
+    );
+    assert.equal(
+      isLitigationAttendanceEvent({
+        title: "Mediation Prep - MT",
+        eventKind: "other_event",
+        category: "other",
+        scheduleKind: "meeting",
+      }),
+      false,
+    );
   });
 
   it("auto-completes planned settlements from case tracker dates", () => {

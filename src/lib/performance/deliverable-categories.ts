@@ -14,14 +14,12 @@ export type ParalegalCategoryKey = (typeof PARALEGAL_CATEGORIES)[number]["key"];
 
 /**
  * Top-level attorney Identify Work categories (includes Settlement).
- * `completed_lit_event` is a form-only category — it creates deposition/mediation/
- * hearing/hearing_trial deliverables marked done for last week (off-calendar completions).
+ * Completed lit events come from DocketFlow / confirmations — not manual Identify create.
  */
 export const ATTORNEY_IDENTIFY_CATEGORIES = [
   { key: "demand_sent" as const, label: "Demand" },
   { key: "lawsuit_filed" as const, label: "Lawsuit" },
   { key: "lit_event_scheduled" as const, label: "Schedule Lit Event" },
-  { key: "completed_lit_event" as const, label: "Completed Lit Event" },
   { key: "settlement" as const, label: "Settlement" },
   { key: "discovery_responses" as const, label: "Discovery Responses" },
   { key: "aso" as const, label: "ASO" },
@@ -32,7 +30,7 @@ export type AttorneyIdentifyCategoryKey = (typeof ATTORNEY_IDENTIFY_CATEGORIES)[
 
 /** Form categories that collect lit event Type / Sub-type fields. */
 export function isLitEventIdentifyCategory(category: string) {
-  return category === "lit_event_scheduled" || category === "completed_lit_event";
+  return category === "lit_event_scheduled";
 }
 
 /** Type field under Schedule / Completed Lit Event. */
@@ -60,7 +58,7 @@ export function completedLitEventDeliverableType(kind: LitEventKind): Performanc
 export const ATTORNEY_OUTPUT_TYPES: Array<{
   key: PerformanceDeliverableType;
   label: string;
-}> = ATTORNEY_IDENTIFY_CATEGORIES.filter((c) => c.key !== "completed_lit_event").map((c) => ({
+}> = ATTORNEY_IDENTIFY_CATEGORIES.map((c) => ({
   key: c.key as PerformanceDeliverableType,
   label: c.label,
 }));

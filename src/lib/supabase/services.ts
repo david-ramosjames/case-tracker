@@ -195,7 +195,7 @@ export async function getCases(): Promise<CaseRecord[]> {
 
   const quoContactsByTrackerId = await listQuoContactsByTrackerIds(trackerIds).catch(() => new Map());
 
-  return mapRecords({
+  const records = mapRecords({
     cases: caseRows,
     trackers: trackerRows,
     results: resultRows,
@@ -204,6 +204,8 @@ export async function getCases(): Promise<CaseRecord[]> {
     suggestions: suggestionRows,
     quoContactsByTrackerId,
   });
+  const { applySignFlowDateSigned } = await import("@/lib/sign-flow/date-signed");
+  return applySignFlowDateSigned(records);
 }
 
 /**
@@ -311,7 +313,7 @@ export async function getCaseById(caseId: string): Promise<CaseRecord | null> {
     }
   }
 
-  const records = mapRecords({
+  const mapped = mapRecords({
     cases: caseRow ? [caseRow] : [],
     trackers: trackerRow ? [trackerRow] : [],
     results: (resultsRes.data ?? []) as ResultRow[],
@@ -320,6 +322,8 @@ export async function getCaseById(caseId: string): Promise<CaseRecord | null> {
     suggestions: (suggestionsRes.data ?? []) as SuggestionRow[],
     quoContactsByTrackerId,
   });
+  const { applySignFlowDateSigned } = await import("@/lib/sign-flow/date-signed");
+  const records = await applySignFlowDateSigned(mapped);
 
   return (
     records.find(

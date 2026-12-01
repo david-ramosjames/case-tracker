@@ -6,6 +6,8 @@ import { ExternalLink, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { type AutoProgressCandidate } from "@/lib/performance/auto-progress";
+import { titleLooksLikeHold } from "@/lib/performance/hold-events";
+import { Badge } from "@/components/ui/badge";
 
 type Props = {
   role: "attorney" | "paralegal";
@@ -210,14 +212,24 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
         {needsConfirm.map((candidate) => {
           const busy = busyId === candidate.id;
           const evidenceText = candidate.evidenceExcerpt?.trim() || candidate.reason;
+          const isHold = titleLooksLikeHold(candidate.label) || titleLooksLikeHold(candidate.evidenceExcerpt);
           return (
             <div
               key={candidate.id}
-              className="flex flex-col gap-3 border-b py-3 last:border-b-0 sm:flex-row sm:items-start sm:justify-between"
+              className={`flex flex-col gap-3 border-b py-3 last:border-b-0 sm:flex-row sm:items-start sm:justify-between ${
+                isHold ? "rounded-md bg-amber-50/90 px-2" : ""
+              }`}
             >
               <div className="min-w-0 space-y-1">
-                <div className="font-medium">
-                  {candidate.caseNumber} — {candidate.label}
+                <div className="flex flex-wrap items-center gap-1.5 font-medium">
+                  {isHold ? (
+                    <Badge variant="outline" className="border-amber-500 bg-amber-100 text-amber-950">
+                      HOLD
+                    </Badge>
+                  ) : null}
+                  <span>
+                    {candidate.caseNumber} — {candidate.label}
+                  </span>
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {candidate.clientName} · {candidate.signalDate}

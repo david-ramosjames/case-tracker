@@ -103,13 +103,23 @@ export async function sendSlackMissingFieldNotices(
     force?: boolean;
     forceSend?: boolean;
     dryRun?: boolean;
+    /** Soft stop so morning batch 3 does not hit Vercel 800s. */
+    maxMs?: number;
     settings?: Pick<
       CaseTrackerSettings,
       "slackFieldAlertGraceDays" | "attorneySlackFieldAlertsDisabled"
     >;
   },
 ) {
-  if (!isSlackEnabled()) return { posted: 0, skipped: 0, dryRun: Boolean(options?.dryRun), previewItems: [] as MissingFieldPreviewItem[] };
+  if (!isSlackEnabled()) {
+    return {
+      posted: 0,
+      skipped: 0,
+      dryRun: Boolean(options?.dryRun),
+      partial: false,
+      previewItems: [] as MissingFieldPreviewItem[],
+    };
+  }
 
   const appUrl = getAppOriginForNotifications();
   if (!appUrl) throw new Error("Set NEXT_PUBLIC_SITE_URL for Slack links.");
@@ -118,13 +128,19 @@ export async function sendSlackMissingFieldNotices(
     slackFieldAlertGraceDays: 7,
     attorneySlackFieldAlertsDisabled: [],
   };
+  const deadline = options?.maxMs != null ? Date.now() + options.maxMs : null;
 
   const channelMap = await loadSlackChannelMapByCaseNumber();
   let posted = 0;
   let skipped = 0;
+  let partial = false;
   const previewItems: MissingFieldPreviewItem[] = [];
 
   for (const record of records) {
+    if (deadline != null && Date.now() >= deadline) {
+      partial = true;
+      break;
+    }
     if (!options?.forceSend && (!record.tracker.isActive || !caseRequiresOngoingUpdates(record))) {
       skipped += 1;
       if (options?.dryRun) {
@@ -260,5 +276,5 @@ export async function sendSlackMissingFieldNotices(
     posted += 1;
   }
 
-  return { posted, skipped, dryRun: Boolean(options?.dryRun), previewItems };
+  return { posted, skipped, dryRun: Boolean(options?.dryRun), partial, previewItems };
 }

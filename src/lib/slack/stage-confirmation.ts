@@ -68,6 +68,7 @@ export function buildStageConfirmationMessage(input: {
   caseId: string;
   topicMentions?: string;
   markDisbursed?: boolean;
+  discoveryResponses?: boolean;
   currentStage?: CaseStage;
 }) {
   const stage = stageDisplay(input.suggestedStage);
@@ -80,30 +81,39 @@ export function buildStageConfirmationMessage(input: {
 
   lines.push("*Pending pulse update — the case tracker has not been changed yet.*");
 
-  if (input.currentStage && input.currentStage !== input.suggestedStage) {
-    lines.push(`Current tracker stage: *${stageDisplay(input.currentStage)}*`);
-  }
-
-  if (input.markDisbursed) {
+  if (input.discoveryResponses) {
     lines.push(
-      `Pulse suggests: *${stage}* and *Disbursed: Yes* (${confidence} confidence)`,
+      `Pulse suggests: *Discovery responses* (${confidence} confidence)`,
       "",
-      "Reply in this thread with ✅ or `confirmed` to apply this to the case tracker.",
+      "Reply in this thread with ✅ or `confirmed` to count Discovery Responses in Weekly Performance.",
       "Reply `no` or `dismiss` to ignore — no change will be made.",
+      "This does not change case stage.",
     );
   } else {
-    lines.push(
-      `Pulse suggests: *${stage}* (${confidence} confidence)`,
-      "",
-      "Reply in this thread with ✅, `confirmed`, or the correct stage (e.g. `status: Litigation`) to apply.",
-      "Reply `no` or `dismiss` to ignore — no change will be made.",
-    );
+    if (input.currentStage && input.currentStage !== input.suggestedStage) {
+      lines.push(`Current tracker stage: *${stageDisplay(input.currentStage)}*`);
+    }
+
+    if (input.markDisbursed) {
+      lines.push(
+        `Pulse suggests: *${stage}* and *Disbursed: Yes* (${confidence} confidence)`,
+        "",
+        "Reply in this thread with ✅ or `confirmed` to apply this to the case tracker.",
+        "Reply `no` or `dismiss` to ignore — no change will be made.",
+      );
+    } else {
+      lines.push(
+        `Pulse suggests: *${stage}* (${confidence} confidence)`,
+        "",
+        "Reply in this thread with ✅, `confirmed`, or the correct stage (e.g. `status: Litigation`) to apply.",
+        "Reply `no` or `dismiss` to ignore — no change will be made.",
+      );
+    }
+
+    lines.push(`Valid stages: ${getStageSlackOptions().map((option) => `\`${option}\``).join(" · ")}`);
   }
 
-  lines.push(
-    `Valid stages: ${getStageSlackOptions().map((option) => `\`${option}\``).join(" · ")}`,
-    `<${input.appUrl}/cases/${input.caseId}|Open in Case Tracker>`,
-  );
+  lines.push(`<${input.appUrl}/cases/${input.caseId}|Open in Case Tracker>`);
   return lines.join("\n");
 }
 
@@ -133,12 +143,13 @@ export async function postStageConfirmationForSuggestion(
     paralegalSlackUserId: record?.paralegal.slackUserId,
   });
   const text = buildStageConfirmationMessage({
-    suggestedStage: item.suggestedStage,
+    suggestedStage: item.suggestedStage ?? record?.tracker.caseStage ?? "Onboarding",
     confidence: item.confidence,
     appUrl,
     caseId,
     topicMentions,
     markDisbursed: item.pulseSignal === "disbursed",
+    discoveryResponses: item.pulseSignal === "discovery_responses",
     currentStage: record?.tracker.caseStage,
   });
 
@@ -312,9 +323,14 @@ async function fanOutPulseItem(
     existingLine.sourceUrl = item.sourceUrl;
   }
   if (existingLine?.confirmationPostedAt) return "skipped_already_posted";
-  if (await wasPulseItemHandled(match.caseId, pulseMessageTs, item.suggestedStage)) return "skipped_handled";
+  const storeStage = item.suggestedStage ?? resolvedRecord.tracker.caseStage;
+  if (await wasPulseItemHandled(match.caseId, pulseMessageTs, storeStage)) return "skipped_handled";
 
-  const existing = existingLine ?? (await getOpenStageSuggestionForCase(match.caseId, item.suggestedStage));
+  const existing =
+    existingLine ??
+    (item.suggestedStage
+      ? await getOpenStageSuggestionForCase(match.caseId, item.suggestedStage)
+      : null);
   if (existing?.confirmationPostedAt) return "skipped_already_posted";
 
   if (options?.dryRun) {
@@ -327,7 +343,7 @@ async function fanOutPulseItem(
       caseId: match.caseId,
       trackerEntryId: resolvedRecord.tracker.id,
       source: "pulse",
-      suggestedStage: item.suggestedStage,
+      suggestedStage: storeStage,
       confidence: item.confidence,
       excerpt: item.excerpt || item.reason,
       metadata: {
@@ -337,6 +353,9 @@ async function fanOutPulseItem(
         pulse_label: item.pulseLabel,
         ...(item.sourceUrl ? { source_url: item.sourceUrl } : {}),
         ...(item.pulseSignal === "disbursed" ? { mark_disbursed: true } : {}),
+        ...(item.pulseSignal === "discovery_responses"
+          ? { performance_deliverable: "discovery_responses" }
+          : {}),
       },
       slackChannelId: match.slackChannelId,
     }));

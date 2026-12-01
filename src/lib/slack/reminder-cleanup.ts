@@ -246,26 +246,94 @@ export type ReminderCleanupResult = {
   deleted: number;
   failed: number;
   dryRun: boolean;
+  /** True when time/delete budget or rate limits stopped the sweep early. */
+  partial: boolean;
+  /** Next channel index to resume from (0 when a full pass finished). */
+  cursor: number;
+  totalChannels: number;
+  resumedFrom: number;
+  stopReason?: "complete" | "time_budget" | "delete_budget" | "rate_limited" | "max_channels";
 };
+
+const CLEANUP_CURSOR_SETTINGS_KEY = "slack_reminder_cleanup_cursor";
+
+type CleanupCursorState = {
+  cursor: number;
+  updatedAt: string;
+};
+
+function isRateLimitedError(error: unknown) {
+  return /ratelimited/i.test(error instanceof Error ? error.message : String(error ?? ""));
+}
+
+async function loadCleanupCursor(): Promise<number> {
+  const admin = createSupabaseAdminClient();
+  if (!admin) return 0;
+  const { data } = await admin
+    .from("case_tracker_settings")
+    .select("value")
+    .eq("key", CLEANUP_CURSOR_SETTINGS_KEY)
+    .maybeSingle();
+  const value = data?.value as CleanupCursorState | null;
+  const cursor = typeof value?.cursor === "number" && Number.isFinite(value.cursor) ? value.cursor : 0;
+  return Math.max(0, Math.floor(cursor));
+}
+
+async function saveCleanupCursor(cursor: number) {
+  const admin = createSupabaseAdminClient();
+  if (!admin) return;
+  const payload: CleanupCursorState = {
+    cursor: Math.max(0, Math.floor(cursor)),
+    updatedAt: new Date().toISOString(),
+  };
+  await admin.from("case_tracker_settings").upsert(
+    {
+      key: CLEANUP_CURSOR_SETTINGS_KEY,
+      value: payload,
+      description: "Resume offset for Slack stale reminder cleanup across evening cron passes.",
+    },
+    { onConflict: "key" },
+  );
+}
 
 /**
  * Delete Case Tracker completeness/freshness/legacy reminder posts older than `olderThanDays`.
  * Never deletes protected post types (SMS, topic, stage, pulse, comments, ops).
+ *
+ * Budgeted + cursor-resumable: ~1.5k case channels cannot finish in one 800s Vercel
+ * invocation when Slack rate-limits history/deletes.
  */
 export async function cleanupStaleCompletenessFreshnessPosts(options?: {
   olderThanDays?: number;
   dryRun?: boolean;
   maxChannels?: number;
   maxMessagesPerChannel?: number;
+  /** Soft stop before Vercel kills the function (default 10 minutes). */
+  maxMs?: number;
+  /** Cap deletes per pass so history scanning still progresses. */
+  maxDeletes?: number;
+  /** Override resume cursor (tests / manual). */
+  startCursor?: number;
+  persistCursor?: boolean;
 }): Promise<ReminderCleanupResult> {
   const olderThanDays = options?.olderThanDays ?? 30;
   const dryRun = Boolean(options?.dryRun);
+  const persistCursor = options?.persistCursor ?? !dryRun;
+  const maxMs = options?.maxMs ?? 600_000;
+  const maxDeletes = options?.maxDeletes ?? 120;
+  const deadline = Date.now() + maxMs;
+
   const result: ReminderCleanupResult = {
     channelsScanned: 0,
     candidates: 0,
     deleted: 0,
     failed: 0,
     dryRun,
+    partial: false,
+    cursor: 0,
+    totalChannels: 0,
+    resumedFrom: 0,
+    stopReason: "complete",
   };
 
   if (!isSlackEnabled()) return result;
@@ -278,26 +346,72 @@ export async function cleanupStaleCompletenessFreshnessPosts(options?: {
         .map((row) => normalizeSlackChannelId(row.slackChannelId ?? ""))
         .filter((id): id is string => Boolean(id)),
     ),
-  ];
+  ].sort();
+
+  result.totalChannels = channelIds.length;
+  const resumedFrom =
+    options?.startCursor != null
+      ? Math.max(0, Math.floor(options.startCursor))
+      : await loadCleanupCursor();
+  const startIndex = resumedFrom >= channelIds.length ? 0 : resumedFrom;
+  result.resumedFrom = startIndex;
 
   const latestExclusive = String(Math.floor(Date.now() / 1000) - olderThanDays * 24 * 60 * 60);
   const maxChannels = options?.maxChannels ?? channelIds.length;
-  const maxMessagesPerChannel = options?.maxMessagesPerChannel ?? 200;
+  const maxMessagesPerChannel = options?.maxMessagesPerChannel ?? 50;
 
-  for (const channelId of channelIds.slice(0, maxChannels)) {
+  let index = startIndex;
+  let scannedThisPass = 0;
+
+  while (index < channelIds.length && scannedThisPass < maxChannels) {
+    if (Date.now() >= deadline) {
+      result.partial = true;
+      result.stopReason = "time_budget";
+      break;
+    }
+    if (!dryRun && result.deleted >= maxDeletes) {
+      result.partial = true;
+      result.stopReason = "delete_budget";
+      break;
+    }
+
+    const channelId = channelIds[index]!;
+    index += 1;
+    scannedThisPass += 1;
     result.channelsScanned += 1;
+
     let history: SlackHistoryMessage[] = [];
     try {
       history = await fetchChannelHistorySince(channelId, {
         latest: latestExclusive,
         maxMessages: maxMessagesPerChannel,
+        maxRetries: 1,
+        joinIfNeeded: false,
       });
     } catch (error) {
+      if (isRateLimitedError(error)) {
+        console.warn("Slack reminder cleanup: rate limited; pausing", { channelId, index });
+        index -= 1; // retry this channel next pass
+        result.channelsScanned -= 1;
+        result.partial = true;
+        result.stopReason = "rate_limited";
+        break;
+      }
       console.warn("Slack reminder cleanup: history failed", { channelId, error });
       continue;
     }
 
     for (const message of history) {
+      if (Date.now() >= deadline) {
+        result.partial = true;
+        result.stopReason = "time_budget";
+        break;
+      }
+      if (!dryRun && result.deleted >= maxDeletes) {
+        result.partial = true;
+        result.stopReason = "delete_budget";
+        break;
+      }
       if (!message.ts || !isBotMessage(message, botUserId)) continue;
       // Double-check age from ts (conversations.history latest is exclusive).
       if (Number(message.ts) >= Number(latestExclusive)) continue;
@@ -307,7 +421,7 @@ export async function cleanupStaleCompletenessFreshnessPosts(options?: {
       result.candidates += 1;
       if (dryRun) continue;
 
-      const ok = await deleteSlackMessage({ channel: channelId, ts: message.ts });
+      const ok = await deleteSlackMessage({ channel: channelId, ts: message.ts, pace: "bulk" });
       if (ok) {
         result.deleted += 1;
         await clearReminderThreadIfMatches(message.ts);
@@ -315,6 +429,25 @@ export async function cleanupStaleCompletenessFreshnessPosts(options?: {
         result.failed += 1;
       }
     }
+
+    if (result.stopReason === "time_budget" || result.stopReason === "delete_budget") break;
+  }
+
+  if (scannedThisPass >= maxChannels && index < channelIds.length && !result.partial) {
+    result.partial = true;
+    result.stopReason = "max_channels";
+  }
+
+  if (!result.partial && index >= channelIds.length) {
+    result.cursor = 0;
+    result.stopReason = "complete";
+  } else {
+    result.cursor = index >= channelIds.length ? 0 : index;
+    if (!result.partial) result.partial = result.cursor > 0;
+  }
+
+  if (persistCursor) {
+    await saveCleanupCursor(result.cursor);
   }
 
   return result;

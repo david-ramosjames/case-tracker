@@ -198,8 +198,10 @@ function formatSingleStepLine(step: DailyJobStep, body: Record<string, unknown>)
       return `Missing-field notices: ${result.posted ?? 0} posted`;
     case "fieldReminders":
       return `Field reminders: ${result.posted ?? 0} posted`;
-    case "slackReminderCleanup":
-      return `Reminder cleanup: ${result.deleted ?? 0} deleted (${result.candidates ?? 0} candidates, ${result.channelsScanned ?? 0} channels)`;
+    case "slackReminderCleanup": {
+      const partial = result.partial ? `; partial — resume cursor ${result.cursor ?? 0}/${result.totalChannels ?? "?"}` : "";
+      return `Reminder cleanup: ${result.deleted ?? 0} deleted (${result.candidates ?? 0} candidates, ${result.channelsScanned ?? 0} channels${partial})`;
+    }
     case "settledUndisbursed":
       return `Settled not disbursed: ${result.posted ?? 0} posted`;
     case "smsTimeTriggers":

@@ -28,13 +28,13 @@ import {
   DEPOSITION_PARTY_ROLES,
   LIT_EVENT_KINDS,
   PARALEGAL_CATEGORIES,
-  completedLitEventDeliverableType,
   isLitEventIdentifyCategory,
   litEventKindLabel,
   type AttorneyIdentifyCategoryKey,
   type LitEventKind,
   type ParalegalCategoryKey,
 } from "@/lib/performance/deliverable-categories";
+import { titleLooksLikeHold } from "@/lib/performance/hold-events";
 import {
   isSyntheticBoardDeliverable,
   isVisibleOnParalegalBoard,
@@ -391,7 +391,7 @@ export function MyWorkView({
   function resolveCreateFields() {
     const category = form.category;
 
-    if (category === "lit_event_scheduled" || category === "completed_lit_event") {
+    if (category === "lit_event_scheduled") {
       if (!form.litEventKind) throw new Error("Select a Type for the lit event.");
       if (form.litEventKind === "deposition" && !form.subType.trim()) {
         throw new Error("Select a Sub-type for the deposition.");
@@ -401,22 +401,6 @@ export function MyWorkView({
       }
       if (!form.notes.trim()) throw new Error("Add notes with further details.");
       const subType = form.subType.trim() || null;
-      if (category === "completed_lit_event") {
-        // Off-calendar completion → counts as attended lit event (scorecard / attorney board).
-        return {
-          deliverableType: completedLitEventDeliverableType(form.litEventKind),
-          hearingType:
-            form.litEventKind === "deposition" || form.litEventKind === "hearing"
-              ? subType
-              : form.litEventKind === "trial"
-                ? "trial"
-                : null,
-          documentLabel: subType,
-          litPersonName: null,
-          roundNumber: null,
-          notes: form.notes.trim(),
-        };
-      }
       return {
         deliverableType: "lit_event_scheduled" as const,
         hearingType: form.litEventKind === "trial" ? "trial" : form.litEventKind,
@@ -439,19 +423,13 @@ export function MyWorkView({
     };
   }
 
-  async function createItem(destination: CreateDestination) {
+  async function createItem(destination: Exclude<CreateDestination, "last_week">) {
     setError(null);
     setBusyId(`create:${destination}`);
     try {
       if (!form.caseId) throw new Error("Select a case.");
-      // Off-calendar completed lit events are last-week-only — never backlog / this week.
-      if (form.category === "completed_lit_event" && destination !== "last_week") {
-        throw new Error("Completed Lit Event can only be added to completed last week.");
-      }
-      if (form.category !== "completed_lit_event" && destination !== "last_week") {
-        if (!form.requestedCompletionDate) {
-          throw new Error("Enter a requested date — it decides this week vs in progress.");
-        }
+      if (!form.requestedCompletionDate) {
+        throw new Error("Enter a requested date — it decides this week vs in progress.");
       }
       const selected = caseOptions.find((c) => c.id === form.caseId);
       const fields = resolveCreateFields();
@@ -496,20 +474,6 @@ export function MyWorkView({
         if (commitBody.commitment) setCommitments((prev) => [...prev, commitBody.commitment!]);
       }
 
-      if (destination === "last_week") {
-        const completeRes = await fetch(`/api/performance/deliverables/${deliverable.id}/complete`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ completedAt: lastWeekCompletedAt(lastWeekStart) }),
-        });
-        const completeBody = (await completeRes.json()) as {
-          deliverable?: PerformanceDeliverable;
-          error?: string;
-        };
-        if (!completeRes.ok) throw new Error(completeBody.error ?? "Complete failed");
-        if (completeBody.deliverable) deliverable = completeBody.deliverable;
-      }
-
       setDeliverables((prev) => [deliverable!, ...prev.filter((d) => d.id !== deliverable!.id)]);
       setForm((f) => ({
         ...f,
@@ -519,7 +483,6 @@ export function MyWorkView({
         requestedCompletionDate: "",
         notes: "",
       }));
-      if (destination === "last_week") await refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Create failed");
     } finally {
@@ -969,10 +932,13 @@ export function MyWorkView({
               const category = boardCategoryLabel(d.deliverableType);
               const typeText = boardTypeLabel(d);
               const subtypeText = boardSubtypeLabel(d);
+              const isHold = titleLooksLikeHold(d.documentLabel) || titleLooksLikeHold(d.identityLabel);
               return (
                 <TableRow
                   key={d.id || `row-${index}`}
-                  className={isDoneThisWeek ? "bg-emerald-50/40" : undefined}
+                  className={
+                    isHold ? "bg-amber-50/90" : isDoneThisWeek ? "bg-emerald-50/40" : undefined
+                  }
                 >
                   <TableCell className="whitespace-nowrap">
                     {d.assigneeUserId ? nameById[d.assigneeUserId] ?? "—" : "—"}
@@ -981,8 +947,18 @@ export function MyWorkView({
                     {d.attorneyUserId ? nameById[d.attorneyUserId] ?? "—" : "—"}
                   </TableCell>
                   <TableCell>
-                    <div className={cn("font-medium", isDoneThisWeek && "text-muted-foreground line-through")}>
-                      {category}
+                    <div
+                      className={cn(
+                        "flex flex-wrap items-center gap-1.5 font-medium",
+                        isDoneThisWeek && "text-muted-foreground line-through",
+                      )}
+                    >
+                      {isHold ? (
+                        <Badge variant="outline" className="border-amber-500 bg-amber-100 text-amber-950">
+                          HOLD
+                        </Badge>
+                      ) : null}
+                      <span>{category}</span>
                     </div>
                   </TableCell>
                   {showTypeCol ? (
@@ -1289,43 +1265,34 @@ export function MyWorkView({
             />
           </label>
         ) : null}
-        {form.category === "completed_lit_event" ? (
-          <p className="text-xs text-muted-foreground md:col-span-2 lg:col-span-3">
-            Use only for lit events that were completed but not on the calendar. They go straight to
-            Completed last week and count toward lit events completed — not scheduling or this week’s
-            plan.
-          </p>
-        ) : null}
-        {form.category !== "completed_lit_event" ? (
-          <label className="space-y-1 text-sm">
-            <span className="inline-flex items-center gap-1.5 font-medium">
-              Requested date
-              <span
-                className="inline-flex text-muted-foreground"
-                title="Required. A date in the current week commits the item for this week; a later date puts it in progress for future weeks."
-              >
-                <CircleHelp className="h-3.5 w-3.5" aria-hidden />
-                <span className="sr-only">
-                  Required. A date in the current week commits the item for this week; a later date puts it in
-                  progress for future weeks.
-                </span>
+        <label className="space-y-1 text-sm">
+          <span className="inline-flex items-center gap-1.5 font-medium">
+            Requested date
+            <span
+              className="inline-flex text-muted-foreground"
+              title="Required. A date in the current week commits the item for this week; a later date puts it in progress for future weeks."
+            >
+              <CircleHelp className="h-3.5 w-3.5" aria-hidden />
+              <span className="sr-only">
+                Required. A date in the current week commits the item for this week; a later date puts it in
+                progress for future weeks.
               </span>
             </span>
-            <Input
-              type="date"
-              required
-              value={form.requestedCompletionDate}
-              onChange={(e) => setForm((f) => ({ ...f, requestedCompletionDate: e.target.value }))}
-            />
-            {form.requestedCompletionDate ? (
-              <p className="text-xs text-muted-foreground">
-                ({requestedDatePlacementNote(form.requestedCompletionDate, weekStart)})
-              </p>
-            ) : (
-              <p className="text-xs text-muted-foreground">Required — chooses this week vs in progress.</p>
-            )}
-          </label>
-        ) : null}
+          </span>
+          <Input
+            type="date"
+            required
+            value={form.requestedCompletionDate}
+            onChange={(e) => setForm((f) => ({ ...f, requestedCompletionDate: e.target.value }))}
+          />
+          {form.requestedCompletionDate ? (
+            <p className="text-xs text-muted-foreground">
+              ({requestedDatePlacementNote(form.requestedCompletionDate, weekStart)})
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">Required — chooses this week vs in progress.</p>
+          )}
+        </label>
         <label className="space-y-1 text-sm md:col-span-2 lg:col-span-3">
           <span className="font-medium">Notes</span>
           <Input
@@ -1335,31 +1302,21 @@ export function MyWorkView({
           />
         </label>
         <div className="flex flex-wrap items-end gap-2 md:col-span-2 lg:col-span-3">
-          {form.category !== "completed_lit_event" ? (
-            <Button
-              disabled={creating || !form.caseId || !form.requestedCompletionDate}
-              onClick={() => {
-                const dest = destinationFromRequestedDate(form.requestedCompletionDate, weekStart);
-                void createItem(dest);
-              }}
-            >
-              {busyId === "create:this_week" || busyId === "create:backlog" ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : null}
-              {form.requestedCompletionDate
-                ? destinationFromRequestedDate(form.requestedCompletionDate, weekStart) === "this_week"
-                  ? "Add to this week"
-                  : "Add to in progress"
-                : "Add"}
-            </Button>
-          ) : null}
           <Button
-            variant={form.category === "completed_lit_event" ? "default" : "secondary"}
-            disabled={creating || !form.caseId}
-            onClick={() => void createItem("last_week")}
+            disabled={creating || !form.caseId || !form.requestedCompletionDate}
+            onClick={() => {
+              const dest = destinationFromRequestedDate(form.requestedCompletionDate, weekStart);
+              void createItem(dest);
+            }}
           >
-            {busyId === "create:last_week" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-            Add to completed last week
+            {busyId === "create:this_week" || busyId === "create:backlog" ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : null}
+            {form.requestedCompletionDate
+              ? destinationFromRequestedDate(form.requestedCompletionDate, weekStart) === "this_week"
+                ? "Add to this week"
+                : "Add to in progress"
+              : "Add"}
           </Button>
         </div>
       </CardContent>

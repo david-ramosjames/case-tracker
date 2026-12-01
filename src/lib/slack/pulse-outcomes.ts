@@ -21,7 +21,7 @@ export type PulseFanOutResult =
 export type PulseItemOutcome = {
   channelRef: string;
   pulseLabel: string;
-  suggestedStage: CaseStage;
+  suggestedStage: CaseStage | null;
   pulseSignal: ParsedPulseItem["pulseSignal"];
   applyAs: string;
   caseNumber: string | null;
@@ -38,5 +38,8 @@ export function describePulseItemApply(item: ParsedPulseItem) {
   if (item.pulseSignal === "disbursed") {
     return "Settled + Disbursed Yes";
   }
-  return item.suggestedStage;
+  if (item.pulseSignal === "discovery_responses") {
+    return "Discovery responses";
+  }
+  return item.suggestedStage ?? item.pulseLabel;
 }

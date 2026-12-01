@@ -68,6 +68,8 @@ async function runMissingFields(options: DailyJobOptions) {
     forceSend: force && Boolean(options.caseNumber?.trim()),
     dryRun: options.dryRun,
     settings,
+    // Share batch-3 wall clock with pulse / reminders / SMS (~2–3 min each).
+    maxMs: options.caseNumber ? undefined : 180_000,
   });
 }
 
@@ -75,6 +77,10 @@ async function runSlackReminderCleanup(options: DailyJobOptions) {
   return cleanupStaleCompletenessFreshnessPosts({
     olderThanDays: 30,
     dryRun: options.dryRun,
+    // Leave headroom under Vercel maxDuration=800; resume via evening hour slots + cursor.
+    maxMs: 600_000,
+    maxDeletes: 120,
+    maxMessagesPerChannel: 50,
   });
 }
 
@@ -92,6 +98,7 @@ async function runFieldReminders(options: DailyJobOptions) {
     // Cron (force=false) respects the settings next-batch date; manual force bypasses.
     scheduleOnly: !force,
     settings,
+    maxMs: options.caseNumber ? undefined : 180_000,
   });
 }
 

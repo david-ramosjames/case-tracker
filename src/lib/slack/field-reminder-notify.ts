@@ -63,6 +63,8 @@ export async function sendSlackFieldReminders(
     forceSend?: boolean;
     caseNumber?: string;
     dryRun?: boolean;
+    /** Soft stop so morning batch 3 does not hit Vercel 800s. */
+    maxMs?: number;
     /** When true (cron), respect next-batch date. Manual force bypasses. */
     scheduleOnly?: boolean;
     settings?: FieldReminderAlertSettings;
@@ -74,6 +76,7 @@ export async function sendSlackFieldReminders(
       skipped: 0,
       fields: 0,
       dryRun: Boolean(options?.dryRun),
+      partial: false,
       previewItems: [] as FieldReminderPreviewItem[],
     };
   }
@@ -100,6 +103,7 @@ export async function sendSlackFieldReminders(
         skipped: records.length,
         fields: 0,
         dryRun: Boolean(options?.dryRun),
+        partial: false,
         skippedReason: scheduleSkip,
         previewItems: [] as FieldReminderPreviewItem[],
       };
@@ -110,9 +114,15 @@ export async function sendSlackFieldReminders(
   let posted = 0;
   let skipped = 0;
   let fields = 0;
+  let partial = false;
   const previewItems: FieldReminderPreviewItem[] = [];
+  const deadline = options?.maxMs != null ? Date.now() + options.maxMs : null;
 
   for (const record of records) {
+    if (deadline != null && Date.now() >= deadline) {
+      partial = true;
+      break;
+    }
     if (!options?.forceSend && (!record.tracker.isActive || !caseRequiresOngoingUpdates(record))) {
       skipped += 1;
       if (options?.dryRun) {
@@ -250,7 +260,8 @@ export async function sendSlackFieldReminders(
   }
 
   // After a scheduled batch runs in its window, hold until frequency days later.
-  if (scheduleOnly && !options?.dryRun) {
+  // Skip advancing the schedule when we ran out of time mid-batch.
+  if (scheduleOnly && !options?.dryRun && !partial && posted > 0) {
     const nextOn = nextFieldReminderAllowedOnAfterSend(alertSettings.fieldReminderFrequencyDays);
     await updateSlackFieldAlertSettings({
       graceDays: alertSettings.slackFieldAlertGraceDays,
@@ -260,5 +271,5 @@ export async function sendSlackFieldReminders(
     });
   }
 
-  return { posted, skipped, fields, dryRun: Boolean(options?.dryRun), previewItems };
+  return { posted, skipped, fields, dryRun: Boolean(options?.dryRun), partial, previewItems };
 }

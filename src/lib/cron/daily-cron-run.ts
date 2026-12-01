@@ -52,11 +52,19 @@ export const DAILY_CRON_BATCHES: DailyCronGroup[][] = [
   ],
 ];
 
-/** Evening Central hour for the standalone Slack reminder cleanup cron. */
-export const SLACK_REMINDER_CLEANUP_CENTRAL_HOUR = 20;
+/**
+ * Evening Central hours for the standalone Slack reminder cleanup cron.
+ * Multiple hours so the cursor-resumable sweep can finish ~1.5k channels
+ * without a single 800s Vercel timeout.
+ */
+export const SLACK_REMINDER_CLEANUP_CENTRAL_HOURS = [20, 21, 22] as const;
+
+/** @deprecated Prefer SLACK_REMINDER_CLEANUP_CENTRAL_HOURS */
+export const SLACK_REMINDER_CLEANUP_CENTRAL_HOUR = SLACK_REMINDER_CLEANUP_CENTRAL_HOURS[0];
 
 export function isSlackReminderCleanupWindow(now = new Date()) {
-  return getCentralHour(now) === SLACK_REMINDER_CLEANUP_CENTRAL_HOUR;
+  const hour = getCentralHour(now);
+  return (SLACK_REMINDER_CLEANUP_CENTRAL_HOURS as readonly number[]).includes(hour);
 }
 
 /** Batch indexes whose groups have no mutual dependency and can run in parallel. */

@@ -14,10 +14,10 @@ import { errorMessage } from "@/lib/utils";
 
 /**
  * Delete stale Case Tracker completeness/freshness/legacy Slack reminder posts.
- * Schedule: 8:00 PM America/Chicago daily
- * (vercel.json fires both CST and CDT UTC equivalents; this gate picks the right hour).
+ * Schedule: 8–10 PM America/Chicago (cursor-resumable across hours).
+ * vercel.json fires CDT/CST UTC equivalents; the Central-hour gate picks which run.
  *
- * Kept off the morning chained cron so channel-history scans get a full 800s budget.
+ * Kept off the morning chained cron so channel-history scans get their own budget.
  */
 export async function GET(request: Request) {
   const secret = getCronSecret();
@@ -37,7 +37,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       ok: true,
       skipped: true,
-      reason: "Outside 8:00 PM Central cleanup window",
+      reason: "Outside 8–10 PM Central cleanup window",
       centralHour: getCentralHour(),
     });
   }

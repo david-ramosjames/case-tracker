@@ -506,7 +506,30 @@ export type SlackHistoryMessage = {
   }>;
 };
 
-export async function deleteSlackMessage(input: { channel: string; ts: string }) {
+/** chat.delete is cheaper than postMessage; bulk cleanup can pace faster than 1.1s. */
+const SLACK_BULK_DELETE_MIN_INTERVAL_MS = 250;
+let slackBulkDeleteQueue: Promise<void> = Promise.resolve();
+let nextSlackBulkDeleteAt = 0;
+
+function reserveSlackBulkDeleteSlot() {
+  const turn = slackBulkDeleteQueue.then(async () => {
+    const waitMs = nextSlackBulkDeleteAt - Date.now();
+    if (waitMs > 0) await sleep(waitMs);
+    nextSlackBulkDeleteAt = Date.now() + SLACK_BULK_DELETE_MIN_INTERVAL_MS;
+  });
+  slackBulkDeleteQueue = turn.then(
+    () => undefined,
+    () => undefined,
+  );
+  return turn;
+}
+
+export async function deleteSlackMessage(input: {
+  channel: string;
+  ts: string;
+  /** Faster pacing for stale-reminder sweeps (still rate-limit aware). */
+  pace?: "default" | "bulk";
+}) {
   if (!isSlackEnabled()) return false;
 
   const channel = resolveSlackChannelParam(input.channel);
@@ -514,7 +537,8 @@ export async function deleteSlackMessage(input: { channel: string; ts: string })
   if (!ts) return false;
 
   async function attemptDelete() {
-    await reserveSlackPostSlot();
+    if (input.pace === "bulk") await reserveSlackBulkDeleteSlot();
+    else await reserveSlackPostSlot();
     await slackApi<{ ok: boolean }>("chat.delete", { channel, ts });
     return true;
   }
@@ -709,14 +733,22 @@ export async function fetchChannelHistory(
 /** Paginated channel history for pulse lookback (newest pages first, returned oldest→newest). */
 export async function fetchChannelHistorySince(
   channelId: string,
-  options?: { oldest?: string; latest?: string; maxMessages?: number; maxRetries?: number },
+  options?: {
+    oldest?: string;
+    latest?: string;
+    maxMessages?: number;
+    maxRetries?: number;
+    /** When false, skip conversations.join on not_in_channel (faster bulk sweeps). */
+    joinIfNeeded?: boolean;
+  },
 ): Promise<SlackHistoryMessage[]> {
   if (!isSlackEnabled()) return [];
 
   const maxMessages = options?.maxMessages ?? 200;
   const maxRetries = options?.maxRetries ?? 4;
+  const joinIfNeeded = options?.joinIfNeeded !== false;
 
-  return withChannelMembership(channelId, async (channel) => {
+  async function readHistory(channel: string) {
     const collected: SlackHistoryMessage[] = [];
     let cursor: string | undefined;
 
@@ -754,5 +786,12 @@ export async function fetchChannelHistorySince(
     }
 
     return [...deduped.values()].sort((a, b) => Number(a.ts) - Number(b.ts));
-  });
+  }
+
+  if (!joinIfNeeded) {
+    const channel = resolveSlackChannelParam(channelId);
+    return readHistory(channel);
+  }
+
+  return withChannelMembership(channelId, readHistory);
 }

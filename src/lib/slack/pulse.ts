@@ -7,7 +7,8 @@ export type ParsedPulseItem = {
   /** Raw pulse label before mapping (e.g. Disbursed, Settled). */
   pulseLabel: string;
   pulseSignal: PulseSignal | null;
-  suggestedStage: CaseStage;
+  /** Null when the pulse line is a non-stage deliverable (e.g. discovery responses). */
+  suggestedStage: CaseStage | null;
   confidence: ConfidenceLevel;
   reason: string;
   excerpt: string;
@@ -157,8 +158,9 @@ function extractPulseItemsFromLines(lines: string[]) {
     const { channelRef, inline, consumedNextLine } = parsedLine;
     const pulseLabel = inline.remainder.trim();
     const pulseSignal = detectPulseSignal(pulseLabel);
-    const suggestedStage = parsePulseStageLabel(pulseLabel);
-    if (!suggestedStage) {
+    const suggestedStage =
+      pulseSignal === "discovery_responses" ? null : parsePulseStageLabel(pulseLabel);
+    if (!suggestedStage && pulseSignal !== "discovery_responses") {
       index += consumedNextLine ? 2 : 1;
       continue;
     }

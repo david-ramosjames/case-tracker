@@ -14,6 +14,7 @@ export type AutoProgressKind =
   | "disbursement"
   | "demand_sent"
   | "lawsuit_filed"
+  | "discovery_responses"
   | "disengagement";
 
 export type AutoProgressEvidenceSource = "slack" | "docketflow" | "case_tracker";
@@ -119,7 +120,10 @@ const LIT_MAIN_EVENT_TITLE_RE =
 
 /**
  * True for the litigation appearance itself (depo / mediation / hearing / trial),
- * not surrounding deadlines, notices, or motion filings.
+ * not surrounding deadlines, reminders, notices, or motion filings.
+ *
+ * Used for both attorney attendance credit and paralegal "scheduled" credit —
+ * reminders/deadlines never count as having scheduled or held a lit event.
  */
 export function isLitigationAttendanceEvent(
   event: Pick<DocketFlowScheduledEvent, "title" | "eventKind" | "category" | "scheduleKind">,
@@ -134,6 +138,14 @@ export function isLitigationAttendanceEvent(
 
   if (!/\b(depo(?:sition)?|mediat(?:ion)?|hearing|trial|arbitration)\b/i.test(hay)) return false;
   if (/\b(deadline|reminder|notice|task)\b/.test(kind)) return false;
+
+  // Reminder / announce-ready calendar rows sometimes land as meetings — still not the appearance.
+  if (/\breminder\b/i.test(title)) return false;
+  if (/\bannounce\s+ready\b/i.test(title)) return false;
+  // Prep blocks are adjacent work, not the mediation/hearing itself.
+  if (/\b(mediation|hearing|trial|depo(?:sition)?)\s+prep\b/i.test(title) || /\bprep\b/i.test(title) && /\b(mediation|hearing|trial)\b/i.test(title)) {
+    return false;
+  }
 
   if (title && LIT_PERIPHERAL_TITLE_RE.test(title)) {
     // Keep only when the title itself is the main event (e.g. "Jury Trial", "Plaintiff Deposition").
@@ -537,6 +549,40 @@ export function buildAutoProgress(input: {
           reason: matched
             ? "Slack/stage Litigation signal matches planned lawsuit — confirm before counting."
             : "Slack/stage Litigation signal — confirm to count (or add manually).",
+          ...evidenceFromSuggestion(suggestion),
+        });
+      }
+
+      const deliverableHint = suggestion.metadata?.performance_deliverable;
+      if (deliverableHint === "discovery_responses") {
+        const matched = matchDeliverable({
+          open,
+          caseId: record.shared.id,
+          caseNumber: record.shared.caseNumber,
+          types: ["discovery_responses"],
+          personId: input.personId,
+          role: input.role,
+        });
+        if (doneKeys.has(`discovery:${suggestion.id}`)) continue;
+        doneKeys.add(`discovery:${suggestion.id}`);
+        candidates.push({
+          id: `discovery:${suggestion.id}`,
+          kind: "discovery_responses",
+          deliverableType: "discovery_responses",
+          caseId: record.shared.id,
+          caseNumber: record.shared.caseNumber,
+          clientName: record.shared.clientName,
+          label: suggestion.excerpt?.trim() || suggestion.metadata?.pulse_label?.toString() || "Discovery responses",
+          signalDate: signalDay || input.weekStart,
+          requiresVerification: true,
+          deliverableId: matched?.id ?? null,
+          docketEventId: null,
+          stageSuggestionId: suggestion.id,
+          attorneyUserId: record.shared.attorneyId,
+          assigneeUserId: record.shared.paralegalId,
+          reason: matched
+            ? "Slack Discovery signal matches a planned discovery item — confirm before counting."
+            : "Slack Discovery signal — confirm to count (or add manually).",
           ...evidenceFromSuggestion(suggestion),
         });
       }

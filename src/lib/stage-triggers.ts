@@ -2,7 +2,7 @@ import { deriveForecastFeePercent, resolveSettledFeePercent } from "@/lib/calcul
 import { type CaseRecord, type CaseStage, type ExpectedLitigationStatus, type SettlementResult } from "@/lib/types";
 import { daysSince, getCalculatedAttorneyFees } from "@/lib/utils";
 
-export type PulseSignal = "disbursed";
+export type PulseSignal = "disbursed" | "discovery_responses";
 
 /** Days after date signed before auto-promoting Onboarding → Treatment (Txt). */
 export const TREATMENT_AUTO_DAYS = 10;
@@ -60,6 +60,17 @@ function stripSlackMarkdown(text: string) {
 export function detectPulseSignal(raw: string): PulseSignal | null {
   const normalized = stripSlackMarkdown(raw).toLowerCase();
   if (normalized.includes("disbursed")) return "disbursed";
+  // Discovery responses — weekly performance deliverable, not a stage change.
+  if (
+    /\bdiscovery\b/.test(normalized) ||
+    /\bdisclosures?\b/.test(normalized) ||
+    /\binterrogator/.test(normalized) ||
+    /(^|[^a-z])ids([^a-z]|$)/.test(normalized) ||
+    /\brfps?\b/.test(normalized) ||
+    /\brogs?\b/.test(normalized)
+  ) {
+    return "discovery_responses";
+  }
   return null;
 }
 
@@ -87,7 +98,7 @@ export function normalizePulseStageLabel(raw: string): CaseStage {
 
 /** Settled / Disbursed pulse lines are applied by the RJL Cases Disbursing sheet sync — skip fan-out. */
 export function isPulseStageOwnedByDisbursingSheet(item: {
-  suggestedStage: CaseStage;
+  suggestedStage: CaseStage | null;
   pulseSignal?: PulseSignal | null;
 }) {
   return item.suggestedStage === "Settled" || item.pulseSignal === "disbursed";
@@ -95,7 +106,7 @@ export function isPulseStageOwnedByDisbursingSheet(item: {
 
 export function shouldSkipPulseSuggestion(
   record: CaseRecord,
-  item: { suggestedStage: CaseStage; pulseSignal?: PulseSignal | null },
+  item: { suggestedStage: CaseStage | null; pulseSignal?: PulseSignal | null },
 ) {
   if (isPulseStageOwnedByDisbursingSheet(item)) {
     return "sheet_sync_owned";
@@ -105,6 +116,11 @@ export function shouldSkipPulseSuggestion(
     if (record.tracker.caseStage === "Settled" && record.tracker.result.disbursedStatus === "Yes") {
       return "already_applied";
     }
+    return null;
+  }
+
+  // Discovery is a deliverable signal — never skip for stage already-at / regression.
+  if (item.pulseSignal === "discovery_responses" || item.suggestedStage == null) {
     return null;
   }
 
