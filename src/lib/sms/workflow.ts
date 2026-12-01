@@ -111,13 +111,40 @@ export function buildSmsApprovalSlackMessage(input: {
   ].join("\n");
 }
 
+async function withFreshQuoContacts(record: CaseRecord): Promise<CaseRecord> {
+  const trackerId = record.tracker.id;
+  if (!trackerId) return record;
+  try {
+    const { listQuoContactsByTrackerIds } = await import("@/lib/supabase/quo-contacts");
+    const byTracker = await listQuoContactsByTrackerIds([trackerId]);
+    const contacts = byTracker.get(trackerId);
+    if (!contacts) return record;
+    return {
+      ...record,
+      tracker: {
+        ...record.tracker,
+        quoContacts: contacts,
+      },
+    };
+  } catch (error) {
+    console.warn(
+      "SMS queue: could not refresh Quo contacts",
+      error instanceof Error ? error.message : error,
+    );
+    return record;
+  }
+}
+
 async function queueSmsApprovalsForAutomation(
   record: CaseRecord,
   automation: SmsAutomation,
   stages: { fromStage: CaseStage; toStage: CaseStage },
   options?: { dryRun?: boolean },
 ) {
-  const recipients = getSmsRecipients(record);
+  // Always re-load Quo contacts for this case so multi-contact SMS on is honored
+  // even when the bulk case load dropped them (e.g. oversized `.in()` query).
+  const recordWithContacts = await withFreshQuoContacts(record);
+  const recipients = getSmsRecipients(recordWithContacts);
   if (recipients.length === 0) return { queued: 0, skipped: "missing_phone" as const };
 
   const channelId = await resolveApprovalChannelId(record.shared.caseNumber);
@@ -137,21 +164,21 @@ async function queueSmsApprovalsForAutomation(
 
     const messageBody = await buildAutomationMessage(
       automation,
-      record,
+      recordWithContacts,
       stages.fromStage,
       stages.toStage,
       recipient.phone,
     );
     const approval = await createSmsPendingApproval({
-      caseId: record.shared.id,
-      trackerEntryId: record.tracker.id,
+      caseId: recordWithContacts.shared.id,
+      trackerEntryId: recordWithContacts.tracker.id,
       automationId: automation.id,
-      caseNumber: record.shared.caseNumber,
-      clientName: record.shared.clientName,
+      caseNumber: recordWithContacts.shared.caseNumber,
+      clientName: recordWithContacts.shared.clientName,
       phone: recipient.phone,
       quoContactId: recipient.quoContactId,
       quoContactName: recipient.displayName,
-      language: resolveClientLanguage(record),
+      language: resolveClientLanguage(recordWithContacts),
       messageBody,
       fromStage: stages.fromStage,
       toStage: stages.toStage,

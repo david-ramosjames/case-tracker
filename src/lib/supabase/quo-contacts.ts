@@ -34,21 +34,28 @@ function requireAdmin() {
 
 export async function listQuoContactsByTrackerIds(trackerEntryIds: string[]): Promise<Map<string, CaseQuoContact[]>> {
   const grouped = new Map<string, CaseQuoContact[]>();
-  if (trackerEntryIds.length === 0) return grouped;
+  const uniqueIds = [...new Set(trackerEntryIds.filter(Boolean))];
+  if (uniqueIds.length === 0) return grouped;
 
   const admin = requireAdmin();
-  const { data, error } = await admin
-    .from("case_quo_contacts")
-    .select("*")
-    .in("tracker_entry_id", trackerEntryIds)
-    .order("display_name", { ascending: true });
+  // Chunk `.in()` — a full-firm id list overflows PostgREST URL limits and used to
+  // fail open (empty map), so SMS automations fell back to legacy client_phone only.
+  const chunkSize = 80;
+  for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+    const chunk = uniqueIds.slice(i, i + chunkSize);
+    const { data, error } = await admin
+      .from("case_quo_contacts")
+      .select("*")
+      .in("tracker_entry_id", chunk)
+      .order("display_name", { ascending: true });
 
-  if (error) throw new Error(error.message);
+    if (error) throw new Error(error.message);
 
-  for (const row of (data ?? []) as QuoContactRow[]) {
-    const bucket = grouped.get(row.tracker_entry_id) ?? [];
-    bucket.push(rowToContact(row));
-    grouped.set(row.tracker_entry_id, bucket);
+    for (const row of (data ?? []) as QuoContactRow[]) {
+      const bucket = grouped.get(row.tracker_entry_id) ?? [];
+      bucket.push(rowToContact(row));
+      grouped.set(row.tracker_entry_id, bucket);
+    }
   }
 
   return grouped;

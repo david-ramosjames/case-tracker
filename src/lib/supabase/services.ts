@@ -193,7 +193,10 @@ export async function getCases(): Promise<CaseRecord[]> {
     .map((row) => toStringOrNull(row.id))
     .filter((id): id is string => Boolean(id) && isUuid(id));
 
-  const quoContactsByTrackerId = await listQuoContactsByTrackerIds(trackerIds).catch(() => new Map());
+  const quoContactsByTrackerId = await listQuoContactsByTrackerIds(trackerIds).catch((error) => {
+    console.error("Quo contacts bulk load failed; SMS will fall back to client_phone until refresh", error);
+    return new Map();
+  });
 
   const records = mapRecords({
     cases: caseRows,
@@ -3923,7 +3926,17 @@ async function runSlackTrackerSideEffects(
   patch: TrackerUpdateInput,
   previousStage: string | undefined,
 ) {
-  const after: CaseRecord = { ...before, tracker: afterTracker };
+  // Keep Quo SMS recipients from `before` when the saved tracker row omits them.
+  const after: CaseRecord = {
+    ...before,
+    tracker: {
+      ...afterTracker,
+      quoContacts:
+        (afterTracker.quoContacts?.length ?? 0) > 0
+          ? afterTracker.quoContacts
+          : (before.tracker.quoContacts ?? []),
+    },
+  };
   await notifySlackCaseStageUpdated(after, previousStage);
   await notifySlackTrackerSaved(after, patch);
 
