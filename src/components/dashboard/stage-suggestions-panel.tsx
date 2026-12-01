@@ -63,6 +63,11 @@ export function StageSuggestionsPanel({
     return items.filter((item) => attorneyIds.includes(item.record.shared.attorneyId));
   }, [attorneyIds, items]);
 
+  const { completed: completedItems, upcoming: upcomingItems } = useMemo(
+    () => partitionStageSuggestionsByTiming(filteredItems),
+    [filteredItems],
+  );
+
   useEffect(() => {
     setItems(serverItems);
   }, [serverItems]);
@@ -138,11 +143,6 @@ export function StageSuggestionsPanel({
 
   const emptyFilteredMessage =
     attorneyIds.length > 0 ? "No stage suggestions match the selected attorney filter." : null;
-
-  const { completed: completedItems, upcoming: upcomingItems } = useMemo(
-    () => partitionStageSuggestionsByTiming(filteredItems),
-    [filteredItems],
-  );
 
   function renderSuggestionCard(item: (typeof items)[number], timing: StageSuggestionTiming) {
     const { record, signal } = item;
