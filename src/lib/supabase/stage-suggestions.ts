@@ -238,6 +238,12 @@ export async function applyConfirmedStage(
   const record = await getCaseById(caseId);
   if (!record) throw new Error("Case not found.");
 
+  if (stage === "Disengaged" && record.tracker.caseStage !== "Disengaged") {
+    throw new Error(
+      "Disengaged requires the Disengage flow: confirm written notice was sent and select a reason on the case page (stage dropdown).",
+    );
+  }
+
   const markDisbursed = suggestion.metadata?.mark_disbursed === true;
   const patch = buildStagePatchFromConfirmation(record, stage, { markDisbursed });
   const { tracker } = await updateTrackerEntry(caseId, patch, {

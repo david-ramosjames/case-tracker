@@ -198,10 +198,22 @@ export function StageSuggestionsPanel({
                         </p>
                       ) : null}
                     </div>
-                    <div className="flex shrink-0 flex-wrap gap-2">
-                      <Button variant="pink" size="sm" disabled={busy} onClick={() => void confirmSuggestion(signal.id)}>
-                        {busy ? "Saving…" : "Confirm"}
-                      </Button>
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {signal.suggestedStage === "Disengaged" &&
+                      record.tracker.caseStage !== "Disengaged" ? (
+                        <p className="max-w-xs text-sm text-amber-900">
+                          Use the case Stage dropdown to disengage (written notice + reason required).
+                        </p>
+                      ) : (
+                        <Button
+                          variant="pink"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void confirmSuggestion(signal.id)}
+                        >
+                          {busy ? "Saving…" : "Confirm"}
+                        </Button>
+                      )}
                       <Button variant="outline" size="sm" disabled={busy} onClick={() => void dismissSuggestion(signal.id)}>
                         Dismiss
                       </Button>

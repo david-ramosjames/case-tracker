@@ -40,6 +40,10 @@ import {
 import { CaseAttorneyScoreCell } from "@/components/attorney-score/attorney-score";
 import { getCaseAttorneyScore, isInlineValidationConfirmField } from "@/lib/attorney-score";
 import { PolicyCoverageFields } from "@/components/cases/policy-coverage-fields";
+import {
+  DisengageConfirmDialog,
+  type DisengageConfirmResult,
+} from "@/components/cases/disengage-confirm-dialog";
 import { deriveResultFeePercent, getCaseCompletionScore } from "@/lib/calculations";
 import { getCasePipelineFilter, isActivePipelineCase, type CasePipelineFilter, type ViewerContext } from "@/lib/auth/access";
 import {
@@ -172,6 +176,11 @@ export function CaseTable({
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [isFilterPending, startFilterTransition] = useTransition();
   const deferredAttorneyIds = useDeferredValue(attorneyIds);
+  const [disengageTarget, setDisengageTarget] = useState<{
+    recordId: string;
+    caseNumber: string;
+    clientName: string;
+  } | null>(null);
   const topScrollRef = useRef<HTMLDivElement>(null);
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
@@ -631,6 +640,46 @@ export function CaseTable({
     );
   }
 
+  function requestCaseStageChange(recordId: string, nextStage: CaseStage) {
+    const record = recordsRef.current.find((entry) => entry.shared.id === recordId);
+    if (!record) return;
+    if (nextStage === "Disengaged" && record.tracker.caseStage !== "Disengaged") {
+      setDisengageTarget({
+        recordId,
+        caseNumber: record.shared.caseNumber,
+        clientName: record.shared.clientName,
+      });
+      return;
+    }
+    updateTrackerField(recordId, "caseStage", nextStage);
+  }
+
+  function confirmDisengage(result: DisengageConfirmResult) {
+    if (!disengageTarget) return;
+    const { recordId } = disengageTarget;
+    const record = recordsRef.current.find((entry) => entry.shared.id === recordId);
+    setDisengageTarget(null);
+    if (!record) return;
+    const now = new Date().toISOString();
+    applyTrackerPatch(recordId, {
+      caseStage: "Disengaged",
+      disengagementReason: result.reason,
+      disengagementNoticeConfirmedAt: now,
+      disengagementNoticeConfirmedBy: viewer.contactId,
+      expectedLitigation: coerceExpectedLitigationForStage("Disengaged", record.tracker.expectedLitigation),
+      estimatedFeeValue:
+        record.tracker.minimumValue == null
+          ? record.tracker.estimatedFeeValue
+          : Math.round(
+              record.tracker.minimumValue *
+                deriveResultFeePercent({
+                  ...record.tracker,
+                  caseStage: "Disengaged",
+                }),
+            ),
+    });
+  }
+
   function updateTrackerField<K extends "caseStage" | "targetResolutionQuarter" | "liability" | "minimumValue" | "referralFee" | "policyLimits">(
     recordId: string,
     key: K,
@@ -738,6 +787,13 @@ export function CaseTable({
 
   return (
     <Card>
+      <DisengageConfirmDialog
+        open={Boolean(disengageTarget)}
+        caseNumber={disengageTarget?.caseNumber ?? ""}
+        clientName={disengageTarget?.clientName ?? ""}
+        onCancel={() => setDisengageTarget(null)}
+        onConfirm={confirmDisengage}
+      />
       <CardContent className="p-4">
         <div className="space-y-3">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
@@ -975,7 +1031,10 @@ export function CaseTable({
                       <DerivedCaseStatusBadge record={record} />
                     </TableCell>
                     <TableCell>
-                      <InlineSelect value={record.tracker.caseStage} onChange={(value) => updateTrackerField(record.shared.id, "caseStage", value as CaseStage)}>
+                      <InlineSelect
+                        value={record.tracker.caseStage}
+                        onChange={(value) => requestCaseStageChange(record.shared.id, value as CaseStage)}
+                      >
                         {stageSelectOptions(record.tracker.caseStage).map((option) => (
                           <option key={option} value={option}>{option}</option>
                         ))}

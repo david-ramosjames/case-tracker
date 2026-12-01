@@ -27,6 +27,8 @@ export function shouldUpdateCaseStageOnProgressConfirm(
 ): boolean {
   if (currentStage === targetStage) return false;
   if (currentStage === "Settled") return false;
+  // Disengaged requires written-notice + reason via the Disengage flow (not one-click confirm).
+  if (targetStage === "Disengaged") return false;
   if (isPulseStageRegression(currentStage, targetStage)) return false;
   return true;
 }

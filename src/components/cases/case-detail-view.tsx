@@ -11,6 +11,10 @@ import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { AttorneyFieldLabel, AttorneyFieldLegend, attorneyFieldShellClass } from "@/components/cases/attorney-field-hint";
 import { AttorneyFieldsChecklist } from "@/components/cases/attorney-fields-checklist";
+import {
+  DisengageConfirmDialog,
+  type DisengageConfirmResult,
+} from "@/components/cases/disengage-confirm-dialog";
 import { PolicyCoverageFields } from "@/components/cases/policy-coverage-fields";
 import { ConfidenceBadge, DerivedCaseStatusBadge, StageBadge } from "@/components/cases/case-status-badge";
 import { policyCoverageLabel } from "@/lib/policy-coverage";
@@ -122,6 +126,7 @@ export function CaseDetailView({
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [isOverviewEditing, setIsOverviewEditing] = useState(false);
   const [isHeaderEditing, setIsHeaderEditing] = useState(false);
+  const [disengageOpen, setDisengageOpen] = useState(false);
   const headerEditSnapshotRef = useRef<{
     preferredLanguage: typeof shared.preferredLanguage;
     secondaryLanguage: typeof shared.secondaryLanguage;
@@ -217,6 +222,65 @@ export function CaseDetailView({
       ...current,
       result: applyDerivedSettlementResult(current.result, current),
     });
+  }
+
+  function requestStageChange(nextStage: TrackerEntry["caseStage"]) {
+    if (nextStage === "Disengaged" && tracker.caseStage !== "Disengaged") {
+      setDisengageOpen(true);
+      return;
+    }
+    updateField("caseStage", nextStage);
+  }
+
+  async function confirmDisengage(result: DisengageConfirmResult) {
+    const now = new Date().toISOString();
+    setDisengageOpen(false);
+    const nextBase: TrackerEntry = {
+      ...tracker,
+      caseStage: "Disengaged",
+      disengagementReason: result.reason,
+      disengagementNoticeConfirmedAt: now,
+      disengagementNoticeConfirmedBy: sessionUser.id,
+      expectedLitigation: coerceExpectedLitigationForStage("Disengaged", tracker.expectedLitigation),
+      updatedAt: now,
+    };
+    nextBase.estimatedFeeValue = recalcEstimatedFee(nextBase);
+    const nextTracker = deriveTrackerSettlement({
+      ...nextBase,
+      result: applyDerivedSettlementResult(nextBase.result, nextBase, { skipDisbursementAggregation: true }),
+    });
+    setTracker(nextTracker);
+    setShared((s) => ({
+      ...s,
+      status: deriveCaseStatusFromTracker(nextTracker.caseStage, nextTracker.result),
+    }));
+    setIsSaving(true);
+    setErrorMessage(null);
+    try {
+      const { tracker: savedTracker, activity: savedActivity } = await persistTracker(nextTracker, {
+        markReviewed: true,
+      });
+      serverTrackerRef.current = savedTracker;
+      setTracker((current) => ({
+        ...current,
+        ...savedTracker,
+        result: savedTracker.result ?? current.result,
+        detectedStageSignals: current.detectedStageSignals,
+      }));
+      setShared((current) => ({
+        ...current,
+        status: deriveCaseStatusFromTracker(savedTracker.caseStage, savedTracker.result),
+      }));
+      if (savedActivity) setActivity((current) => [savedActivity, ...current]);
+      setSavedAt(now);
+      headerEditSnapshotRef.current = null;
+      setIsHeaderEditing(false);
+      setIsOverviewEditing(false);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Unable to disengage case.");
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   function updateField<K extends keyof TrackerEntry>(key: K, value: TrackerEntry[K]) {
@@ -722,6 +786,13 @@ export function CaseDetailView({
 
   return (
     <>
+    <DisengageConfirmDialog
+      open={disengageOpen}
+      caseNumber={shared.caseNumber}
+      clientName={shared.clientName}
+      onCancel={() => setDisengageOpen(false)}
+      onConfirm={confirmDisengage}
+    />
     <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
       <div className="space-y-6">
         <Card>
@@ -898,7 +969,7 @@ export function CaseDetailView({
                 <Field label="Stage">
                   <Select
                     value={tracker.caseStage}
-                    onChange={(event) => updateField("caseStage", event.target.value as TrackerEntry["caseStage"])}
+                    onChange={(event) => requestStageChange(event.target.value as TrackerEntry["caseStage"])}
                   >
                     {CASE_STAGE_OPTIONS.map((stage) => (
                       <option key={stage} value={stage}>
@@ -952,14 +1023,22 @@ export function CaseDetailView({
                   </div>
                   <p className="text-sm leading-6 text-muted-foreground">{signal.excerpt}</p>
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <Button
-                      onClick={() => void confirmStageSuggestion(signal.id)}
-                      variant="pink"
-                      size="sm"
-                      disabled={stageActionId === signal.id}
-                    >
-                      {stageActionId === signal.id ? "Saving…" : "Confirm"}
-                    </Button>
+                    {signal.suggestedStage === "Disengaged" &&
+                    record.tracker.caseStage !== "Disengaged" ? (
+                      <p className="w-full text-sm text-amber-900">
+                        To disengage, use the Stage dropdown and complete the written-notice + reason
+                        confirmation.
+                      </p>
+                    ) : (
+                      <Button
+                        onClick={() => void confirmStageSuggestion(signal.id)}
+                        variant="pink"
+                        size="sm"
+                        disabled={stageActionId === signal.id}
+                      >
+                        {stageActionId === signal.id ? "Saving…" : "Confirm"}
+                      </Button>
+                    )}
                     <Button
                       onClick={() => void dismissStageSuggestion(signal.id)}
                       variant="outline"
@@ -1075,6 +1154,9 @@ export function CaseDetailView({
                     </div>
                     <Info label="Type" value={record.shared.caseType || "Not set — edit to add"} />
                     <Info label="Stage" value={tracker.caseStage} />
+                    {tracker.caseStage === "Disengaged" && tracker.disengagementReason ? (
+                      <Info label="Disengagement reason" value={tracker.disengagementReason} />
+                    ) : null}
                     <div>
                       <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Case Size</div>
                       <p className="mt-1 text-sm font-medium text-navy-950">{tracker.caseSize ?? "Not set"}</p>
@@ -1197,7 +1279,10 @@ export function CaseDetailView({
                       </Select>
                     </Field>
                     <Field label="Stage">
-                      <Select value={tracker.caseStage} onChange={(event) => updateField("caseStage", event.target.value as TrackerEntry["caseStage"])}>
+                      <Select
+                        value={tracker.caseStage}
+                        onChange={(event) => requestStageChange(event.target.value as TrackerEntry["caseStage"])}
+                      >
                         {CASE_STAGE_OPTIONS.map((stage) => (
                           <option key={stage} value={stage}>
                             {stage}

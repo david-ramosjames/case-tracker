@@ -214,6 +214,12 @@ export type TrackerEntry = {
   /** Legacy amount present but coverage status not safely inferred. */
   policyCoverageNeedsClassification: boolean;
   policyInfoSource: string | null;
+  /** Set when moving to Disengaged (required for that stage transition). */
+  disengagementReason: string | null;
+  /** When staff affirmed written disengagement notice was actually sent. */
+  disengagementNoticeConfirmedAt: string | null;
+  /** Contact id of who affirmed written notice (optional). */
+  disengagementNoticeConfirmedBy: string | null;
   expectedLitigation: ExpectedLitigationStatus | null;
   sources: string;
   litEventsNeeded: string;
@@ -433,6 +439,9 @@ export type TrackerUpdateInput = Partial<
     | "policyVerificationNotes"
     | "policyCoverageNeedsClassification"
     | "policyInfoSource"
+    | "disengagementReason"
+    | "disengagementNoticeConfirmedAt"
+    | "disengagementNoticeConfirmedBy"
     | "expectedLitigation"
     | "sources"
     | "injuries"

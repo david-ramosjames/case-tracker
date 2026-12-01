@@ -589,6 +589,16 @@ export async function updateTrackerEntry(
     ? (input.caseStage ?? existingTracker?.caseStage ?? "Onboarding")
     : (existingTracker?.caseStage ?? "Onboarding");
   const previousStage = existingTracker?.caseStage;
+  if (stageInChangeInput && nextStage === "Disengaged" && previousStage !== "Disengaged") {
+    const { requireDisengagementFields } = await import("@/lib/disengagement");
+    requireDisengagementFields({
+      previousStage,
+      nextStage,
+      reason: input.disengagementReason ?? existingTracker?.disengagementReason,
+      noticeConfirmedAt:
+        input.disengagementNoticeConfirmedAt ?? existingTracker?.disengagementNoticeConfirmedAt,
+    });
+  }
   const leavingSettled = previousStage === "Settled" && nextStage !== "Settled";
   const nextExpectedLitigation =
     expectedLitInChangeInput || stageInChangeInput
@@ -3762,6 +3772,9 @@ function rowToTrackerEntry(
     policyVerificationNotes: toStringOrNull(row.policy_verification_notes),
     policyCoverageNeedsClassification: toBoolean(row.policy_coverage_needs_classification, false),
     policyInfoSource: toStringOrNull(row.policy_info_source),
+    disengagementReason: toStringOrNull(row.disengagement_reason),
+    disengagementNoticeConfirmedAt: toStringOrNull(row.disengagement_notice_confirmed_at),
+    disengagementNoticeConfirmedBy: toStringOrNull(row.disengagement_notice_confirmed_by),
     expectedLitigation: normalizeExpectedLitigation(toStringOrNull(row.expected_litigation)),
     sources: toString(row.sources, ""),
     litEventsNeeded: toString(row.lit_events_needed, ""),
@@ -3951,6 +3964,13 @@ function trackerUpdateToRow(input: TrackerUpdateInput, markReviewed = true) {
     row.policy_coverage_needs_classification = input.policyCoverageNeedsClassification;
   }
   if (input.policyInfoSource !== undefined) row.policy_info_source = input.policyInfoSource;
+  if (input.disengagementReason !== undefined) row.disengagement_reason = input.disengagementReason;
+  if (input.disengagementNoticeConfirmedAt !== undefined) {
+    row.disengagement_notice_confirmed_at = input.disengagementNoticeConfirmedAt;
+  }
+  if (input.disengagementNoticeConfirmedBy !== undefined) {
+    row.disengagement_notice_confirmed_by = input.disengagementNoticeConfirmedBy;
+  }
   if (input.expectedLitigation !== undefined) row.expected_litigation = toDatabaseExpectedLitigation(input.expectedLitigation);
   if (input.sources !== undefined) row.sources = input.sources;
   if (input.injuries !== undefined) row.injuries = input.injuries;

@@ -70,13 +70,28 @@ export async function notifySlackCaseStageUpdated(record: CaseRecord, previousSt
       });
     }
 
-    const posted = await postSlackMessage({
-      channel: context.channelId,
-      text: [
+    const isDisengage = record.tracker.caseStage === "Disengaged";
+    let stageText: string;
+    if (isDisengage) {
+      const { DISENGAGE_SLACK_NOTIFY_USER_ID } = await import("@/lib/disengagement");
+      const reason = record.tracker.disengagementReason?.trim() || "No reason recorded";
+      stageText = [
+        `<@${DISENGAGE_SLACK_NOTIFY_USER_ID}> Case *${record.shared.caseNumber}* (${record.shared.clientName}) moved to *Disengaged*.`,
+        `Reason: *${reason}*`,
+        "Written disengagement notice confirmed sent.",
+        "Reply in this thread to correct the stage (e.g. `status: Litigation`).",
+      ].join("\n");
+    } else {
+      stageText = [
         `Case stage updated to *${record.tracker.caseStage}* for ${record.shared.caseNumber} (${record.shared.clientName}).`,
         "Reply in this thread to correct the stage (e.g. `status: Litigation`).",
         `Valid stages: ${getStageSlackOptions().map((option) => `\`${option}\``).join(" · ")}`,
-      ].join("\n"),
+      ].join("\n");
+    }
+
+    const posted = await postSlackMessage({
+      channel: context.channelId,
+      text: stageText,
     });
     if (posted?.ts) {
       await saveStageUpdateThread(record.shared.id, record.shared.caseNumber, posted.ts);

@@ -23,10 +23,10 @@ describe("confirm-stage", () => {
     assert.equal(shouldUpdateCaseStageOnProgressConfirm("Settled", "Disengaged"), false);
   });
 
-  it("advances earlier stages when appropriate", () => {
+  it("advances earlier stages when appropriate (not Disengaged)", () => {
     assert.equal(shouldUpdateCaseStageOnProgressConfirm("Txt", "Dmd"), true);
     assert.equal(shouldUpdateCaseStageOnProgressConfirm("Dmd", "Lit"), true);
-    assert.equal(shouldUpdateCaseStageOnProgressConfirm("Lit", "Disengaged"), true);
+    assert.equal(shouldUpdateCaseStageOnProgressConfirm("Lit", "Disengaged"), false);
   });
 
   it("skips when already at the target stage", () => {

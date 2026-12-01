@@ -810,12 +810,29 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     name: "set_case_stage",
     title: "Set case stage",
     description:
-      "Move a case to a new stage (Onboarding, Treatment, Demand, Litigation, Settled, Disengaged, Referred, Terminated). Confirm with the user first; closing stages remove the case from the active pipeline.",
+      "Move a case to a new stage (Onboarding, Treatment, Demand, Litigation, Settled, Disengaged, Referred, Terminated). Confirm with the user first; closing stages remove the case from the active pipeline. Disengaged also requires disengagement_reason and written_notice_sent=true (notice must already have been sent, not merely drafted).",
     inputSchema: {
       type: "object",
       properties: {
         case_number: caseNumberProperty,
         stage: { type: "string", enum: STAGE_INPUT_VALUES },
+        disengagement_reason: {
+          type: "string",
+          enum: [
+            "Client Termination",
+            "Client Unresponsive",
+            "Client Non-compliance",
+            "No treatment or injuries",
+            "No Liability",
+            "No Source of Recovery",
+          ],
+          description: "Required when stage is Disengaged.",
+        },
+        written_notice_sent: {
+          type: "boolean",
+          description:
+            "Required true when stage is Disengaged. Affirms written disengagement notice was actually sent (email/text/mail), not only drafted.",
+        },
       },
       required: ["case_number", "stage"],
       additionalProperties: false,
@@ -829,12 +846,31 @@ export const MCP_TOOLS: McpToolDefinition[] = [
         return { saved: false, caseNumber: record.shared.caseNumber, stage: STAGE_LABELS[stage], note: "Already at this stage." };
       }
 
-      const refreshed = await saveTrackerPatch(caller, record, { caseStage: stage });
+      const patch: Parameters<typeof saveTrackerPatch>[2] = { caseStage: stage };
+      if (stage === "Disengaged") {
+        const { isDisengagementReason } = await import("@/lib/disengagement");
+        const reason = typeof args.disengagement_reason === "string" ? args.disengagement_reason : "";
+        if (!isDisengagementReason(reason)) {
+          throw new Error(
+            "Disengaged requires disengagement_reason (Client Termination, Client Unresponsive, Client Non-compliance, No treatment or injuries, No Liability, or No Source of Recovery).",
+          );
+        }
+        if (args.written_notice_sent !== true) {
+          throw new Error(
+            "Disengaged requires written_notice_sent=true — confirm written notice was actually sent before disengaging.",
+          );
+        }
+        patch.disengagementReason = reason;
+        patch.disengagementNoticeConfirmedAt = new Date().toISOString();
+      }
+
+      const refreshed = await saveTrackerPatch(caller, record, patch);
       return {
         saved: true,
         caseNumber: refreshed.shared.caseNumber,
         previousStage: STAGE_LABELS[previousStage],
         stage: STAGE_LABELS[refreshed.tracker.caseStage],
+        disengagementReason: refreshed.tracker.disengagementReason,
         expectedLitigation: formatExpectedLitigationLabel(refreshed.tracker.expectedLitigation),
         url: caseUrl(refreshed),
       };
