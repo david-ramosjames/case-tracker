@@ -213,7 +213,7 @@ export function computeSignedCasesByMonth(
 
   for (const record of records) {
     if (!matchesJumbotronFilters(record, filters)) continue;
-    // Referred-out excluded; DF create-date-only (no Sign Flow / Date Signed) does not count.
+    // Attorney “Referred” / referred-out stage excluded; DF create date OK when no Sign Flow stamp.
     if (!countsTowardSignedCaseMetrics(record)) continue;
 
     const dateSigned = record.shared.dateSigned;

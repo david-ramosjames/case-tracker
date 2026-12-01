@@ -46,16 +46,21 @@ export function isClosedCase(record: Pick<CaseRecord, "shared">) {
   return record.shared.status === "Closed";
 }
 
+/** Tracker uses attorney name "Referred" for matters sent out — not firm new cases. */
+export function isReferredAttorney(record: Pick<CaseRecord, "attorney">): boolean {
+  return record.attorney.name.trim().toLowerCase() === "referred";
+}
+
 /**
- * Signed-case metrics: one row per case with a real signature date (Sign Flow or
- * Date Signed override). DocketFlow created_at alone does not count — that catches
- * intake-style / placeholder case numbers (e.g. MMDDYY) that never got a stamp.
- * Referred-out cases are excluded. Case records may still show DF create as a
- * display fallback for age when no signature exists.
+ * Signed-case metrics: one row per case with a dateSigned.
+ * Excludes referred-out stage and attorney name "Referred".
+ * Older matters may only have DocketFlow created_at — that still counts when present.
  */
-export function countsTowardSignedCaseMetrics(record: Pick<CaseRecord, "shared" | "tracker">): boolean {
+export function countsTowardSignedCaseMetrics(
+  record: Pick<CaseRecord, "shared" | "tracker" | "attorney">,
+): boolean {
   if (record.tracker.caseStage === "Referred") return false;
-  if (!record.shared.dateSignedFromSignature) return false;
+  if (isReferredAttorney(record)) return false;
   const signed = record.shared.dateSigned?.trim();
   return Boolean(signed && /^\d{4}-\d{2}-\d{2}/.test(signed));
 }

@@ -75,7 +75,7 @@ describe("countsTowardSignedCaseMetrics", () => {
   function stub(input: {
     stage: CaseRecord["tracker"]["caseStage"];
     dateSigned: string | null;
-    fromSignature?: boolean;
+    attorneyName?: string;
   }): CaseRecord {
     return {
       shared: {
@@ -88,7 +88,6 @@ describe("countsTowardSignedCaseMetrics", () => {
         status: input.stage === "Referred" ? "Closed" : "Active",
         caseType: "Auto",
         dateSigned: input.dateSigned ?? "",
-        dateSignedFromSignature: input.fromSignature,
         dateOfIncident: null,
         preferredLanguage: "en",
         secondaryLanguage: null,
@@ -96,28 +95,23 @@ describe("countsTowardSignedCaseMetrics", () => {
         createdAt: "2026-11-01T00:00:00.000Z",
         updatedAt: "2026-11-01T00:00:00.000Z",
       },
+      attorney: { name: input.attorneyName ?? "Kody Garza" },
       tracker: { caseStage: input.stage } as CaseRecord["tracker"],
     } as CaseRecord;
   }
 
-  it("counts retained cases with Sign Flow / Date Signed", () => {
-    assert.equal(
-      countsTowardSignedCaseMetrics(stub({ stage: "Txt", dateSigned: "2026-11-06", fromSignature: true })),
-      true,
-    );
+  it("counts retained cases with a date signed (including DocketFlow fallback)", () => {
+    assert.equal(countsTowardSignedCaseMetrics(stub({ stage: "Txt", dateSigned: "2026-11-06" })), true);
   });
 
-  it("excludes DocketFlow create-date-only rows", () => {
+  it("excludes attorney name Referred", () => {
     assert.equal(
-      countsTowardSignedCaseMetrics(stub({ stage: "Txt", dateSigned: "2026-11-06", fromSignature: false })),
+      countsTowardSignedCaseMetrics(stub({ stage: "Txt", dateSigned: "2026-11-06", attorneyName: "Referred" })),
       false,
     );
   });
 
-  it("excludes referred-out cases", () => {
-    assert.equal(
-      countsTowardSignedCaseMetrics(stub({ stage: "Referred", dateSigned: "2026-11-06", fromSignature: true })),
-      false,
-    );
+  it("excludes referred-out stage", () => {
+    assert.equal(countsTowardSignedCaseMetrics(stub({ stage: "Referred", dateSigned: "2026-11-06" })), false);
   });
 });
