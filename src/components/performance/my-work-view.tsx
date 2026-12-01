@@ -860,37 +860,39 @@ export function MyWorkView({
       const options = filterOptions[col] ?? [];
       const selected = filters[col] ?? "";
       return (
-        <TableHead className={className}>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 uppercase tracking-wide hover:text-navy-900"
-            onClick={() => toggleSort(col)}
-          >
-            {label}
-            <Icon className="h-3 w-3 opacity-60" aria-hidden />
-          </button>
-          <div className="relative mt-1">
-            <Select
-              className={cn(
-                "h-7 w-full appearance-none truncate pr-6 text-xs font-normal normal-case tracking-normal",
-                !selected && "text-muted-foreground",
-              )}
-              value={selected}
-              onChange={(e) => setFilter(col, e.target.value)}
-              onClick={(e) => e.stopPropagation()}
-              aria-label={`Filter ${label}`}
+        <TableHead className={cn("h-auto align-top", className)}>
+          <div className="flex flex-col gap-1">
+            <button
+              type="button"
+              className="flex h-8 w-full items-start gap-1 text-left text-[11px] font-semibold uppercase tracking-wide hover:text-navy-900"
+              onClick={() => toggleSort(col)}
             >
-              <option value="">All</option>
-              {options.map((option) => (
-                <option key={option} value={option}>
-                  {option.length > 48 ? `${option.slice(0, 45)}…` : option}
-                </option>
-              ))}
-            </Select>
-            <ChevronDown
-              className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
-              aria-hidden
-            />
+              <span className="min-w-0 leading-tight">{label}</span>
+              <Icon className="mt-0.5 h-3 w-3 shrink-0 opacity-60" aria-hidden />
+            </button>
+            <div className="relative">
+              <Select
+                className={cn(
+                  "h-7 w-full appearance-none truncate pr-6 text-xs font-normal normal-case tracking-normal",
+                  !selected && "text-muted-foreground",
+                )}
+                value={selected}
+                onChange={(e) => setFilter(col, e.target.value)}
+                onClick={(e) => e.stopPropagation()}
+                aria-label={`Filter ${label}`}
+              >
+                <option value="">All</option>
+                {options.map((option) => (
+                  <option key={option} value={option}>
+                    {option.length > 48 ? `${option.slice(0, 45)}…` : option}
+                  </option>
+                ))}
+              </Select>
+              <ChevronDown
+                className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+                aria-hidden
+              />
+            </div>
           </div>
         </TableHead>
       );
@@ -906,16 +908,16 @@ export function MyWorkView({
               <SortHead col="category" label="Category" className="w-[9rem]" />
               {showTypeCol ? <SortHead col="type" label="Type" className="w-[7rem]" /> : null}
               {showSubtypeCol ? <SortHead col="subtype" label="Subtype" className="w-[7rem]" /> : null}
-              <SortHead col="caseNumber" label="Case #" className="w-[5.5rem]" />
+              <SortHead col="caseNumber" label="Case #" className="w-[6rem]" />
               <SortHead col="client" label="Client" className="w-[9rem]" />
-              <SortHead col="started" label="Start / Days" className="w-[6rem]" />
+              <SortHead col="started" label="Start / Days" className="w-[6.5rem]" />
               <SortHead
                 col="status"
                 label={mode === "finished" ? "Complete date" : "Status"}
                 className="w-[7.5rem]"
               />
               <SortHead col="notes" label="Notes" className="w-[12rem]" />
-              <TableHead className="w-[14rem]" />
+              <TableHead className="h-auto w-[14rem] align-top" />
             </TableRow>
           </TableHeader>
           <TableBody>
