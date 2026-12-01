@@ -166,10 +166,6 @@ export function JumbotronView({
             <BarChart3 className="h-4 w-4 text-pink-500" />
             <CardTitle className="text-base">Signed cases by month</CardTitle>
           </div>
-          <CardDescription>
-            Cases with a date signed in {calendarYear} (earliest Sign Flow when present, else Date Signed / DocketFlow
-            create date). Attorney “Referred” and referred-out cases are excluded. Attorney and case-type filters apply.
-          </CardDescription>
         </CardHeader>
         <CardContent>
           <SignedCasesTrendChart buckets={signedCasesByMonth} calendarYear={calendarYear} />
