@@ -1,3 +1,4 @@
+import { cleanCaseNumber } from "@/lib/csv/parse";
 import { normalizePhoneForComparison } from "@/lib/quo/phone";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -36,52 +37,83 @@ export function phonesForCaseRecord(record: CaseRecord): string[] {
   return [...phones];
 }
 
-/**
- * Earliest Sign Flow / Docket `leads.date_signed` per E.164 phone.
- * Multiple signed leads (or contracts synced onto leads) → min date.
- */
-export async function loadEarliestSignFlowDatesByPhone(
-  phones: string[],
-): Promise<Map<string, string>> {
+type LeadSignRow = {
+  phone_e164: string | null;
+  date_signed: string | null;
+  signed_at: string | null;
+  case_number: string | null;
+};
+
+function leadSignedYmd(row: LeadSignRow): string | null {
+  return asYmd(row.date_signed) || asYmd(row.signed_at);
+}
+
+async function loadLeadSignRows(phones: string[]): Promise<LeadSignRow[]> {
   const unique = [...new Set(phones.map((p) => normalizePhoneForComparison(p)).filter(Boolean))];
-  const out = new Map<string, string>();
-  if (unique.length === 0) return out;
+  if (unique.length === 0) return [];
 
   try {
     const client = createSupabaseAdminClient() ?? (await createSupabaseServerClient());
-    // Chunk to keep PostgREST URLs reasonable.
+    const rows: LeadSignRow[] = [];
     const chunkSize = 80;
     for (let i = 0; i < unique.length; i += chunkSize) {
       const chunk = unique.slice(i, i + chunkSize);
       const { data, error } = await client
         .from("leads")
-        .select("phone_e164,date_signed,signed_at,signed_case")
+        .select("phone_e164,date_signed,signed_at,case_number")
         .in("phone_e164", chunk)
         .not("date_signed", "is", null);
 
       if (error) {
-        // Table/column missing in some environments — leave map empty (DF create fallback).
         console.warn("Sign Flow date_signed lookup failed", error.message);
-        return out;
+        return [];
       }
-
       for (const row of data ?? []) {
-        const phone = normalizePhoneForComparison(String(row.phone_e164 ?? ""));
-        const signed =
-          asYmd(row.date_signed as string | null) ||
-          asYmd(row.signed_at as string | null);
-        if (!phone || !signed) continue;
-        const existing = out.get(phone);
-        if (!existing || signed < existing) out.set(phone, signed);
+        rows.push({
+          phone_e164: row.phone_e164 ? String(row.phone_e164) : null,
+          date_signed: row.date_signed != null ? String(row.date_signed) : null,
+          signed_at: row.signed_at != null ? String(row.signed_at) : null,
+          case_number: row.case_number != null ? String(row.case_number) : null,
+        });
       }
     }
+    return rows;
   } catch (error) {
     console.warn(
       "Sign Flow date_signed lookup failed",
       error instanceof Error ? error.message : error,
     );
+    return [];
   }
+}
 
+/** Earliest Sign Flow signature keyed by cleaned case number. */
+export function buildSignFlowDatesByCaseNumber(rows: LeadSignRow[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const row of rows) {
+    const caseNumber = cleanCaseNumber(row.case_number ?? "");
+    const signed = leadSignedYmd(row);
+    if (!caseNumber || !signed) continue;
+    const existing = out.get(caseNumber);
+    if (!existing || signed < existing) out.set(caseNumber, signed);
+  }
+  return out;
+}
+
+/**
+ * Earliest Sign Flow signature keyed by phone — only leads with no case_number.
+ * Avoids stamping a new client's signature onto an older case that reused the phone.
+ */
+export function buildSignFlowDatesByPhoneUnlinked(rows: LeadSignRow[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const row of rows) {
+    if (cleanCaseNumber(row.case_number ?? "")) continue;
+    const phone = normalizePhoneForComparison(row.phone_e164 ?? "");
+    const signed = leadSignedYmd(row);
+    if (!phone || !signed) continue;
+    const existing = out.get(phone);
+    if (!existing || signed < existing) out.set(phone, signed);
+  }
   return out;
 }
 
@@ -98,24 +130,92 @@ export function earliestSignFlowDateForRecord(
   return earliest;
 }
 
-/** Apply Sign Flow earliest signature onto case records (mutates dateSigned). */
+/**
+ * True when dateSigned comes from Sign Flow / tracker override (not DocketFlow create alone).
+ * Used when deciding whether phone-based Sign Flow may fill a gap.
+ */
+export function recordHasSignatureDate(record: CaseRecord): boolean {
+  return Boolean(record.shared.dateSignedFromSignature);
+}
+
+function caseRecencyKey(record: CaseRecord): string {
+  // Prefer createdAt; fall back to case number so the newest matter wins on a reused phone.
+  const created = record.shared.createdAt?.trim() || "";
+  const caseNumber = cleanCaseNumber(record.shared.caseNumber) || "";
+  return `${created}\0${caseNumber.padStart(12, "0")}`;
+}
+
+function withSignFlowDate(record: CaseRecord, signFlowDate: string): CaseRecord {
+  if (asYmd(record.shared.dateSigned) === signFlowDate && record.shared.dateSignedFromSignature) {
+    return record;
+  }
+  return {
+    ...record,
+    shared: {
+      ...record.shared,
+      dateSigned: signFlowDate,
+      dateSignedFromSignature: true,
+    },
+  };
+}
+
+/** Apply Sign Flow earliest signature onto case records. */
 export async function applySignFlowDateSigned(records: CaseRecord[]): Promise<CaseRecord[]> {
   if (records.length === 0) return records;
   const phones = records.flatMap((record) => phonesForCaseRecord(record));
-  const byPhone = await loadEarliestSignFlowDatesByPhone(phones);
-  if (byPhone.size === 0) return records;
+  const leadRows = await loadLeadSignRows(phones);
+  if (leadRows.length === 0) return records;
 
-  return records.map((record) => {
-    const signFlowDate = earliestSignFlowDateForRecord(record, byPhone);
-    if (!signFlowDate) return record;
-    // Sign Flow wins over sheet/manual override and DF created_at.
-    if (record.shared.dateSigned === signFlowDate) return record;
-    return {
-      ...record,
-      shared: {
-        ...record.shared,
-        dateSigned: signFlowDate,
-      },
-    };
+  const byCaseNumber = buildSignFlowDatesByCaseNumber(leadRows);
+  const byPhoneUnlinked = buildSignFlowDatesByPhoneUnlinked(leadRows);
+
+  // 1) Case-number matches always win (multiple contracts → earliest already in the map).
+  const afterCaseNumber = records.map((record) => {
+    const caseKey = cleanCaseNumber(record.shared.caseNumber);
+    const fromCaseNumber = caseKey ? byCaseNumber.get(caseKey) ?? null : null;
+    return fromCaseNumber ? withSignFlowDate(record, fromCaseNumber) : record;
   });
+
+  // 2) Phone match for unlinked leads — same client can reuse a phone on a new matter.
+  //    Never rewrite an existing signature; when several unsigned cases share a phone,
+  //    only the newest matter receives the Sign Flow date (older keep DocketFlow create date).
+  const phoneWinnerIds = new Set<string>();
+  const eligibleByPhone = new Map<string, CaseRecord[]>();
+  for (const record of afterCaseNumber) {
+    if (record.shared.dateSignedFromSignature) continue;
+    for (const phone of phonesForCaseRecord(record)) {
+      if (!byPhoneUnlinked.has(phone)) continue;
+      const list = eligibleByPhone.get(phone) ?? [];
+      list.push(record);
+      eligibleByPhone.set(phone, list);
+    }
+  }
+  for (const [, candidates] of eligibleByPhone) {
+    let winner = candidates[0]!;
+    for (let i = 1; i < candidates.length; i += 1) {
+      const next = candidates[i]!;
+      if (caseRecencyKey(next) > caseRecencyKey(winner)) winner = next;
+    }
+    phoneWinnerIds.add(winner.shared.id);
+  }
+
+  return afterCaseNumber.map((record) => {
+    if (record.shared.dateSignedFromSignature) return record;
+    if (!phoneWinnerIds.has(record.shared.id)) return record;
+    const fromPhone = earliestSignFlowDateForRecord(record, byPhoneUnlinked);
+    return fromPhone ? withSignFlowDate(record, fromPhone) : record;
+  });
+}
+
+/** @deprecated Prefer loadLeadSignRows + builders — kept for older imports/tests. */
+export async function loadEarliestSignFlowDatesByPhone(
+  phones: string[],
+): Promise<Map<string, string>> {
+  const rows = await loadLeadSignRows(phones);
+  const byCase = buildSignFlowDatesByCaseNumber(rows);
+  const byPhone = buildSignFlowDatesByPhoneUnlinked(rows);
+  // Legacy helper: merge case-number dates onto phones when possible is not available;
+  // return unlinked phone map only.
+  void byCase;
+  return byPhone;
 }

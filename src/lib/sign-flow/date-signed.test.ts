@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { resolveEffectiveDateSigned } from "@/lib/sign-flow/date-signed";
+import { countsTowardSignedCaseMetrics } from "@/lib/case-status";
+import {
+  buildSignFlowDatesByCaseNumber,
+  buildSignFlowDatesByPhoneUnlinked,
+  resolveEffectiveDateSigned,
+} from "@/lib/sign-flow/date-signed";
+import { type CaseRecord } from "@/lib/types";
 
 describe("resolveEffectiveDateSigned", () => {
   it("prefers Sign Flow signature over override and created_at", () => {
@@ -31,5 +37,69 @@ describe("resolveEffectiveDateSigned", () => {
       }),
       "2026-12-01",
     );
+  });
+});
+
+describe("Sign Flow lead matching", () => {
+  it("takes earliest signature per case number across multiple contracts", () => {
+    const byCase = buildSignFlowDatesByCaseNumber([
+      { phone_e164: "+15551110001", date_signed: "2026-11-20", signed_at: null, case_number: "1805" },
+      { phone_e164: "+15551110001", date_signed: "2026-11-14", signed_at: null, case_number: "1805" },
+      { phone_e164: "+15551110002", date_signed: "2026-11-30", signed_at: null, case_number: "1824" },
+    ]);
+    assert.equal(byCase.get("1805"), "2026-11-14");
+    assert.equal(byCase.get("1824"), "2026-11-30");
+  });
+
+  it("phone map ignores leads that already have a case number (avoid stamping old cases)", () => {
+    const byPhone = buildSignFlowDatesByPhoneUnlinked([
+      {
+        phone_e164: "+16026376012",
+        date_signed: "2026-11-14",
+        signed_at: null,
+        case_number: "1805",
+      },
+      {
+        phone_e164: "+19998887777",
+        date_signed: "2026-11-05",
+        signed_at: null,
+        case_number: null,
+      },
+    ]);
+    assert.equal(byPhone.has("+16026376012"), false);
+    assert.equal(byPhone.get("+19998887777"), "2026-11-05");
+  });
+});
+
+describe("countsTowardSignedCaseMetrics", () => {
+  function stub(stage: CaseRecord["tracker"]["caseStage"], dateSigned: string | null): CaseRecord {
+    return {
+      shared: {
+        id: "1",
+        caseNumber: "1800",
+        clientName: "Test",
+        attorneyId: "a",
+        paralegalId: "p",
+        legalAssistantId: null,
+        status: stage === "Referred" ? "Closed" : "Active",
+        caseType: "Auto",
+        dateSigned: dateSigned ?? "",
+        dateOfIncident: null,
+        preferredLanguage: "en",
+        secondaryLanguage: null,
+        usesEve: false,
+        createdAt: "2026-11-01T00:00:00.000Z",
+        updatedAt: "2026-11-01T00:00:00.000Z",
+      },
+      tracker: { caseStage: stage } as CaseRecord["tracker"],
+    } as CaseRecord;
+  }
+
+  it("counts retained cases with a date signed (including DocketFlow fallback)", () => {
+    assert.equal(countsTowardSignedCaseMetrics(stub("Txt", "2026-11-06")), true);
+  });
+
+  it("excludes referred-out cases", () => {
+    assert.equal(countsTowardSignedCaseMetrics(stub("Referred", "2026-11-06")), false);
   });
 });

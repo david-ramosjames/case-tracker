@@ -167,7 +167,8 @@ export function JumbotronView({
             <CardTitle className="text-base">Signed cases by month</CardTitle>
           </div>
           <CardDescription>
-            Cases with a date signed in {calendarYear}, grouped by month. Attorney and case-type filters apply.
+            Cases with a date signed in {calendarYear} (earliest Sign Flow signature when present, else Date Signed /
+            DocketFlow create date). Referred-out cases are excluded. Attorney and case-type filters apply.
           </CardDescription>
         </CardHeader>
         <CardContent>

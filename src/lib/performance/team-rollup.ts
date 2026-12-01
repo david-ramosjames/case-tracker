@@ -1,4 +1,4 @@
-import { isCaseFullyDisbursed } from "@/lib/case-status";
+import { countsTowardSignedCaseMetrics, isCaseFullyDisbursed } from "@/lib/case-status";
 import { deliverableCredit } from "@/lib/performance/client-share";
 import {
   FIRM_WEEKLY_METRICS,
@@ -65,6 +65,7 @@ function countDeliverableType(
 
 function countSignedInWeek(records: CaseRecord[], weekStart: string, weekEnd: string) {
   return records.filter((record) => {
+    if (!countsTowardSignedCaseMetrics(record)) return false;
     const signed = record.shared.dateSigned;
     return Boolean(signed && signed >= weekStart && signed <= weekEnd);
   }).length;

@@ -1,6 +1,6 @@
 import { getProjectedFeeValue } from "@/lib/calculations";
 import { matchesTargetPeriodFilter, toStandardTargetPeriodLabel } from "@/lib/case-options";
-import { CLOSED_CASE_STAGES, isCaseFullyDisbursed } from "@/lib/case-status";
+import { CLOSED_CASE_STAGES, countsTowardSignedCaseMetrics, isCaseFullyDisbursed } from "@/lib/case-status";
 import { getDisbursementAttorneyFees } from "@/lib/disbursements";
 import {
   computeJonQuarterlyFeeProjection,
@@ -121,6 +121,7 @@ export function collectSettledUndisbursed(
 export function countSignedInMonth(records: CaseRecord[], year: number, month1to12: number) {
   let count = 0;
   for (const record of records) {
+    if (!countsTowardSignedCaseMetrics(record)) continue;
     const signed = record.shared.dateSigned;
     if (!signed) continue;
     const [y, m] = signed.split("-").map(Number);

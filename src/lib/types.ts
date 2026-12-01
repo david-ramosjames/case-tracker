@@ -111,6 +111,11 @@ export type SharedCase = {
   status: CaseStatus;
   caseType: string;
   dateSigned: string;
+  /**
+   * True when dateSigned comes from a real signature (Sign Flow / tracker override),
+   * not DocketFlow case created_at alone. Used for “new signed cases” metrics.
+   */
+  dateSignedFromSignature?: boolean;
   dateOfIncident: string | null;
   preferredLanguage: "en" | "es";
   secondaryLanguage: "en" | "es" | null;

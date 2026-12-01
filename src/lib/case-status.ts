@@ -46,6 +46,16 @@ export function isClosedCase(record: Pick<CaseRecord, "shared">) {
   return record.shared.status === "Closed";
 }
 
+/**
+ * Signed-case metrics: one row per case with a dateSigned, excluding referred-out.
+ * Older matters may only have DocketFlow created_at — that still counts when present.
+ */
+export function countsTowardSignedCaseMetrics(record: Pick<CaseRecord, "shared" | "tracker">): boolean {
+  if (record.tracker.caseStage === "Referred") return false;
+  const signed = record.shared.dateSigned?.trim();
+  return Boolean(signed && /^\d{4}-\d{2}-\d{2}/.test(signed));
+}
+
 /** Active pipeline cases still need periodic attorney review and Slack reminders. */
 export function caseRequiresOngoingUpdates(record: Pick<CaseRecord, "shared" | "tracker">) {
   // Closed stages never need update nags — even if shared.status is stale.

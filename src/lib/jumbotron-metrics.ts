@@ -5,6 +5,7 @@ import {
   getAggregatedResultFromDisbursements,
   getCaseAttorneyFees,
 } from "@/lib/disbursements";
+import { countsTowardSignedCaseMetrics } from "@/lib/case-status";
 import { type AttorneyGoal, type CaseRecord } from "@/lib/types";
 import { daysSince, parseCalendarDate } from "@/lib/utils";
 
@@ -212,6 +213,8 @@ export function computeSignedCasesByMonth(
 
   for (const record of records) {
     if (!matchesJumbotronFilters(record, filters)) continue;
+    // Referred-out cases are not “cases signed.” DF create date is fine when Sign Flow is missing.
+    if (!countsTowardSignedCaseMetrics(record)) continue;
 
     const dateSigned = record.shared.dateSigned;
     if (!dateSigned || !isDateInCalendarYear(dateSigned, filters.calendarYear)) continue;

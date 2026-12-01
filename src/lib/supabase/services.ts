@@ -3606,6 +3606,7 @@ function rowToCaseRecord(
         caseRow ? caseRow.case_type : toStringOrNull(trackerRow.case_type),
       ),
       dateSigned: normalizeDate(toStringOrNull(trackerRow.date_signed_override) ?? caseRow?.created_at),
+      dateSignedFromSignature: Boolean(toStringOrNull(trackerRow.date_signed_override)),
       dateOfIncident: normalizeOptionalDate(
         caseRow?.date_of_incident ?? toStringOrNull(trackerRow.date_of_incident_override),
       ),
@@ -4216,8 +4217,9 @@ export function normalizeStage(value: string | null | undefined): CaseStage {
   if (normalized === "dmd" || normalized === "demand") return "Dmd";
   if (normalized === "settled" || normalized === "settlement" || normalized === "set") return "Settled";
   if (normalized === "disengaged" || normalized === "disengaging") return "Disengaged";
-  if (normalized === "referred") return "Referred";
-  if (normalized === "terminated" || normalized === "closed") return "Terminated";
+  // DB stage "Closed" is the stored value for referred-out (see toDatabaseStage).
+  if (normalized === "referred" || normalized === "closed") return "Referred";
+  if (normalized === "terminated") return "Terminated";
   return "Onboarding";
 }
 
