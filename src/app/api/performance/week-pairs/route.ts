@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { unauthorizedResponse, requireApiSession } from "@/lib/auth/api";
-import { canManagePerformanceTargets, canViewPerformance } from "@/lib/performance/access";
+import { isAdminRole } from "@/lib/auth/access";
+import { canViewPerformance } from "@/lib/performance/access";
 import {
   copyWeekPairs,
   ensureWeekPairs,
@@ -30,7 +31,7 @@ export async function PUT(request: Request) {
   try {
     const sessionUser = await requireApiSession();
     if (!sessionUser) return unauthorizedResponse();
-    if (!canManagePerformanceTargets(sessionUser.role)) {
+    if (!isAdminRole(sessionUser.role)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const body = (await request.json()) as {

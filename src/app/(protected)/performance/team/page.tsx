@@ -1,8 +1,8 @@
 import { TeamView } from "@/components/performance/team-view";
 import { WeekPairsEditor } from "@/components/performance/week-pairs-editor";
+import { isAdminRole } from "@/lib/auth/access";
 import { requireSessionUser } from "@/lib/auth/session";
 import { loadViewerCaseBundle } from "@/lib/data/viewer-data";
-import { canManagePerformanceTargets } from "@/lib/performance/access";
 import { buildPairClosingsFromCases } from "@/lib/performance/closings-from-cases";
 import { createPerformanceClient } from "@/lib/performance/db";
 import { rowToDeliverable } from "@/lib/performance/deliverables";
@@ -57,7 +57,7 @@ export default async function PerformanceTeamPage({
 
   const weekStarts = listRecentWeekStarts(currentMonday, 16);
   const oldestWeek = shiftWeekStart(currentMonday, -(weekStarts.length - 1));
-  const canEditPairs = canManagePerformanceTargets(sessionUser.role);
+  const canEditPairs = isAdminRole(sessionUser.role);
 
   const [{ records, users }, targets, legacyPairs, client] = await Promise.all([
     loadViewerCaseBundle(),

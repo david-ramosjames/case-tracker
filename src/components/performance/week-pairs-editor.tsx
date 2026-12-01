@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { type PerformanceWeekPair } from "@/lib/performance/week-pair-types";
@@ -46,6 +46,7 @@ export function WeekPairsEditor({
   attorneys: AppUser[];
 }) {
   const [drafts, setDrafts] = useState(() => toDrafts(initialPairs));
+  const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -116,13 +117,28 @@ export function WeekPairsEditor({
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>This week’s pairs</CardTitle>
-        <CardDescription>
-          Week of {weekStart}. Seats automatically continue from last week — you only need to edit when a team
-          changes. One TBD is still a team; TBD + TBD is vacant.
-        </CardDescription>
+      <CardHeader className="space-y-2">
+        <button
+          type="button"
+          className="flex w-full items-center gap-2 text-left"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          {expanded ? (
+            <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+          ) : (
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+          )}
+          <CardTitle className="text-base">This week’s pairs</CardTitle>
+        </button>
+        {expanded ? (
+          <CardDescription>
+            Week of {weekStart}. Seats automatically continue from last week — you only need to edit when a team
+            changes. One TBD is still a team; TBD + TBD is vacant. Admin only.
+          </CardDescription>
+        ) : null}
       </CardHeader>
+      {expanded ? (
       <CardContent className="space-y-3">
         {drafts.map((draft, index) => {
           const vacant =
@@ -219,6 +235,7 @@ export function WeekPairsEditor({
         {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
         {error ? <p className="text-sm text-rose-700">{error}</p> : null}
       </CardContent>
+      ) : null}
     </Card>
   );
 }
