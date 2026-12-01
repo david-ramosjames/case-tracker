@@ -47,6 +47,7 @@ import {
   getProjectedFeeValue,
   needsQuarterlyCheckIn,
 } from "@/lib/calculations";
+import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
 import { CasePhotosCard } from "@/components/cases/case-photos-card";
 import { CaseQuoContactsList } from "@/components/cases/case-quo-contacts";
 import { CommentMentionInput } from "@/components/cases/comment-mention-input";
@@ -1028,46 +1029,63 @@ export function CaseDetailView({
                 Suggested Stage Update
               </CardTitle>
               <CardDescription>
-                Confirm or dismiss — the tracker is not updated until you do. These usually come from the daily pulse recap.
+                Split into completed vs upcoming (drafted / preparing). Confirm or dismiss — the tracker is not updated
+                until you do.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
-              {openStageSuggestions.map((signal) => (
-                <div key={signal.id} className="rounded-lg border bg-white p-4">
-                  <div className="mb-3 flex flex-wrap items-center gap-2">
-                    <Badge variant="pink">{signal.source}</Badge>
-                    <Badge variant="outline">{signal.confidence} confidence</Badge>
-                    <span className="text-sm font-semibold text-navy-950">
-                      Suggested stage: {STAGE_SLACK_LABELS[signal.suggestedStage] ?? signal.suggestedStage}
-                      {record.tracker.caseStage !== signal.suggestedStage ? (
-                        <span className="font-normal text-muted-foreground">
-                          {" "}
-                          (currently {STAGE_SLACK_LABELS[record.tracker.caseStage] ?? record.tracker.caseStage})
-                        </span>
-                      ) : null}
-                    </span>
+            <CardContent className="space-y-5">
+              {(["completed", "upcoming"] as const).map((timing) => {
+                const section = openStageSuggestions.filter(
+                  (signal) => classifyStageSuggestionTiming(signal) === timing,
+                );
+                if (section.length === 0) return null;
+                return (
+                  <div key={timing} className="space-y-3">
+                    <h3 className="text-sm font-semibold text-navy-950">
+                      {timing === "completed" ? "Completed status changes" : "Upcoming status changes"}
+                    </h3>
+                    {section.map((signal) => (
+                      <div key={signal.id} className="rounded-lg border bg-white p-4">
+                        <div className="mb-3 flex flex-wrap items-center gap-2">
+                          <Badge variant={timing === "completed" ? "pink" : "outline"}>
+                            {timing === "completed" ? "Completed change" : "Upcoming"}
+                          </Badge>
+                          <Badge variant="outline">{signal.source}</Badge>
+                          <Badge variant="outline">{signal.confidence} confidence</Badge>
+                          <span className="text-sm font-semibold text-navy-950">
+                            Suggested stage: {STAGE_SLACK_LABELS[signal.suggestedStage] ?? signal.suggestedStage}
+                            {record.tracker.caseStage !== signal.suggestedStage ? (
+                              <span className="font-normal text-muted-foreground">
+                                {" "}
+                                (currently {STAGE_SLACK_LABELS[record.tracker.caseStage] ?? record.tracker.caseStage})
+                              </span>
+                            ) : null}
+                          </span>
+                        </div>
+                        <p className="text-sm leading-6 text-muted-foreground">{signal.excerpt}</p>
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          <Button
+                            onClick={() => requestSuggestionConfirm(signal.id)}
+                            variant="pink"
+                            size="sm"
+                            disabled={stageActionId === signal.id}
+                          >
+                            {stageActionId === signal.id ? "Saving…" : "Confirm"}
+                          </Button>
+                          <Button
+                            onClick={() => void dismissStageSuggestion(signal.id)}
+                            variant="outline"
+                            size="sm"
+                            disabled={stageActionId === signal.id}
+                          >
+                            Dismiss
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                  <p className="text-sm leading-6 text-muted-foreground">{signal.excerpt}</p>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <Button
-                      onClick={() => requestSuggestionConfirm(signal.id)}
-                      variant="pink"
-                      size="sm"
-                      disabled={stageActionId === signal.id}
-                    >
-                      {stageActionId === signal.id ? "Saving…" : "Confirm"}
-                    </Button>
-                    <Button
-                      onClick={() => void dismissStageSuggestion(signal.id)}
-                      variant="outline"
-                      size="sm"
-                      disabled={stageActionId === signal.id}
-                    >
-                      Dismiss
-                    </Button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </CardContent>
           </Card>
         ) : null}

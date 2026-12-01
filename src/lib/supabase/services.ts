@@ -4037,6 +4037,7 @@ function activityRowToActivity(row: UnknownRow): ActivityLogEntry {
 }
 
 function suggestionRowToSuggestion(row: SuggestionRow): StageSuggestion {
+  const metadata = asObject(row.metadata);
   return {
     id: toString(row.id, "stage-suggestion"),
     source: normalizeStageSignalSource(toStringOrNull(row.source)),
@@ -4050,7 +4051,8 @@ function suggestionRowToSuggestion(row: SuggestionRow): StageSuggestion {
     slackChannelId: toStringOrNull(row.slack_channel_id),
     slackConfirmationThreadTs: toStringOrNull(row.slack_confirmation_thread_ts),
     confirmationPostedAt: toStringOrNull(row.confirmation_posted_at),
-    sourceUrl: toStringOrNull(asObject(row.metadata).source_url),
+    sourceUrl: toStringOrNull(metadata.source_url),
+    metadata: Object.keys(metadata).length > 0 ? metadata : undefined,
   };
 }
 

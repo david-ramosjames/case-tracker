@@ -14,8 +14,8 @@ export default async function StageSuggestionsPage() {
         title="Stage suggestions"
         description={
           viewer.isAttorney
-            ? "Confirm or dismiss inferred stage changes on your cases from the daily pulse recap."
-            : "Confirm or dismiss inferred stage changes from the daily pulse recap — filter by attorney to focus the queue."
+            ? "Confirm or dismiss inferred stage changes on your cases — completed work vs upcoming drafts/prep from the daily pulse."
+            : "Confirm or dismiss inferred stage changes — completed vs upcoming (drafted/preparing) — filter by attorney to focus the queue."
         }
       />
       <StageSuggestionsPanel records={records} users={users} viewer={viewer} showEmpty />

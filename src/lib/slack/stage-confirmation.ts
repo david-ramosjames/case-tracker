@@ -22,6 +22,7 @@ import {
   parseStageConfirmationText,
 } from "@/lib/slack/stage-confirmation-parse";
 import { buildStagePatchFromConfirmation, isPulseStageOwnedByDisbursingSheet, shouldSkipPulseSuggestion } from "@/lib/stage-triggers";
+import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
 import { getCaseById, updateTrackerEntry } from "@/lib/supabase/services";
 import { findCaseByStageUpdateThread } from "@/lib/slack/channels";
 import { getStageSlackOptions } from "@/lib/slack/enum-replies";
@@ -351,6 +352,11 @@ async function fanOutPulseItem(
         channel_ref: normalizePulseChannelRef(item.channelRef),
         reason: item.reason,
         pulse_label: item.pulseLabel,
+        timing: classifyStageSuggestionTiming({
+          excerpt: item.excerpt || item.reason,
+          confidence: item.confidence,
+          metadata: { pulse_label: item.pulseLabel, reason: item.reason },
+        }),
         ...(item.sourceUrl ? { source_url: item.sourceUrl } : {}),
         ...(item.pulseSignal === "disbursed" ? { mark_disbursed: true } : {}),
         ...(item.pulseSignal === "discovery_responses"

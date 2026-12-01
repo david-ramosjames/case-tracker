@@ -15,6 +15,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { HeaderMultiFilter } from "@/components/ui/header-filter";
 import { type ViewerContext } from "@/lib/auth/access";
 import { getOpenStageSuggestionItems } from "@/lib/calculations";
+import {
+  partitionStageSuggestionsByTiming,
+  type StageSuggestionTiming,
+} from "@/lib/stage-suggestion-timing";
 import { type AppUser, type CaseRecord, type CaseStage } from "@/lib/types";
 
 const STAGE_LABELS: Record<CaseStage, string> = {
@@ -135,6 +139,109 @@ export function StageSuggestionsPanel({
   const emptyFilteredMessage =
     attorneyIds.length > 0 ? "No stage suggestions match the selected attorney filter." : null;
 
+  const { completed: completedItems, upcoming: upcomingItems } = useMemo(
+    () => partitionStageSuggestionsByTiming(filteredItems),
+    [filteredItems],
+  );
+
+  function renderSuggestionCard(item: (typeof items)[number], timing: StageSuggestionTiming) {
+    const { record, signal } = item;
+    const busy = actionId === signal.id;
+    const stageLabel = STAGE_LABELS[signal.suggestedStage] ?? signal.suggestedStage;
+    const pulseLabel =
+      typeof signal.metadata?.pulse_label === "string" ? signal.metadata.pulse_label : null;
+
+    return (
+      <div key={signal.id} className="rounded-lg border bg-white p-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <CaseNumberLink caseId={record.shared.id} caseNumber={record.shared.caseNumber} />
+              <span className="text-sm font-medium text-navy-950">{record.attorney.name}</span>
+              <span className="text-sm text-muted-foreground">{record.shared.clientName}</span>
+              <Badge variant={timing === "completed" ? "pink" : "outline"}>
+                {timing === "completed" ? "Completed change" : "Upcoming"}
+              </Badge>
+              <Badge variant="outline">{signal.source}</Badge>
+              <Badge variant="outline">{signal.confidence} confidence</Badge>
+            </div>
+            <p className="text-sm font-semibold text-navy-950">
+              Suggested stage: {stageLabel}
+              {record.tracker.caseStage !== signal.suggestedStage ? (
+                <span className="font-normal text-muted-foreground">
+                  {" "}
+                  (currently {STAGE_LABELS[record.tracker.caseStage] ?? record.tracker.caseStage})
+                </span>
+              ) : null}
+            </p>
+            {pulseLabel ? <p className="text-xs text-muted-foreground">{pulseLabel}</p> : null}
+            {signal.excerpt || signal.sourceUrl ? (
+              <p className="text-sm leading-6 text-muted-foreground">
+                {signal.excerpt}
+                {signal.sourceUrl ? (
+                  <>
+                    {signal.excerpt ? " " : null}
+                    <a
+                      href={signal.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="whitespace-nowrap font-medium text-pink-600 hover:underline"
+                    >
+                      Slack post ↗
+                    </a>
+                  </>
+                ) : null}
+              </p>
+            ) : null}
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button
+              variant="pink"
+              size="sm"
+              disabled={busy}
+              onClick={() => requestConfirm({ record, signal })}
+            >
+              {busy ? "Saving…" : "Confirm"}
+            </Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => void dismissSuggestion(signal.id)}>
+              Dismiss
+            </Button>
+            <Button asChild variant="ghost" size="sm">
+              <Link href={`/cases/${record.shared.id}`}>
+                <ExternalLink className="h-4 w-4" />
+                Open case
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function renderSection(
+    title: string,
+    description: string,
+    sectionItems: typeof filteredItems,
+    timing: StageSuggestionTiming,
+  ) {
+    if (sectionItems.length === 0) return null;
+    return (
+      <Card className={timing === "completed" ? "border-pink-200 bg-pink-50/30" : "border-amber-200 bg-amber-50/25"}>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Sparkles className={`h-5 w-5 ${timing === "completed" ? "text-pink-500" : "text-amber-600"}`} />
+            {title}
+            <Badge variant="outline">{sectionItems.length}</Badge>
+          </CardTitle>
+          <CardDescription>{description}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {sectionItems.map((item) => renderSuggestionCard(item, timing))}
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <div className="space-y-3">
       <DisengageConfirmDialog
@@ -173,6 +280,8 @@ export function StageSuggestionsPanel({
         </div>
       ) : null}
 
+      {errorMessage ? <p className="text-sm text-rose-700">{errorMessage}</p> : null}
+
       {filteredItems.length === 0 ? (
         <Card>
           <CardContent className="p-8 text-center text-sm text-muted-foreground">
@@ -180,88 +289,20 @@ export function StageSuggestionsPanel({
           </CardContent>
         </Card>
       ) : (
-        <Card className="border-pink-200 bg-pink-50/30">
-          {!showEmpty ? (
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Sparkles className="h-5 w-5 text-pink-500" />
-                Stage suggestions awaiting confirmation
-              </CardTitle>
-              <CardDescription>
-                Confirm or dismiss here — no need to hunt through Slack. These usually come from the daily pulse recap.
-              </CardDescription>
-            </CardHeader>
-          ) : null}
-          <CardContent className={showEmpty ? "space-y-3 pt-6" : "space-y-3"}>
-            {errorMessage ? <p className="text-sm text-rose-700">{errorMessage}</p> : null}
-            {filteredItems.map(({ record, signal }) => {
-              const busy = actionId === signal.id;
-              const stageLabel = STAGE_LABELS[signal.suggestedStage] ?? signal.suggestedStage;
-
-              return (
-                <div key={signal.id} className="rounded-lg border bg-white p-4">
-                  <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                    <div className="min-w-0 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <CaseNumberLink caseId={record.shared.id} caseNumber={record.shared.caseNumber} />
-                        <span className="text-sm font-medium text-navy-950">{record.attorney.name}</span>
-                        <span className="text-sm text-muted-foreground">{record.shared.clientName}</span>
-                        <Badge variant="pink">{signal.source}</Badge>
-                        <Badge variant="outline">{signal.confidence} confidence</Badge>
-                      </div>
-                      <p className="text-sm font-semibold text-navy-950">
-                        Suggested stage: {stageLabel}
-                        {record.tracker.caseStage !== signal.suggestedStage ? (
-                          <span className="font-normal text-muted-foreground">
-                            {" "}
-                            (currently {STAGE_LABELS[record.tracker.caseStage] ?? record.tracker.caseStage})
-                          </span>
-                        ) : null}
-                      </p>
-                      {signal.excerpt || signal.sourceUrl ? (
-                        <p className="text-sm leading-6 text-muted-foreground">
-                          {signal.excerpt}
-                          {signal.sourceUrl ? (
-                            <>
-                              {signal.excerpt ? " " : null}
-                              <a
-                                href={signal.sourceUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="whitespace-nowrap font-medium text-pink-600 hover:underline"
-                              >
-                                Slack post ↗
-                              </a>
-                            </>
-                          ) : null}
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      <Button
-                        variant="pink"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => requestConfirm({ record, signal })}
-                      >
-                        {busy ? "Saving…" : "Confirm"}
-                      </Button>
-                      <Button variant="outline" size="sm" disabled={busy} onClick={() => void dismissSuggestion(signal.id)}>
-                        Dismiss
-                      </Button>
-                      <Button asChild variant="ghost" size="sm">
-                        <Link href={`/cases/${record.shared.id}`}>
-                          <ExternalLink className="h-4 w-4" />
-                          Open case
-                        </Link>
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </CardContent>
-        </Card>
+        <>
+          {renderSection(
+            "Completed status changes",
+            "Pulse says the work already happened (sent, filed, completed). Confirm to update Case Tracker stage.",
+            completedItems,
+            "completed",
+          )}
+          {renderSection(
+            "Upcoming status changes",
+            "Early signals only — drafted, preparing, or not done yet (e.g. demand drafted, lawsuit drafted, preparing disengagement letter).",
+            upcomingItems,
+            "upcoming",
+          )}
+        </>
       )}
     </div>
   );
