@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { unauthorizedResponse, requireApiSession } from "@/lib/auth/api";
+import { isDisengagementReason } from "@/lib/disengagement";
 import { confirmStageSuggestionById } from "@/lib/supabase/stage-suggestions";
 import { type CaseStage } from "@/lib/types";
 
@@ -9,11 +10,37 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!sessionUser) return unauthorizedResponse();
 
     const { id } = await params;
-    const input = (await request.json().catch(() => ({}))) as { stage?: CaseStage };
+    const input = (await request.json().catch(() => ({}))) as {
+      stage?: CaseStage;
+      disengagementReason?: string;
+      writtenNoticeSent?: boolean;
+    };
+
+    let disengagement: { reason: string; noticeConfirmedAt: string; confirmedBy: string } | undefined;
+    if (input.writtenNoticeSent || input.disengagementReason) {
+      if (!isDisengagementReason(input.disengagementReason)) {
+        return NextResponse.json(
+          { error: "Select a disengagement reason before confirming Disengaged." },
+          { status: 400 },
+        );
+      }
+      if (input.writtenNoticeSent !== true) {
+        return NextResponse.json(
+          { error: "Confirm that written disengagement notice was sent before confirming Disengaged." },
+          { status: 400 },
+        );
+      }
+      disengagement = {
+        reason: input.disengagementReason,
+        noticeConfirmedAt: new Date().toISOString(),
+        confirmedBy: sessionUser.id,
+      };
+    }
 
     const result = await confirmStageSuggestionById(id, {
       stage: input.stage,
       actorName: sessionUser.name,
+      disengagement,
     });
 
     return NextResponse.json({

@@ -173,9 +173,15 @@ export async function markStageSuggestionPosted(suggestionId: string, threadTs: 
     .eq("id", suggestionId);
 }
 
+export type DisengagementConfirmation = {
+  reason: string;
+  noticeConfirmedAt: string;
+  confirmedBy?: string | null;
+};
+
 export async function confirmStageSuggestionById(
   suggestionId: string,
-  options?: { stage?: CaseStage; actorName?: string },
+  options?: { stage?: CaseStage; actorName?: string; disengagement?: DisengagementConfirmation },
 ) {
   const admin = createSupabaseAdminClient();
   if (!admin) throw new Error("Service role required.");
@@ -192,7 +198,7 @@ export async function confirmStageSuggestionById(
   const caseId = String(row.case_id);
   const stage = options?.stage ?? suggestion.suggestedStage;
 
-  return applyConfirmedStage(caseId, stage, suggestion, options?.actorName ?? "Case tracker");
+  return applyConfirmedStage(caseId, stage, suggestion, options?.actorName ?? "Case tracker", options?.disengagement);
 }
 
 export async function dismissStageSuggestionById(suggestionId: string, actorName = "Case tracker") {
@@ -234,18 +240,29 @@ export async function applyConfirmedStage(
   stage: CaseStage,
   suggestion: StageSuggestion,
   actorName: string,
+  disengagement?: DisengagementConfirmation,
 ) {
   const record = await getCaseById(caseId);
   if (!record) throw new Error("Case not found.");
 
-  if (stage === "Disengaged" && record.tracker.caseStage !== "Disengaged") {
+  const enteringDisengaged = stage === "Disengaged" && record.tracker.caseStage !== "Disengaged";
+  if (enteringDisengaged && (!disengagement?.reason?.trim() || !disengagement.noticeConfirmedAt?.trim())) {
     throw new Error(
-      "Disengaged requires the Disengage flow: confirm written notice was sent and select a reason on the case page (stage dropdown).",
+      "Disengaged requires written notice confirmation and a disengagement reason.",
     );
   }
 
   const markDisbursed = suggestion.metadata?.mark_disbursed === true;
-  const patch = buildStagePatchFromConfirmation(record, stage, { markDisbursed });
+  const patch = {
+    ...buildStagePatchFromConfirmation(record, stage, { markDisbursed }),
+    ...(enteringDisengaged && disengagement
+      ? {
+          disengagementReason: disengagement.reason,
+          disengagementNoticeConfirmedAt: disengagement.noticeConfirmedAt,
+          disengagementNoticeConfirmedBy: disengagement.confirmedBy ?? null,
+        }
+      : {}),
+  };
   const { tracker } = await updateTrackerEntry(caseId, patch, {
     actor: { userName: actorName },
     markReviewed: true,

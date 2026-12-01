@@ -127,6 +127,7 @@ export function CaseDetailView({
   const [isOverviewEditing, setIsOverviewEditing] = useState(false);
   const [isHeaderEditing, setIsHeaderEditing] = useState(false);
   const [disengageOpen, setDisengageOpen] = useState(false);
+  const [disengageSuggestionId, setDisengageSuggestionId] = useState<string | null>(null);
   const headerEditSnapshotRef = useRef<{
     preferredLanguage: typeof shared.preferredLanguage;
     secondaryLanguage: typeof shared.secondaryLanguage;
@@ -226,6 +227,7 @@ export function CaseDetailView({
 
   function requestStageChange(nextStage: TrackerEntry["caseStage"]) {
     if (nextStage === "Disengaged" && tracker.caseStage !== "Disengaged") {
+      setDisengageSuggestionId(null);
       setDisengageOpen(true);
       return;
     }
@@ -233,8 +235,14 @@ export function CaseDetailView({
   }
 
   async function confirmDisengage(result: DisengageConfirmResult) {
-    const now = new Date().toISOString();
+    const suggestionId = disengageSuggestionId;
     setDisengageOpen(false);
+    setDisengageSuggestionId(null);
+    if (suggestionId) {
+      await confirmStageSuggestion(suggestionId, result);
+      return;
+    }
+    const now = new Date().toISOString();
     const nextBase: TrackerEntry = {
       ...tracker,
       caseStage: "Disengaged",
@@ -631,7 +639,18 @@ export function CaseDetailView({
     }
   }
 
-  async function confirmStageSuggestion(signalId: string) {
+  function requestSuggestionConfirm(signalId: string) {
+    const signal = tracker.detectedStageSignals.find((item) => item.id === signalId);
+    if (!signal) return;
+    if (signal.suggestedStage === "Disengaged" && tracker.caseStage !== "Disengaged") {
+      setDisengageSuggestionId(signalId);
+      setDisengageOpen(true);
+      return;
+    }
+    void confirmStageSuggestion(signalId);
+  }
+
+  async function confirmStageSuggestion(signalId: string, disengage?: DisengageConfirmResult) {
     const signal = tracker.detectedStageSignals.find((item) => item.id === signalId);
     if (!signal) return;
 
@@ -641,7 +660,11 @@ export function CaseDetailView({
       const response = await fetch(`/api/stage-suggestions/${signalId}/confirm`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify(
+          disengage
+            ? { disengagementReason: disengage.reason, writtenNoticeSent: true }
+            : {},
+        ),
       });
       const payload = (await response.json()) as {
         error?: string;
@@ -790,7 +813,10 @@ export function CaseDetailView({
       open={disengageOpen}
       caseNumber={shared.caseNumber}
       clientName={shared.clientName}
-      onCancel={() => setDisengageOpen(false)}
+      onCancel={() => {
+        setDisengageOpen(false);
+        setDisengageSuggestionId(null);
+      }}
       onConfirm={confirmDisengage}
     />
     <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
@@ -1023,22 +1049,14 @@ export function CaseDetailView({
                   </div>
                   <p className="text-sm leading-6 text-muted-foreground">{signal.excerpt}</p>
                   <div className="mt-4 flex flex-wrap gap-2">
-                    {signal.suggestedStage === "Disengaged" &&
-                    record.tracker.caseStage !== "Disengaged" ? (
-                      <p className="w-full text-sm text-amber-900">
-                        To disengage, use the Stage dropdown and complete the written-notice + reason
-                        confirmation.
-                      </p>
-                    ) : (
-                      <Button
-                        onClick={() => void confirmStageSuggestion(signal.id)}
-                        variant="pink"
-                        size="sm"
-                        disabled={stageActionId === signal.id}
-                      >
-                        {stageActionId === signal.id ? "Saving…" : "Confirm"}
-                      </Button>
-                    )}
+                    <Button
+                      onClick={() => requestSuggestionConfirm(signal.id)}
+                      variant="pink"
+                      size="sm"
+                      disabled={stageActionId === signal.id}
+                    >
+                      {stageActionId === signal.id ? "Saving…" : "Confirm"}
+                    </Button>
                     <Button
                       onClick={() => void dismissStageSuggestion(signal.id)}
                       variant="outline"

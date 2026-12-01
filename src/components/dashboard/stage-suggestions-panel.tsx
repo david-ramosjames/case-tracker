@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ExternalLink, Sparkles } from "lucide-react";
 import { CaseNumberLink } from "@/components/cases/case-number-link";
+import {
+  DisengageConfirmDialog,
+  type DisengageConfirmResult,
+} from "@/components/cases/disengage-confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,6 +45,11 @@ export function StageSuggestionsPanel({
   const [attorneyIds, setAttorneyIds] = useState<string[]>([]);
   const [actionId, setActionId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [disengageTarget, setDisengageTarget] = useState<{
+    suggestionId: string;
+    caseNumber: string;
+    clientName: string;
+  } | null>(null);
 
   const attorneys = useMemo(() => (users ?? []).filter((user) => user.role === "attorney"), [users]);
   const canFilterByAttorney = Boolean(viewer?.canViewAllCases && attorneys.length > 0);
@@ -66,14 +75,33 @@ export function StageSuggestionsPanel({
     );
   }
 
-  async function confirmSuggestion(suggestionId: string) {
+  function requestConfirm(item: (typeof items)[number]) {
+    if (
+      item.signal.suggestedStage === "Disengaged" &&
+      item.record.tracker.caseStage !== "Disengaged"
+    ) {
+      setDisengageTarget({
+        suggestionId: item.signal.id,
+        caseNumber: item.record.shared.caseNumber,
+        clientName: item.record.shared.clientName,
+      });
+      return;
+    }
+    void confirmSuggestion(item.signal.id);
+  }
+
+  async function confirmSuggestion(suggestionId: string, disengage?: DisengageConfirmResult) {
     setActionId(suggestionId);
     setErrorMessage(null);
     try {
       const response = await fetch(`/api/stage-suggestions/${suggestionId}/confirm`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify(
+          disengage
+            ? { disengagementReason: disengage.reason, writtenNoticeSent: true }
+            : {},
+        ),
       });
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(payload.error ?? "Unable to confirm stage suggestion.");
@@ -109,6 +137,17 @@ export function StageSuggestionsPanel({
 
   return (
     <div className="space-y-3">
+      <DisengageConfirmDialog
+        open={Boolean(disengageTarget)}
+        caseNumber={disengageTarget?.caseNumber ?? ""}
+        clientName={disengageTarget?.clientName ?? ""}
+        onCancel={() => setDisengageTarget(null)}
+        onConfirm={(result) => {
+          const suggestionId = disengageTarget?.suggestionId;
+          setDisengageTarget(null);
+          if (suggestionId) void confirmSuggestion(suggestionId, result);
+        }}
+      />
       {showEmpty && canFilterByAttorney ? (
         <div className="flex flex-wrap items-end gap-2 rounded-lg border bg-white px-3 py-2">
           <HeaderMultiFilter
@@ -199,21 +238,14 @@ export function StageSuggestionsPanel({
                       ) : null}
                     </div>
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
-                      {signal.suggestedStage === "Disengaged" &&
-                      record.tracker.caseStage !== "Disengaged" ? (
-                        <p className="max-w-xs text-sm text-amber-900">
-                          Use the case Stage dropdown to disengage (written notice + reason required).
-                        </p>
-                      ) : (
-                        <Button
-                          variant="pink"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => void confirmSuggestion(signal.id)}
-                        >
-                          {busy ? "Saving…" : "Confirm"}
-                        </Button>
-                      )}
+                      <Button
+                        variant="pink"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => requestConfirm({ record, signal })}
+                      >
+                        {busy ? "Saving…" : "Confirm"}
+                      </Button>
                       <Button variant="outline" size="sm" disabled={busy} onClick={() => void dismissSuggestion(signal.id)}>
                         Dismiss
                       </Button>
