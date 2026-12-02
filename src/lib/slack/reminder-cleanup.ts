@@ -245,6 +245,8 @@ export type ReminderCleanupResult = {
   candidates: number;
   deleted: number;
   failed: number;
+  /** Channels skipped because the bot is not a member (usually private). */
+  skippedNotInChannel: number;
   dryRun: boolean;
   /** True when time/delete budget or rate limits stopped the sweep early. */
   partial: boolean;
@@ -264,6 +266,10 @@ type CleanupCursorState = {
 
 function isRateLimitedError(error: unknown) {
   return /ratelimited/i.test(error instanceof Error ? error.message : String(error ?? ""));
+}
+
+function isNotInChannelError(error: unknown) {
+  return /not_in_channel/i.test(error instanceof Error ? error.message : String(error ?? ""));
 }
 
 async function loadCleanupCursor(): Promise<number> {
@@ -328,6 +334,7 @@ export async function cleanupStaleCompletenessFreshnessPosts(options?: {
     candidates: 0,
     deleted: 0,
     failed: 0,
+    skippedNotInChannel: 0,
     dryRun,
     partial: false,
     cursor: 0,
@@ -382,6 +389,8 @@ export async function cleanupStaleCompletenessFreshnessPosts(options?: {
 
     let history: SlackHistoryMessage[] = [];
     try {
+      // No join: if the bot isn't in the channel it never posted there, so
+      // there's nothing for this cleanup to delete (orphan / stale mapping).
       history = await fetchChannelHistorySince(channelId, {
         latest: latestExclusive,
         maxMessages: maxMessagesPerChannel,
@@ -396,6 +405,10 @@ export async function cleanupStaleCompletenessFreshnessPosts(options?: {
         result.partial = true;
         result.stopReason = "rate_limited";
         break;
+      }
+      if (isNotInChannelError(error)) {
+        result.skippedNotInChannel += 1;
+        continue;
       }
       console.warn("Slack reminder cleanup: history failed", { channelId, error });
       continue;
@@ -448,6 +461,15 @@ export async function cleanupStaleCompletenessFreshnessPosts(options?: {
 
   if (persistCursor) {
     await saveCleanupCursor(result.cursor);
+  }
+
+  if (result.skippedNotInChannel > 0) {
+    console.info("Slack reminder cleanup: skipped channels (bot not in channel)", {
+      skippedNotInChannel: result.skippedNotInChannel,
+      channelsScanned: result.channelsScanned,
+      cursor: result.cursor,
+      totalChannels: result.totalChannels,
+    });
   }
 
   return result;

@@ -55,9 +55,9 @@ export const DAILY_CRON_BATCHES: DailyCronGroup[][] = [
 /**
  * Evening Central hours for the standalone Slack reminder cleanup cron.
  * Multiple hours so the cursor-resumable sweep can finish ~1.5k channels
- * without a single 800s Vercel timeout.
+ * without a single 800s Vercel timeout. 8 PM → midnight covers ~5 passes.
  */
-export const SLACK_REMINDER_CLEANUP_CENTRAL_HOURS = [20, 21, 22] as const;
+export const SLACK_REMINDER_CLEANUP_CENTRAL_HOURS = [20, 21, 22, 23, 0] as const;
 
 /** @deprecated Prefer SLACK_REMINDER_CLEANUP_CENTRAL_HOURS */
 export const SLACK_REMINDER_CLEANUP_CENTRAL_HOUR = SLACK_REMINDER_CLEANUP_CENTRAL_HOURS[0];

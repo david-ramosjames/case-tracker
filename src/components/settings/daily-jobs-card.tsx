@@ -87,7 +87,7 @@ const JOB_ROWS: JobRow[] = [
     step: "slackReminderCleanup",
     title: "Reminder cleanup",
     description:
-      "Delete Case Tracker completeness/freshness/legacy Slack posts older than 30 days. Runs on its own 8 PM Central cron (not the morning chain). Never deletes SMS, topic, stage, pulse, comments, or ops posts.",
+      "Delete Case Tracker completeness/freshness/legacy Slack posts older than 30 days. Runs on its own 8 PM–midnight Central cron (not the morning chain). Never deletes SMS, topic, stage, pulse, comments, or ops posts.",
   },
   {
     step: "smsTimeTriggers",
@@ -239,7 +239,11 @@ function formatJobResult(step: DailyJobStep, body: Record<string, unknown>): str
     const partial = result.partial
       ? ` Partial — next cursor ${result.cursor ?? 0}/${result.totalChannels ?? "?"}${result.stopReason ? ` (${result.stopReason})` : ""}.`
       : "";
-    return `Deleted ${result.deleted ?? 0} stale completeness/freshness post(s) (${result.candidates ?? 0} candidates across ${result.channelsScanned ?? 0} channels${result.failed ? `, ${result.failed} failed` : ""}).${partial}`;
+    const skipped =
+      typeof result.skippedNotInChannel === "number" && result.skippedNotInChannel > 0
+        ? `, ${result.skippedNotInChannel} not in channel`
+        : "";
+    return `Deleted ${result.deleted ?? 0} stale completeness/freshness post(s) (${result.candidates ?? 0} candidates across ${result.channelsScanned ?? 0} channels${result.failed ? `, ${result.failed} failed` : ""}${skipped}).${partial}`;
   }
 
   if (step === "smsTimeTriggers" && result) {

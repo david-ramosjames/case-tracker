@@ -14,7 +14,7 @@ import { errorMessage } from "@/lib/utils";
 
 /**
  * Delete stale Case Tracker completeness/freshness/legacy Slack reminder posts.
- * Schedule: 8–10 PM America/Chicago (cursor-resumable across hours).
+ * Schedule: 8 PM–midnight America/Chicago (cursor-resumable across hours).
  * vercel.json fires CDT/CST UTC equivalents; the Central-hour gate picks which run.
  *
  * Kept off the morning chained cron so channel-history scans get their own budget.
@@ -37,7 +37,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       ok: true,
       skipped: true,
-      reason: "Outside 8–10 PM Central cleanup window",
+      reason: "Outside 8 PM–midnight Central cleanup window",
       centralHour: getCentralHour(),
     });
   }

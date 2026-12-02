@@ -79,7 +79,8 @@ async function runSlackReminderCleanup(options: DailyJobOptions) {
     dryRun: options.dryRun,
     // Leave headroom under Vercel maxDuration=800; resume via evening hour slots + cursor.
     maxMs: 600_000,
-    maxDeletes: 120,
+    // Higher delete budget so dense passes still advance the channel cursor.
+    maxDeletes: 200,
     maxMessagesPerChannel: 50,
   });
 }
