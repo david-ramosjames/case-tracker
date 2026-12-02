@@ -188,8 +188,9 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
         <div>
           <CardTitle>Weekly goal progress</CardTitle>
           <CardDescription>
-            Matches planned / in-progress items to DocketFlow, Slack stage signals, settlements, and
-            disbursements. Items that need verification stay here until you confirm or dismiss.
+            Matches planned / in-progress items to DocketFlow, completed Slack stage signals,
+            settlements, and disbursements. Drafted / early Slack signals stay on Upcoming stage
+            suggestions — only completed signals ask for Confirm complete here.
           </CardDescription>
         </div>
         <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => void sync()}>

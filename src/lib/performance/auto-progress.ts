@@ -5,6 +5,7 @@ import {
   type PerformanceDeliverable,
   type PerformanceDeliverableType,
 } from "@/lib/performance/types";
+import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
 import { type CaseRecord, type DocketFlowScheduledEvent, type StageSuggestion } from "@/lib/types";
 
 export type AutoProgressKind =
@@ -482,9 +483,11 @@ export function buildAutoProgress(input: {
     }
 
     // Demand / lawsuit signals from open/recent stage suggestions on this case.
+    // Same rule as stage suggestions: early/drafted signals are Upcoming, not Confirm complete.
     const recordSuggestions = record.tracker.detectedStageSignals ?? [];
     for (const suggestion of recordSuggestions) {
       if (suggestion.dismissedAt) continue;
+      if (classifyStageSuggestionTiming(suggestion) === "upcoming") continue;
       const signalDay = asYmdPrefix(suggestion.confirmedAt) || asYmdPrefix(suggestion.detectedAt) || "";
       const isOpen = !suggestion.confirmedAt && !suggestion.dismissedAt;
       if (!isOpen && !inWeek(signalDay, input.weekStart)) continue;
@@ -588,9 +591,14 @@ export function buildAutoProgress(input: {
       }
     }
 
-    // Case in Lit with a planned lawsuit and no Lit suggestion — still needs verify.
+    // Case in Lit with a planned lawsuit and no completed Lit suggestion — still needs verify.
     if (record.tracker.caseStage === "Lit") {
-      const litHints = recordSuggestions.some((s) => s.suggestedStage === "Lit" && !s.dismissedAt);
+      const litHints = recordSuggestions.some(
+        (s) =>
+          s.suggestedStage === "Lit" &&
+          !s.dismissedAt &&
+          classifyStageSuggestionTiming(s) === "completed",
+      );
       if (!litHints) {
         const matched = matchDeliverable({
           open,

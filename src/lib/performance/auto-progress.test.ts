@@ -354,4 +354,62 @@ describe("auto-progress", () => {
     assert.ok(lit);
     assert.equal(lit?.requiresVerification, true);
   });
+
+  it("ignores upcoming/drafted Slack stage signals for demand and lawsuit confirm", () => {
+    const record = {
+      shared: { id: "c1", caseNumber: "1704", clientName: "Client", attorneyId: "atty", paralegalId: "para" },
+      tracker: {
+        caseStage: "Dmd",
+        result: { settlementDate: null, disburseDate: null },
+        disbursements: [],
+        closedAt: null,
+        detectedStageSignals: [
+          {
+            id: "sig-draft-demand",
+            suggestedStage: "Dmd",
+            excerpt: "demand drafted",
+            detectedAt: "2026-11-12T12:00:00.000Z",
+            confirmedAt: null,
+            dismissedAt: null,
+            sourceUrl: "https://slack.example/1",
+            metadata: { pulse_label: "Demand — early signal", reason: "demand drafted" },
+          },
+          {
+            id: "sig-draft-lit",
+            suggestedStage: "Lit",
+            excerpt: "petition drafted",
+            detectedAt: "2026-11-12T12:00:00.000Z",
+            confirmedAt: null,
+            dismissedAt: null,
+            sourceUrl: "https://slack.example/2",
+            metadata: { pulse_label: "Lawsuit — early signal", reason: "petition drafted" },
+          },
+          {
+            id: "sig-sent",
+            suggestedStage: "Dmd",
+            excerpt: "demand sent",
+            detectedAt: "2026-11-12T15:00:00.000Z",
+            confirmedAt: null,
+            dismissedAt: null,
+            sourceUrl: "https://slack.example/3",
+            metadata: { pulse_label: "Demand — completed", reason: "demand sent" },
+          },
+        ],
+      },
+    } as unknown as CaseRecord;
+
+    const { candidates } = buildAutoProgress({
+      role: "attorney",
+      personId: "atty",
+      weekStart: "2026-11-10",
+      records: [record],
+      deliverables: [],
+      commitments: [],
+      eventsByCaseId: {},
+    });
+
+    assert.equal(candidates.some((c) => c.id === "demand:sig-draft-demand"), false);
+    assert.equal(candidates.some((c) => c.id === "lawsuit:sig-draft-lit"), false);
+    assert.ok(candidates.some((c) => c.id === "demand:sig-sent"));
+  });
 });
