@@ -167,7 +167,10 @@ export async function POST(request: Request) {
       }
     }
 
-    const needsConfirm = candidates.filter((c) => c.requiresVerification);
+    // Include upcoming Slack signals (awareness only) plus items that need Confirm complete.
+    const needsConfirm = candidates.filter(
+      (c) => c.requiresVerification || c.timing === "upcoming",
+    );
 
     return NextResponse.json({
       weekStart,

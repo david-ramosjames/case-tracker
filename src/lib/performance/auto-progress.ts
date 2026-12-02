@@ -20,6 +20,8 @@ export type AutoProgressKind =
 
 export type AutoProgressEvidenceSource = "slack" | "docketflow" | "case_tracker";
 
+export type AutoProgressTiming = "completed" | "upcoming";
+
 export type AutoProgressCandidate = {
   id: string;
   kind: AutoProgressKind;
@@ -30,6 +32,11 @@ export type AutoProgressCandidate = {
   label: string;
   signalDate: string;
   requiresVerification: boolean;
+  /**
+   * Slack stage timing. Upcoming = drafted/early signal — show in the panel
+   * but do not offer Confirm complete. Default completed for non-Slack items.
+   */
+  timing: AutoProgressTiming;
   /** Matched planned/in-progress deliverable when available. */
   deliverableId: string | null;
   docketEventId: string | null;
@@ -317,6 +324,7 @@ export function buildAutoProgress(input: {
           label: event.title || "Litigation event",
           signalDate: eventDay,
           requiresVerification: true,
+          timing: "completed",
           deliverableId: matched?.id ?? null,
           docketEventId: event.id,
           stageSuggestionId: null,
@@ -364,6 +372,7 @@ export function buildAutoProgress(input: {
             label: `Settlement (${settleDay})`,
             signalDate: settleDay!,
             requiresVerification: false,
+            timing: "completed",
             deliverableId: null,
             docketEventId: null,
             stageSuggestionId: null,
@@ -411,6 +420,7 @@ export function buildAutoProgress(input: {
             label: `Disbursement (${disburseDay})`,
             signalDate: disburseDay,
             requiresVerification: false,
+            timing: "completed",
             deliverableId: null,
             docketEventId: null,
             stageSuggestionId: null,
@@ -467,6 +477,7 @@ export function buildAutoProgress(input: {
           label: event.title || "Litigation event scheduled",
           signalDate: createdDay,
           requiresVerification: true,
+          timing: "completed",
           deliverableId: null,
           docketEventId: event.id,
           stageSuggestionId: null,
@@ -483,14 +494,15 @@ export function buildAutoProgress(input: {
     }
 
     // Demand / lawsuit signals from open/recent stage suggestions on this case.
-    // Same rule as stage suggestions: early/drafted signals are Upcoming, not Confirm complete.
+    // Upcoming (drafted/early) still shows in the panel — without Confirm complete.
     const recordSuggestions = record.tracker.detectedStageSignals ?? [];
     for (const suggestion of recordSuggestions) {
       if (suggestion.dismissedAt) continue;
-      if (classifyStageSuggestionTiming(suggestion) === "upcoming") continue;
+      const timing = classifyStageSuggestionTiming(suggestion);
       const signalDay = asYmdPrefix(suggestion.confirmedAt) || asYmdPrefix(suggestion.detectedAt) || "";
       const isOpen = !suggestion.confirmedAt && !suggestion.dismissedAt;
       if (!isOpen && !inWeek(signalDay, input.weekStart)) continue;
+      const canConfirm = timing === "completed";
 
       if (suggestion.suggestedStage === "Dmd") {
         const matched = matchDeliverable({
@@ -509,17 +521,24 @@ export function buildAutoProgress(input: {
           caseId: record.shared.id,
           caseNumber: record.shared.caseNumber,
           clientName: record.shared.clientName,
-          label: "Demand sent",
+          label: canConfirm
+            ? "Demand sent"
+            : suggestion.excerpt?.trim() ||
+              suggestion.metadata?.pulse_label?.toString() ||
+              "Demand — early signal",
           signalDate: signalDay || input.weekStart,
-          requiresVerification: true,
+          requiresVerification: canConfirm,
+          timing,
           deliverableId: matched?.id ?? null,
           docketEventId: null,
           stageSuggestionId: suggestion.id,
           attorneyUserId: record.shared.attorneyId,
           assigneeUserId: record.shared.paralegalId,
-          reason: matched
-            ? "Slack/stage Demand signal matches planned demand — confirm before counting."
-            : "Slack/stage Demand signal — confirm to count (or add manually).",
+          reason: canConfirm
+            ? matched
+              ? "Slack/stage Demand signal matches planned demand — confirm before counting."
+              : "Slack/stage Demand signal — confirm to count (or add manually)."
+            : "Early Slack signal — not complete yet (shown for awareness).",
           ...evidenceFromSuggestion(suggestion),
         });
       }
@@ -541,17 +560,24 @@ export function buildAutoProgress(input: {
           caseId: record.shared.id,
           caseNumber: record.shared.caseNumber,
           clientName: record.shared.clientName,
-          label: "Lawsuit filed",
+          label: canConfirm
+            ? "Lawsuit filed"
+            : suggestion.excerpt?.trim() ||
+              suggestion.metadata?.pulse_label?.toString() ||
+              "Lawsuit — early signal",
           signalDate: signalDay || input.weekStart,
-          requiresVerification: true,
+          requiresVerification: canConfirm,
+          timing,
           deliverableId: matched?.id ?? null,
           docketEventId: null,
           stageSuggestionId: suggestion.id,
           attorneyUserId: record.shared.attorneyId,
           assigneeUserId: record.shared.paralegalId,
-          reason: matched
-            ? "Slack/stage Litigation signal matches planned lawsuit — confirm before counting."
-            : "Slack/stage Litigation signal — confirm to count (or add manually).",
+          reason: canConfirm
+            ? matched
+              ? "Slack/stage Litigation signal matches planned lawsuit — confirm before counting."
+              : "Slack/stage Litigation signal — confirm to count (or add manually)."
+            : "Early Slack signal — not complete yet (shown for awareness).",
           ...evidenceFromSuggestion(suggestion),
         });
       }
@@ -577,15 +603,18 @@ export function buildAutoProgress(input: {
           clientName: record.shared.clientName,
           label: suggestion.excerpt?.trim() || suggestion.metadata?.pulse_label?.toString() || "Discovery responses",
           signalDate: signalDay || input.weekStart,
-          requiresVerification: true,
+          requiresVerification: canConfirm,
+          timing,
           deliverableId: matched?.id ?? null,
           docketEventId: null,
           stageSuggestionId: suggestion.id,
           attorneyUserId: record.shared.attorneyId,
           assigneeUserId: record.shared.paralegalId,
-          reason: matched
-            ? "Slack Discovery signal matches a planned discovery item — confirm before counting."
-            : "Slack Discovery signal — confirm to count (or add manually).",
+          reason: canConfirm
+            ? matched
+              ? "Slack Discovery signal matches a planned discovery item — confirm before counting."
+              : "Slack Discovery signal — confirm to count (or add manually)."
+            : "Early Slack signal — not complete yet (shown for awareness).",
           ...evidenceFromSuggestion(suggestion),
         });
       }
@@ -619,6 +648,7 @@ export function buildAutoProgress(input: {
             label: "Case in Litigation",
             signalDate: input.weekStart,
             requiresVerification: true,
+            timing: "completed",
             deliverableId: matched.id,
             docketEventId: null,
             stageSuggestionId: null,
@@ -656,6 +686,7 @@ export function buildAutoProgress(input: {
           label: "Disengaged",
           signalDate: closedDay || input.weekStart,
           requiresVerification: true,
+          timing: "completed",
           deliverableId: matched?.id ?? null,
           docketEventId: null,
           stageSuggestionId: null,

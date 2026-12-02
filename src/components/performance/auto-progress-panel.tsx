@@ -188,9 +188,8 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
         <div>
           <CardTitle>Weekly goal progress</CardTitle>
           <CardDescription>
-            Matches planned / in-progress items to DocketFlow, completed Slack stage signals,
-            settlements, and disbursements. Drafted / early Slack signals stay on Upcoming stage
-            suggestions — only completed signals ask for Confirm complete here.
+            Matches planned / in-progress items to DocketFlow, Slack stage signals, settlements, and
+            disbursements. Upcoming / drafted Slack signals stay visible without Confirm complete.
           </CardDescription>
         </div>
         <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => void sync()}>
@@ -207,11 +206,12 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
         ) : null}
 
         {needsConfirm.length === 0 && !loading ? (
-          <p className="text-sm text-muted-foreground">No items need confirmation for this week.</p>
+          <p className="text-sm text-muted-foreground">No weekly progress signals for this week.</p>
         ) : null}
 
         {needsConfirm.map((candidate) => {
           const busy = busyId === candidate.id;
+          const upcoming = candidate.timing === "upcoming";
           const evidenceText = candidate.evidenceExcerpt?.trim() || candidate.reason;
           const isHold = titleLooksLikeHold(candidate.label) || titleLooksLikeHold(candidate.evidenceExcerpt);
           return (
@@ -223,6 +223,11 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-1.5 font-medium">
+                  {upcoming ? (
+                    <Badge variant="outline" className="border-sky-400 bg-sky-50 text-sky-950">
+                      Upcoming
+                    </Badge>
+                  ) : null}
                   {isHold ? (
                     <Badge variant="outline" className="border-amber-500 bg-amber-100 text-amber-950">
                       HOLD
@@ -266,10 +271,12 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
                 ) : null}
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
-                <Button size="sm" disabled={busy} onClick={() => void confirm(candidate)}>
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  Confirm complete
-                </Button>
+                {!upcoming ? (
+                  <Button size="sm" disabled={busy} onClick={() => void confirm(candidate)}>
+                    {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                    Confirm complete
+                  </Button>
+                ) : null}
                 <Button
                   size="sm"
                   variant="outline"

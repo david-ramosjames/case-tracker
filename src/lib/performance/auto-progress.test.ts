@@ -355,7 +355,7 @@ describe("auto-progress", () => {
     assert.equal(lit?.requiresVerification, true);
   });
 
-  it("ignores upcoming/drafted Slack stage signals for demand and lawsuit confirm", () => {
+  it("shows upcoming/drafted Slack signals without confirm, completed with confirm", () => {
     const record = {
       shared: { id: "c1", caseNumber: "1704", clientName: "Client", attorneyId: "atty", paralegalId: "para" },
       tracker: {
@@ -408,8 +408,17 @@ describe("auto-progress", () => {
       eventsByCaseId: {},
     });
 
-    assert.equal(candidates.some((c) => c.id === "demand:sig-draft-demand"), false);
-    assert.equal(candidates.some((c) => c.id === "lawsuit:sig-draft-lit"), false);
-    assert.ok(candidates.some((c) => c.id === "demand:sig-sent"));
+    const draftDemand = candidates.find((c) => c.id === "demand:sig-draft-demand");
+    const draftLit = candidates.find((c) => c.id === "lawsuit:sig-draft-lit");
+    const sent = candidates.find((c) => c.id === "demand:sig-sent");
+    assert.ok(draftDemand);
+    assert.equal(draftDemand?.timing, "upcoming");
+    assert.equal(draftDemand?.requiresVerification, false);
+    assert.ok(draftLit);
+    assert.equal(draftLit?.timing, "upcoming");
+    assert.equal(draftLit?.requiresVerification, false);
+    assert.ok(sent);
+    assert.equal(sent?.timing, "completed");
+    assert.equal(sent?.requiresVerification, true);
   });
 });
