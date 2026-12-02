@@ -56,14 +56,16 @@ export default async function PerformanceIdentifyPage({
   }
 
   const isAttorney = selectedPerson ? hasContactRole(selectedPerson, "attorney") : false;
-  const deliverables = selectedPerson
-    ? await listDeliverablesForPerson({
-        contactId: selectedPerson.id,
-        asAttorney: isAttorney,
-        completedSince: lastWeekStart,
-      })
-    : [];
-  const commitments = await listCommitmentsForWeek(weekStart);
+  const [deliverables, commitments] = await Promise.all([
+    selectedPerson
+      ? listDeliverablesForPerson({
+          contactId: selectedPerson.id,
+          asAttorney: isAttorney,
+          completedSince: lastWeekStart,
+        })
+      : Promise.resolve([]),
+    listCommitmentsForWeek(weekStart),
+  ]);
 
   const caseOptions = sortCasesByNumber(
     records.map((r) => ({

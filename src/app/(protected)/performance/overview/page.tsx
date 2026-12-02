@@ -7,7 +7,12 @@ import {
 } from "@/lib/performance/access";
 import { getPerformanceAssumptions } from "@/lib/performance/assumptions";
 import { buildJonFeeProjection, buildSignedPacingForToday } from "@/lib/performance/overview-data";
-import { getMonthlySignedCaseGoal, getQuarterlyAttorneyFeesGoal } from "@/lib/performance/targets";
+import {
+  ATTORNEY_FEES_QUARTER_METRIC,
+  calendarQuarterStartYmd,
+  listPerformanceTargets,
+  resolveTargetValue,
+} from "@/lib/performance/targets";
 import { chicagoDateParts } from "@/lib/performance/weeks";
 import { loadViewerCaseBundle } from "@/lib/data/viewer-data";
 
@@ -17,43 +22,65 @@ export default async function PerformanceOverviewPage() {
   const sessionUser = await requireSessionUser();
   if (!canViewPerformanceOverview(sessionUser.role)) redirect("/performance/identify");
 
-  const { allRecords, records, users } = await loadViewerCaseBundle();
-  const assumptions = await getPerformanceAssumptions();
   const parts = chicagoDateParts();
-  const monthlyGoal = await getMonthlySignedCaseGoal(parts.year, parts.month);
-  const usersById = new Map(users.map((u) => [u.id, u.name]));
   const quarter = Math.floor((parts.month - 1) / 3) + 1;
-  const quarterlyFeeGoal = await getQuarterlyAttorneyFeesGoal(parts.year, quarter);
+  const monthlyOnDate = `${parts.year}-${String(parts.month).padStart(2, "0")}-01`;
+  const quarterlyOnDate = calendarQuarterStartYmd(parts.year, quarter);
+
+  const [{ allRecords, records, users }, assumptions, targets] = await Promise.all([
+    loadViewerCaseBundle(),
+    getPerformanceAssumptions(),
+    listPerformanceTargets(),
+  ]);
+
+  const monthlyGoal = resolveTargetValue({
+    targets,
+    metricKey: "signed_case",
+    onDate: monthlyOnDate,
+    periodGrain: "month",
+  });
+  const quarterlyFeeGoal = resolveTargetValue({
+    targets,
+    metricKey: ATTORNEY_FEES_QUARTER_METRIC,
+    onDate: quarterlyOnDate,
+    periodGrain: "quarter",
+  });
+
+  const usersById = new Map(users.map((u) => [u.id, u.name]));
 
   // Summary charts: always firm-wide (same numbers for every role).
   const signed = buildSignedPacingForToday(allRecords, monthlyGoal || 40);
-  const { projection, bounds } = buildJonFeeProjection({
+
+  // Tables below: firm-wide for admins / Ryan / Lyliana; otherwise the viewer's cases.
+  const tablesFirmWide = canViewFirmOverviewDetailTables(sessionUser.role);
+  const tableRecords = tablesFirmWide ? allRecords : records;
+
+  // One projection when tables are firm-wide; otherwise charts + tables need separate scans.
+  const firmProjection = buildJonFeeProjection({
     records: allRecords,
     usersById,
     lagDays: assumptions.settlementToDisburseLagDays,
     quarterlyGoal: quarterlyFeeGoal,
   });
-
-  // Tables below: firm-wide for admins / Ryan / Lyliana; otherwise the viewer's cases.
-  const tablesFirmWide = canViewFirmOverviewDetailTables(sessionUser.role);
-  const tableRecords = tablesFirmWide ? allRecords : records;
-  const { settledUndisbursed, expectedThisQuarter } = buildJonFeeProjection({
-    records: tableRecords,
-    usersById,
-    lagDays: assumptions.settlementToDisburseLagDays,
-    quarterlyGoal: quarterlyFeeGoal,
-  });
+  const tableProjection = tablesFirmWide
+    ? firmProjection
+    : buildJonFeeProjection({
+        records: tableRecords,
+        usersById,
+        lagDays: assumptions.settlementToDisburseLagDays,
+        quarterlyGoal: quarterlyFeeGoal,
+      });
 
   return (
     <OverviewView
       signed={signed}
-      feeProjection={projection}
-      settledUndisbursed={settledUndisbursed}
-      expectedThisQuarter={expectedThisQuarter}
+      feeProjection={firmProjection.projection}
+      settledUndisbursed={tableProjection.settledUndisbursed}
+      expectedThisQuarter={tableProjection.expectedThisQuarter}
       tablesFirmWide={tablesFirmWide}
       agingTargetDays={assumptions.agingTargetDays}
       agingWarnDays={assumptions.agingWarnDays}
-      quarterLabel={`${bounds.year} Q${bounds.quarter}`}
+      quarterLabel={`${firmProjection.bounds.year} Q${firmProjection.bounds.quarter}`}
     />
   );
 }

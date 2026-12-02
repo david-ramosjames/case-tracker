@@ -10,11 +10,13 @@ import { sendSettledUndisbursedSlackNotices } from "@/lib/slack/settled-undisbur
 import { processDailyPulseRecap } from "@/lib/slack/stage-confirmation";
 import { promoteOnboardingToTreatment } from "@/lib/slack/stage-workflow";
 import { syncQuoPhonesToTrackerIfConfigured, processSmsTimeInStageAutomations, autoRejectStaleSmsPendingApprovals } from "@/lib/sms/workflow";
+import { persistSignFlowDateSignedToTrackers } from "@/lib/sign-flow/date-signed";
 import { getAttorneyGoals, getCases, getSettings } from "@/lib/supabase/services";
 import { errorMessage } from "@/lib/utils";
 
 export type DailyJobStep =
   | "sheetSync"
+  | "signFlowDateSync"
   | "settlementSync"
   | "quoPhoneSync"
   | "quoLanguageTag"
@@ -128,6 +130,14 @@ async function runSheetSyncStep(options: DailyJobOptions) {
   return runDailyJobStep("sheetSync", syncSlackChannelsFromGoogleSheetIfConfigured);
 }
 
+/** Persist Sign Flow `leads.date_signed` onto tracker overrides (no live join needed on page loads). */
+async function runSignFlowDateSyncStep(options: DailyJobOptions) {
+  return runDailyJobStep("signFlowDateSync", async () => {
+    const records = await getCases({ includeQuo: false, includeSignFlow: false });
+    return persistSignFlowDateSignedToTrackers(records, { dryRun: options.dryRun });
+  });
+}
+
 async function runSettlementSyncStep(options: DailyJobOptions) {
   const skipSheetSync = options.skipSheetSync ?? false;
   if (skipSheetSync) {
@@ -234,11 +244,16 @@ export async function runDailyCronGroup(group: DailyCronGroup, options: DailyJob
   if (group === "slackChannels") {
     const sheetSyncResult = await runSheetSyncStep(options);
     if (sheetSyncResult.error) errors.push(sheetSyncResult.error);
+    const signFlowDateSyncResult = await runSignFlowDateSyncStep(options);
+    if (signFlowDateSyncResult.error) errors.push(signFlowDateSyncResult.error);
 
     return {
       ok: errors.length === 0,
       group,
       sheetSync: sheetSyncResult.data ?? { synced: 0, configured: false, error: sheetSyncResult.error?.error },
+      signFlowDateSync:
+        signFlowDateSyncResult.data ??
+        ({ checked: 0, updated: 0, dryRun: Boolean(options.dryRun), error: signFlowDateSyncResult.error?.error } as const),
       errors: errors.length > 0 ? errors : undefined,
     };
   }
@@ -373,6 +388,9 @@ export async function runDailyJob(step: DailyJobStep, options: DailyJobOptions =
     const sheetSyncResult = await runSheetSyncStep(options);
     if (sheetSyncResult.error) errors.push(sheetSyncResult.error);
 
+    const signFlowDateSyncResult = await runSignFlowDateSyncStep(options);
+    if (signFlowDateSyncResult.error) errors.push(signFlowDateSyncResult.error);
+
     const settlementSyncResult = await runSettlementSyncStep(options);
     if ("error" in settlementSyncResult && settlementSyncResult.error) errors.push(settlementSyncResult.error);
 
@@ -418,6 +436,9 @@ export async function runDailyJob(step: DailyJobStep, options: DailyJobOptions =
       quoLanguageTag:
         quoLanguageTagResult.data ?? emptyQuoLanguageTagResult(quoLanguageTagResult.error?.error),
       sheetSync: sheetSyncResult.data ?? { synced: 0, configured: false, error: sheetSyncResult.error?.error },
+      signFlowDateSync:
+        signFlowDateSyncResult.data ??
+        ({ checked: 0, updated: 0, dryRun, error: signFlowDateSyncResult.error?.error } as const),
       settlementSync:
         settlementSyncResult.data ??
         emptySettlementSyncResult(
@@ -448,6 +469,14 @@ export async function runDailyJob(step: DailyJobStep, options: DailyJobOptions =
     const result = await runDailyJobStep("sheetSync", () =>
       syncSlackChannelsFromGoogleSheetIfConfigured({ dryRun }),
     );
+    if (result.error) {
+      return { ok: false, step, dryRun, error: result.error.error, errors: [result.error] };
+    }
+    return { ok: true, step, dryRun, result: result.data };
+  }
+
+  if (step === "signFlowDateSync") {
+    const result = await runSignFlowDateSyncStep(options);
     if (result.error) {
       return { ok: false, step, dryRun, error: result.error.error, errors: [result.error] };
     }

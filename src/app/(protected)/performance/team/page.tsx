@@ -59,29 +59,48 @@ export default async function PerformanceTeamPage({
   const oldestWeek = shiftWeekStart(currentMonday, -(weekStarts.length - 1));
   const canEditPairs = isAdminRole(sessionUser.role);
 
-  const [{ records, users }, targets, legacyPairs, client] = await Promise.all([
+  const [
+    { records, users },
+    targets,
+    legacyPairs,
+    client,
+    weekPairsInitial,
+    historyPairsInitial,
+    firmMetricRows,
+  ] = await Promise.all([
     loadViewerCaseBundle(),
     listPerformanceTargets(),
     listPerformancePairs(),
     createPerformanceClient(),
+    listWeekPairs(selectedWeek),
+    listWeekPairsInRange(oldestWeek, currentMonday),
+    listFirmWeekMetricsInRange(oldestWeek, currentMonday).catch(() => []),
   ]);
 
   // Carry seats forward when the selected week has none yet.
-  let weekPairs = await listWeekPairs(selectedWeek);
+  let weekPairs = weekPairsInitial;
+  let historyPairs = historyPairsInitial;
   if (weekPairs.length === 0) {
     weekPairs = await ensureWeekPairs(selectedWeek);
+    if (weekPairs.length > 0) {
+      const withoutSelected = historyPairs.filter((p) => p.weekStart !== selectedWeek);
+      historyPairs = [...withoutSelected, ...weekPairs];
+    }
   }
 
-  const { data } = await client
-    .from("performance_deliverables")
-    .select("*")
-    .eq("workflow_status", "done")
-    .gte("completed_at", `${oldestWeek}T00:00:00`)
-    .limit(5000);
+  const [{ data }, metrics, historyMetrics] = await Promise.all([
+    client
+      .from("performance_deliverables")
+      .select("*")
+      .eq("workflow_status", "done")
+      .gte("completed_at", `${oldestWeek}T00:00:00`)
+      .limit(5000),
+    listWeekPairMetricsForPairs(weekPairs.map((p) => p.id)),
+    listWeekPairMetricsForPairs(historyPairs.map((p) => p.id)),
+  ]);
   const deliverables = ((data ?? []) as Record<string, unknown>[]).map(rowToDeliverable);
 
   const nameById = new Map(users.map((u) => [u.id, u.name]));
-  const metrics = await listWeekPairMetricsForPairs(weekPairs.map((p) => p.id));
 
   let pairRows =
     weekPairs.length > 0
@@ -116,12 +135,6 @@ export default async function PerformanceTeamPage({
       },
     };
   });
-
-  const historyPairs = await listWeekPairsInRange(oldestWeek, currentMonday);
-  const [historyMetrics, firmMetricRows] = await Promise.all([
-    listWeekPairMetricsForPairs(historyPairs.map((p) => p.id)),
-    listFirmWeekMetricsInRange(oldestWeek, currentMonday).catch(() => []),
-  ]);
   const firmByWeek = firmMetricsByWeek(firmMetricRows);
   const sumsByWeek = sumStoredPairMetricsByWeek({
     weekPairs: historyPairs,

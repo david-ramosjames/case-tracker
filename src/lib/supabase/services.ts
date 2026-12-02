@@ -165,7 +165,20 @@ async function createSharedDataClient() {
   return createSupabaseAdminClient() ?? createSupabaseServerClient();
 }
 
-export async function getCases(): Promise<CaseRecord[]> {
+export type GetCasesOptions = {
+  /**
+   * Load Quo multi-contact rows for every tracker. Expensive at firm scale;
+   * skip for Performance / dashboard lists that only need case fields.
+   * Default true for API/cron callers that may SMS.
+   */
+  includeQuo?: boolean;
+  /** Apply Sign Flow earliest signature onto dateSigned. Default true. */
+  includeSignFlow?: boolean;
+};
+
+export async function getCases(options?: GetCasesOptions): Promise<CaseRecord[]> {
+  const includeQuo = options?.includeQuo !== false;
+  const includeSignFlow = options?.includeSignFlow !== false;
   const [sharedClient, trackerClient] = await Promise.all([createSharedDataClient(), createTrackerClient()]);
 
   // PostgREST defaults to max 1000 rows — page all tables that can exceed that.
@@ -193,22 +206,45 @@ export async function getCases(): Promise<CaseRecord[]> {
     .map((row) => toStringOrNull(row.id))
     .filter((id): id is string => Boolean(id) && isUuid(id));
 
-  const quoContactsByTrackerId = await listQuoContactsByTrackerIds(trackerIds).catch((error) => {
-    console.error("Quo contacts bulk load failed; SMS will fall back to client_phone until refresh", error);
-    return new Map();
-  });
-
-  const records = mapRecords({
+  // Map without Quo first so Sign Flow can run in parallel with Quo enrichment.
+  const baseRecords = mapRecords({
     cases: caseRows,
     trackers: trackerRows,
     results: resultRows,
     disbursements: disbursementRows,
     contacts: contactRows,
     suggestions: suggestionRows,
-    quoContactsByTrackerId,
+    quoContactsByTrackerId: new Map(),
   });
-  const { applySignFlowDateSigned } = await import("@/lib/sign-flow/date-signed");
-  return applySignFlowDateSigned(records);
+
+  const quoPromise = includeQuo
+    ? listQuoContactsByTrackerIds(trackerIds).catch((error) => {
+        console.error("Quo contacts bulk load failed; SMS will fall back to client_phone until refresh", error);
+        return new Map<string, import("@/lib/types").CaseQuoContact[]>();
+      })
+    : Promise.resolve(new Map<string, import("@/lib/types").CaseQuoContact[]>());
+
+  const signFlowPromise = includeSignFlow
+    ? import("@/lib/sign-flow/date-signed").then(({ applySignFlowDateSigned }) =>
+        applySignFlowDateSigned(baseRecords),
+      )
+    : Promise.resolve(baseRecords);
+
+  const [quoContactsByTrackerId, signedRecords] = await Promise.all([quoPromise, signFlowPromise]);
+
+  if (!includeQuo || quoContactsByTrackerId.size === 0) return signedRecords;
+
+  return signedRecords.map((record) => {
+    const contacts = quoContactsByTrackerId.get(record.tracker.id);
+    if (!contacts?.length) return record;
+    return {
+      ...record,
+      tracker: {
+        ...record.tracker,
+        quoContacts: contacts,
+      },
+    };
+  });
 }
 
 /**
@@ -509,21 +545,25 @@ export async function listDocketFlowCaseEventsForCases(input: {
   const client = await createSharedDataClient();
   // Chunk `.in()` to avoid PostgREST URL/body limits on large attorney caseloads.
   const chunkSize = 100;
-  const rows: unknown[] = [];
+  const chunks: string[][] = [];
   for (let i = 0; i < input.caseIds.length; i += chunkSize) {
-    const chunk = input.caseIds.slice(i, i + chunkSize);
-    let query = client.from("case_events").select(CASE_EVENT_COLUMNS).in("case_id", chunk);
-    if (input.dateFrom) query = query.gte("date", input.dateFrom);
-    if (input.dateTo) query = query.lte("date", input.dateTo);
-    if (input.createdFrom) query = query.gte("created_at", `${input.createdFrom}T00:00:00.000Z`);
-    if (input.createdToExclusive) {
-      query = query.lt("created_at", `${input.createdToExclusive}T00:00:00.000Z`);
-    }
-    const { data, error } = await query.order("date", { ascending: true }).order("id", { ascending: true });
-    if (error) throw error;
-    if (data?.length) rows.push(...data);
+    chunks.push(input.caseIds.slice(i, i + chunkSize));
   }
-  return mapCaseEventRows(rows as Parameters<typeof mapCaseEventRows>[0]);
+  const pages = await Promise.all(
+    chunks.map(async (chunk) => {
+      let query = client.from("case_events").select(CASE_EVENT_COLUMNS).in("case_id", chunk);
+      if (input.dateFrom) query = query.gte("date", input.dateFrom);
+      if (input.dateTo) query = query.lte("date", input.dateTo);
+      if (input.createdFrom) query = query.gte("created_at", `${input.createdFrom}T00:00:00.000Z`);
+      if (input.createdToExclusive) {
+        query = query.lt("created_at", `${input.createdToExclusive}T00:00:00.000Z`);
+      }
+      const { data, error } = await query.order("date", { ascending: true }).order("id", { ascending: true });
+      if (error) throw error;
+      return data ?? [];
+    }),
+  );
+  return mapCaseEventRows(pages.flat() as Parameters<typeof mapCaseEventRows>[0]);
 }
 
 export type TrackerActor = {

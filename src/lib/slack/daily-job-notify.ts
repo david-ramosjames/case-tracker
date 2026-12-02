@@ -54,6 +54,17 @@ function formatAllJobLines(body: Record<string, unknown>): string[] {
     lines.push("Sheet sync: not configured");
   }
 
+  const signFlowDateSync = body.signFlowDateSync as
+    | { updated?: number; checked?: number; error?: string }
+    | undefined;
+  if (signFlowDateSync?.error) {
+    lines.push(`Sign Flow date sync failed: ${signFlowDateSync.error}`);
+  } else if (signFlowDateSync) {
+    lines.push(
+      `Sign Flow date sync: ${signFlowDateSync.updated ?? 0} tracker(s) updated (${signFlowDateSync.checked ?? 0} checked)`,
+    );
+  }
+
   const settlementSync = body.settlementSync as
     | {
         configured?: boolean;
@@ -184,6 +195,8 @@ function formatSingleStepLine(step: DailyJobStep, body: Record<string, unknown>)
   switch (step) {
     case "sheetSync":
       return `Sheet sync: ${result.synced ?? 0} channel row(s)`;
+    case "signFlowDateSync":
+      return `Sign Flow date sync: ${result.updated ?? 0} tracker(s) updated`;
     case "settlementSync":
       return `Settlement sync: ${result.disbursementsSynced ?? 0} disbursement row(s)`;
     case "quoPhoneSync":

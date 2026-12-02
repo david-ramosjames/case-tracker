@@ -37,7 +37,7 @@ function quoUrlForCase(record: CaseRecord) {
 
 export default async function NeedsResponsePage() {
   const [{ records, allRecords, sessionUser, users, settings }, slackChannels] = await Promise.all([
-    loadViewerCaseBundle(),
+    loadViewerCaseBundle(true),
     loadSlackChannelMapByCaseNumber(),
   ]);
   const viewer = buildViewerContext(sessionUser, users);

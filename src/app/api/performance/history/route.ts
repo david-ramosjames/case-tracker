@@ -38,10 +38,13 @@ export async function GET(request: Request) {
       ((monday?.payload.commitmentIds as string[] | undefined) ?? []).map(String),
     );
 
-    const eventsByDeliverable: Record<string, Awaited<ReturnType<typeof listEventsForDeliverable>>> = {};
-    for (const d of deliverables.slice(0, 40)) {
-      eventsByDeliverable[d.id] = await listEventsForDeliverable(d.id);
-    }
+    const eventEntries = await Promise.all(
+      deliverables.slice(0, 40).map(async (d) => [d.id, await listEventsForDeliverable(d.id)] as const),
+    );
+    const eventsByDeliverable = Object.fromEntries(eventEntries) as Record<
+      string,
+      Awaited<ReturnType<typeof listEventsForDeliverable>>
+    >;
 
     return NextResponse.json({
       weekStart,

@@ -33,6 +33,7 @@ const FULL_JOB_STEPS: DailyJobStep[] = [
   "quoPhoneSync",
   "quoLanguageTag",
   "sheetSync",
+  "signFlowDateSync",
   "settlementSync",
   "treatmentPromotion",
   "dailyPulse",
@@ -56,6 +57,12 @@ const JOB_ROWS: JobRow[] = [
     step: "sheetSync",
     title: "Slack channels sheet",
     description: "Client Contact Status → case channel mappings and Date Signed.",
+  },
+  {
+    step: "signFlowDateSync",
+    title: "Sign Flow date signed",
+    description:
+      "Copy Sign Flow lead signatures onto tracker Date Signed so Performance and lists read from Supabase (no live leads join).",
   },
   {
     step: "settlementSync",
@@ -113,6 +120,10 @@ function formatJobResult(step: DailyJobStep, body: Record<string, unknown>): str
     if (quoLanguageTag?.configured) parts.push(`${quoLanguageTag.renamed ?? 0} Quo language tag(s) updated`);
     const sheetSync = body.sheetSync as { synced?: number; configured?: boolean } | undefined;
     if (sheetSync?.configured) parts.push(`${sheetSync.synced ?? 0} channel row(s) synced`);
+    const signFlowDateSync = body.signFlowDateSync as { updated?: number; checked?: number } | undefined;
+    if (signFlowDateSync) {
+      parts.push(`${signFlowDateSync.updated ?? 0} Sign Flow date(s) persisted`);
+    }
     const settlementSync = body.settlementSync as { disbursementsSynced?: number; stagesAutoSettled?: number } | undefined;
     if (settlementSync) {
       parts.push(
@@ -160,6 +171,10 @@ function formatJobResult(step: DailyJobStep, body: Record<string, unknown>): str
         : "";
     if (!result.configured) return "Google Sheets channel sync is not configured.";
     return `Imported ${result.synced ?? 0} channel mapping(s).${duplicateNote}${dateSignedNote}`;
+  }
+
+  if (step === "signFlowDateSync" && result) {
+    return `Persisted Sign Flow Date Signed on ${result.updated ?? 0} tracker(s) (${result.checked ?? 0} checked).`;
   }
 
   if (step === "settlementSync" && result) {

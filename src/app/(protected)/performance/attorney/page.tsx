@@ -65,7 +65,20 @@ export default async function PerformanceAttorneysPage({
     historyPairsPromise,
   ]);
 
-  const historyMetrics = await listWeekPairMetricsForPairs(historyPairs.map((p) => p.id)).catch(() => []);
+  const attorneyRecords = selectedAttorney
+    ? records.filter((r) => r.shared.attorneyId === selectedAttorney.id)
+    : [];
+  const window = attorneyBoardDateWindow(weekStart, lastWeekStart);
+
+  const [historyMetrics, events] = await Promise.all([
+    listWeekPairMetricsForPairs(historyPairs.map((p) => p.id)).catch(() => []),
+    listDocketFlowCaseEventsForCases({
+      caseIds: attorneyRecords.map((r) => r.shared.id),
+      dateFrom: window.dateFrom,
+      dateTo: window.dateTo,
+    }).catch(() => []),
+  ]);
+
   const historicActualsByWeek = selectedAttorney
     ? historicActualsByWeekForPerson({
         role: "attorney",
@@ -89,7 +102,7 @@ export default async function PerformanceAttorneysPage({
     : null;
 
   const caseOptions = sortCasesByNumber(
-    records.map((r) => ({
+    (selectedAttorney ? attorneyRecords : records).map((r) => ({
       id: r.shared.id,
       caseNumber: r.shared.caseNumber,
       clientName: r.shared.clientName,
@@ -100,26 +113,11 @@ export default async function PerformanceAttorneysPage({
 
   const nameById = Object.fromEntries(users.map((u) => [u.id, u.name]));
 
-  const attorneyRecords = selectedAttorney
-    ? records.filter((r) => r.shared.attorneyId === selectedAttorney.id)
-    : [];
-
-  const window = attorneyBoardDateWindow(weekStart, lastWeekStart);
-  let eventsByCaseId: Record<string, Awaited<ReturnType<typeof listDocketFlowCaseEventsForCases>>> = {};
-  try {
-    const events = await listDocketFlowCaseEventsForCases({
-      caseIds: attorneyRecords.map((r) => r.shared.id),
-      dateFrom: window.dateFrom,
-      dateTo: window.dateTo,
-    });
-    eventsByCaseId = {};
-    for (const event of events) {
-      const list = eventsByCaseId[event.caseId] ?? [];
-      list.push(event);
-      eventsByCaseId[event.caseId] = list;
-    }
-  } catch {
-    eventsByCaseId = {};
+  const eventsByCaseId: Record<string, Awaited<ReturnType<typeof listDocketFlowCaseEventsForCases>>> = {};
+  for (const event of events) {
+    const list = eventsByCaseId[event.caseId] ?? [];
+    list.push(event);
+    eventsByCaseId[event.caseId] = list;
   }
 
   let boardBuckets: AttorneyBoardBuckets | null = null;

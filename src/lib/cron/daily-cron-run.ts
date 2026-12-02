@@ -269,6 +269,9 @@ export function mergeDailyCronRunToAllResult(run: DailyCronRunState | null) {
         details: [],
       } as const),
     sheetSync: (slackChannels?.sheetSync as Record<string, unknown>) ?? { synced: 0, configured: false },
+    signFlowDateSync:
+      (slackChannels?.signFlowDateSync as Record<string, unknown>) ??
+      ({ checked: 0, updated: 0, dryRun: false } as const),
     settlementSync:
       (settlement?.settlementSync as Record<string, unknown>) ??
       ({

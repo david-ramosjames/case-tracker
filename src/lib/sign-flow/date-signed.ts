@@ -54,30 +54,33 @@ async function loadLeadSignRows(phones: string[]): Promise<LeadSignRow[]> {
 
   try {
     const client = createSupabaseAdminClient() ?? (await createSupabaseServerClient());
-    const rows: LeadSignRow[] = [];
     const chunkSize = 80;
+    const chunks: string[][] = [];
     for (let i = 0; i < unique.length; i += chunkSize) {
-      const chunk = unique.slice(i, i + chunkSize);
-      const { data, error } = await client
-        .from("leads")
-        .select("phone_e164,date_signed,signed_at,case_number")
-        .in("phone_e164", chunk)
-        .not("date_signed", "is", null);
+      chunks.push(unique.slice(i, i + chunkSize));
+    }
 
-      if (error) {
-        console.warn("Sign Flow date_signed lookup failed", error.message);
-        return [];
-      }
-      for (const row of data ?? []) {
-        rows.push({
+    const pages = await Promise.all(
+      chunks.map(async (chunk) => {
+        const { data, error } = await client
+          .from("leads")
+          .select("phone_e164,date_signed,signed_at,case_number")
+          .in("phone_e164", chunk)
+          .not("date_signed", "is", null);
+        if (error) {
+          console.warn("Sign Flow date_signed lookup failed", error.message);
+          return [] as LeadSignRow[];
+        }
+        return (data ?? []).map((row) => ({
           phone_e164: row.phone_e164 ? String(row.phone_e164) : null,
           date_signed: row.date_signed != null ? String(row.date_signed) : null,
           signed_at: row.signed_at != null ? String(row.signed_at) : null,
           case_number: row.case_number != null ? String(row.case_number) : null,
-        });
-      }
-    }
-    return rows;
+        }));
+      }),
+    );
+
+    return pages.flat();
   } catch (error) {
     console.warn(
       "Sign Flow date_signed lookup failed",
@@ -159,7 +162,7 @@ function withSignFlowDate(record: CaseRecord, signFlowDate: string): CaseRecord 
   };
 }
 
-/** Apply Sign Flow earliest signature onto case records. */
+/** Apply Sign Flow earliest signature onto case records (in-memory only). */
 export async function applySignFlowDateSigned(records: CaseRecord[]): Promise<CaseRecord[]> {
   if (records.length === 0) return records;
   const phones = records.flatMap((record) => phonesForCaseRecord(record));
@@ -205,6 +208,68 @@ export async function applySignFlowDateSigned(records: CaseRecord[]): Promise<Ca
     const fromPhone = earliestSignFlowDateForRecord(record, byPhoneUnlinked);
     return fromPhone ? withSignFlowDate(record, fromPhone) : record;
   });
+}
+
+/**
+ * Write Sign Flow signature dates onto `case_tracker_entries.date_signed_override`
+ * so list/Performance reads can use stored Supabase data instead of a live `leads` join.
+ */
+export async function persistSignFlowDateSignedToTrackers(
+  records: CaseRecord[],
+  options?: { dryRun?: boolean },
+): Promise<{ checked: number; updated: number; dryRun: boolean }> {
+  const dryRun = Boolean(options?.dryRun);
+  const enriched = await applySignFlowDateSigned(records);
+  const beforeById = new Map(records.map((record) => [record.shared.id, record]));
+
+  const updates: Array<{ trackerId: string; dateSigned: string }> = [];
+  for (const next of enriched) {
+    if (!next.shared.dateSignedFromSignature) continue;
+    const dateSigned = asYmd(next.shared.dateSigned);
+    if (!dateSigned) continue;
+    const trackerId = next.tracker.id?.trim();
+    if (!trackerId) continue;
+
+    const prev = beforeById.get(next.shared.id);
+    const prevDate = asYmd(prev?.shared.dateSigned);
+    const prevWasSignature = Boolean(prev?.shared.dateSignedFromSignature);
+    // Already stored as this signature date.
+    if (prevWasSignature && prevDate === dateSigned) continue;
+    updates.push({ trackerId, dateSigned });
+  }
+
+  if (dryRun || updates.length === 0) {
+    return { checked: records.length, updated: updates.length, dryRun };
+  }
+
+  const admin = createSupabaseAdminClient();
+  if (!admin) {
+    console.warn("Sign Flow date_signed persist skipped: service role unavailable");
+    return { checked: records.length, updated: 0, dryRun: false };
+  }
+
+  let updated = 0;
+  const chunkSize = 40;
+  for (let i = 0; i < updates.length; i += chunkSize) {
+    const chunk = updates.slice(i, i + chunkSize);
+    const results = await Promise.all(
+      chunk.map(async ({ trackerId, dateSigned }) => {
+        const { data, error } = await admin
+          .from("case_tracker_entries")
+          .update({ date_signed_override: dateSigned })
+          .eq("id", trackerId)
+          .select("id");
+        if (error) {
+          console.warn("Sign Flow date_signed persist failed", { trackerId, error: error.message });
+          return 0;
+        }
+        return data?.length ?? 0;
+      }),
+    );
+    updated += results.reduce((sum, n) => sum + n, 0);
+  }
+
+  return { checked: records.length, updated, dryRun: false };
 }
 
 /** @deprecated Prefer loadLeadSignRows + builders — kept for older imports/tests. */

@@ -17,12 +17,20 @@ export async function loadViewerDirectory() {
   return { sessionUser, users, goals };
 }
 
-/** Deduped per request so layout badges + page data share one case load. */
-export const loadViewerCaseBundle = cache(async () => {
+/**
+ * Deduped per request so layout badges + page data share one case load.
+ * @param includeQuo Pass true for client-contact / needs-response Quo deep links.
+ *   Off by default — firm-wide Quo enrichment is expensive and unused by
+ *   Performance / nav badges / most list pages. Primitive arg keeps React.cache stable.
+ *
+ * Sign Flow is not joined live here: signature dates belong on
+ * `case_tracker_entries.date_signed_override` (persisted by the morning cron).
+ */
+export const loadViewerCaseBundle = cache(async (includeQuo = false) => {
   const sessionUser = await getSessionUser();
   if (!sessionUser) redirect("/login");
   const [allRecords, users, settings, goals] = await Promise.all([
-    getCases(),
+    getCases({ includeQuo, includeSignFlow: false }),
     getUsers(),
     getSettings(),
     getAttorneyGoals(),
