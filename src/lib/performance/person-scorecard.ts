@@ -117,6 +117,8 @@ export type PersonWeekScorecard = {
 export type PersonScorecardBundle = {
   lastWeek: PersonWeekScorecard;
   thisWeekExpected: PersonWeekScorecard;
+  /** Prior completed weeks (oldest → newest), for browsing past scorecards. */
+  completedWeeks: PersonWeekScorecard[];
   trend: Array<{ weekStart: string; weekLabel: string; overall: number | null }>;
 };
 
@@ -439,6 +441,7 @@ export function buildPersonScorecardBundle(input: {
       input.personId,
       input.weekStart,
     );
+    const completedWeeks: PersonWeekScorecard[] = [];
     const trend: PersonScorecardBundle["trend"] = [];
     for (let i = trendWeeks - 1; i >= 0; i -= 1) {
       const ws = shiftWeekStart(input.weekStart, -i);
@@ -448,11 +451,14 @@ export function buildPersonScorecardBundle(input: {
       const counts =
         fromPairs ?? countParalegalCompletions(input.deliverables, input.personId, ws);
       const card = buildParalegalScorecard(ws, counts, goals);
+      completedWeeks.push(card);
       trend.push({ weekStart: ws, weekLabel: card.weekLabel, overall: card.overall });
     }
+    const lastWeek = buildParalegalScorecard(input.lastWeekStart, lastCounts, lastGoals);
     return {
-      lastWeek: buildParalegalScorecard(input.lastWeekStart, lastCounts, lastGoals),
+      lastWeek,
       thisWeekExpected: buildParalegalScorecard(input.weekStart, expectedCounts, thisGoals),
+      completedWeeks: completedWeeks.length > 0 ? completedWeeks : [lastWeek],
       trend,
     };
   }
@@ -468,6 +474,7 @@ export function buildPersonScorecardBundle(input: {
     input.personId,
     input.weekStart,
   );
+  const completedWeeks: PersonWeekScorecard[] = [];
   const trend: PersonScorecardBundle["trend"] = [];
   for (let i = trendWeeks - 1; i >= 0; i -= 1) {
     const ws = shiftWeekStart(input.weekStart, -i);
@@ -476,11 +483,14 @@ export function buildPersonScorecardBundle(input: {
     const fromPairs = attorneyCountsFromHistoric(historic?.get(ws));
     const counts = fromPairs ?? countAttorneyCompletions(input.deliverables, input.personId, ws);
     const card = buildAttorneyScorecard(ws, counts, goals);
+    completedWeeks.push(card);
     trend.push({ weekStart: ws, weekLabel: card.weekLabel, overall: card.overall });
   }
+  const lastWeek = buildAttorneyScorecard(input.lastWeekStart, lastCounts, lastGoals);
   return {
-    lastWeek: buildAttorneyScorecard(input.lastWeekStart, lastCounts, lastGoals),
+    lastWeek,
     thisWeekExpected: buildAttorneyScorecard(input.weekStart, expectedCounts, thisGoals),
+    completedWeeks: completedWeeks.length > 0 ? completedWeeks : [lastWeek],
     trend,
   };
 }

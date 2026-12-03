@@ -897,10 +897,10 @@ export function MyWorkView({
               <span className="min-w-0 leading-tight">{label}</span>
               <Icon className="mt-0.5 h-3 w-3 shrink-0 opacity-60" aria-hidden />
             </button>
-            <div className="relative">
+            <div className="relative min-w-0">
               <Select
                 className={cn(
-                  "h-7 w-full appearance-none truncate pr-6 text-xs font-normal normal-case tracking-normal",
+                  "h-7 w-full min-w-0 appearance-none truncate py-0 pl-1.5 pr-5 text-[11px] font-normal normal-case tracking-normal",
                   !selected && "text-muted-foreground",
                 )}
                 value={selected}
@@ -916,7 +916,7 @@ export function MyWorkView({
                 ))}
               </Select>
               <ChevronDown
-                className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
+                className="pointer-events-none absolute right-1 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500"
                 aria-hidden
               />
             </div>

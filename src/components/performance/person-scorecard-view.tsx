@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { goalStatus, type GoalStatus } from "@/lib/performance/pair-metrics";
@@ -181,21 +183,70 @@ export function PersonScorecardView({
   bundle: PersonScorecardBundle;
   personName: string;
 }) {
+  const weeks = useMemo(
+    () => (bundle.completedWeeks.length > 0 ? bundle.completedWeeks : [bundle.lastWeek]),
+    [bundle.completedWeeks, bundle.lastWeek],
+  );
+  const [selectedWeekStart, setSelectedWeekStart] = useState(bundle.lastWeek.weekStart);
+
+  useEffect(() => {
+    setSelectedWeekStart(bundle.lastWeek.weekStart);
+  }, [bundle.lastWeek.weekStart, personName]);
+
+  const selectedIndex = Math.max(
+    0,
+    weeks.findIndex((week) => week.weekStart === selectedWeekStart),
+  );
+  const selectedWeek = weeks[selectedIndex] ?? bundle.lastWeek;
+  const isMostRecent = selectedWeek.weekStart === bundle.lastWeek.weekStart;
+  const canGoOlder = selectedIndex > 0;
+  const canGoNewer = selectedIndex < weeks.length - 1;
+
   return (
     <div className="space-y-4">
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Last week performance</CardDescription>
-            <CardTitle className={cn("text-xl", titleClass(overallGoalStatus(bundle.lastWeek.overall)))}>
-              {formatAttainmentPct(bundle.lastWeek.overall)}
+            <CardDescription>{isMostRecent ? "Last week performance" : "Week performance"}</CardDescription>
+            <CardTitle className={cn("text-xl", titleClass(overallGoalStatus(selectedWeek.overall)))}>
+              {formatAttainmentPct(selectedWeek.overall)}
             </CardTitle>
-            <p className="text-sm text-muted-foreground">
-              {personName} · {bundle.lastWeek.weekLabel}
-            </p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 px-2"
+                aria-label="Older week"
+                disabled={!canGoOlder}
+                onClick={() => {
+                  const prev = weeks[selectedIndex - 1];
+                  if (prev) setSelectedWeekStart(prev.weekStart);
+                }}
+              >
+                ←
+              </Button>
+              <p className="min-w-[10rem] text-center text-sm text-muted-foreground">
+                {personName} · {selectedWeek.weekLabel}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 px-2"
+                aria-label="Newer week"
+                disabled={!canGoNewer}
+                onClick={() => {
+                  const next = weeks[selectedIndex + 1];
+                  if (next) setSelectedWeekStart(next.weekStart);
+                }}
+              >
+                →
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="overflow-x-auto">
-            <ScoreTable card={bundle.lastWeek} valueLabel="Actual" />
+            <ScoreTable card={selectedWeek} valueLabel="Actual" />
           </CardContent>
         </Card>
 
