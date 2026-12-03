@@ -1,12 +1,9 @@
 import { isAdminRole } from "@/lib/auth/access";
 import { type UserRole } from "@/lib/types";
 
-/**
- * Temporary: Performance is admin-only while the module is still being finished.
- * Restore broader access (any signed-in role) when ready to roll out.
- */
+/** Any signed-in role can open Performance; tab/API gates inside stay role-specific. */
 export function canViewPerformance(role: UserRole | null | undefined) {
-  return isAdminRole(role);
+  return Boolean(role);
 }
 
 export function canManagePerformanceTargets(role: UserRole | null | undefined) {
