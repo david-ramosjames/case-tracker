@@ -19,7 +19,7 @@ import { filterAttorneys, sortCasesByNumber } from "@/lib/performance/staff-role
 import { listPerformanceTargets } from "@/lib/performance/targets";
 import { shiftWeekStart } from "@/lib/performance/team-rollup";
 import { listWeekPairMetricsForPairs, listWeekPairsInRange } from "@/lib/performance/week-pairs";
-import { weekStartMondayCt } from "@/lib/performance/weeks";
+import { parseWeekParam, resolveBoardWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
 import { loadViewerCaseBundle } from "@/lib/data/viewer-data";
 import { listDocketFlowCaseEventsForCases } from "@/lib/supabase/services";
 import { type AppUser } from "@/lib/types";
@@ -29,13 +29,14 @@ export const dynamic = "force-dynamic";
 export default async function PerformanceAttorneysPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ person?: string }>;
+  searchParams?: Promise<{ person?: string; week?: string | string[] }>;
 }) {
   const sessionUser = await requireSessionUser();
   const params = searchParams ? await searchParams : {};
   const { records, users } = await loadViewerCaseBundle();
   const contact = findContactForSession(users, sessionUser);
-  const weekStart = weekStartMondayCt();
+  const currentWeekStart = weekStartMondayCt();
+  const weekStart = resolveBoardWeekStart(parseWeekParam(params.week), currentWeekStart);
   const lastWeekStart = shiftWeekStart(weekStart, -1);
   const trendSince = shiftWeekStart(weekStart, -13);
   const canBrowsePeople = canBrowsePerformancePeople(sessionUser.role);
@@ -131,6 +132,7 @@ export default async function PerformanceAttorneysPage({
         commitments,
         records: attorneyRecords,
         eventsByCaseId,
+        currentWeekStart,
       });
     } catch {
       // Keep Output tab up even if calendar/settlement board assembly fails.
@@ -140,12 +142,13 @@ export default async function PerformanceAttorneysPage({
 
   return (
     <AttorneyView
-      key={selectedAttorney?.id ?? "none"}
+      key={`${selectedAttorney?.id ?? "none"}:${weekStart}`}
       initialDeliverables={deliverables}
       initialCommitments={commitments}
       initialLines={lines}
       weekStart={weekStart}
       lastWeekStart={lastWeekStart}
+      currentWeekStart={currentWeekStart}
       selectedAttorney={selectedAttorney}
       attorneys={attorneys}
       canBrowsePeople={canBrowsePeople}

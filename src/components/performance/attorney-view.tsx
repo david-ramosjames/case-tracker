@@ -31,6 +31,7 @@ export function AttorneyView({
   initialLines,
   weekStart,
   lastWeekStart,
+  currentWeekStart,
   selectedAttorney,
   attorneys,
   canBrowsePeople,
@@ -46,6 +47,7 @@ export function AttorneyView({
   initialLines: AttorneyPlanLine[];
   weekStart: string;
   lastWeekStart: string;
+  currentWeekStart?: string;
   selectedAttorney: AppUser | null;
   attorneys: AppUser[];
   canBrowsePeople: boolean;
@@ -91,6 +93,8 @@ export function AttorneyView({
           initialCommitments={initialCommitments}
           weekStart={weekStart}
           lastWeekStart={lastWeekStart}
+          currentWeekStart={currentWeekStart}
+          showWeekToggle
           selectedPerson={selectedAttorney}
           viewerContactId={viewerContactId}
           canBrowsePeople={canBrowsePeople}

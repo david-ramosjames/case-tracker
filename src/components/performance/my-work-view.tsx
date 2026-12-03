@@ -166,10 +166,13 @@ function boardSubtypeLabel(d: PerformanceDeliverable): string | null {
 function statusLabel(
   d: PerformanceDeliverable,
   mode: "thisWeek" | "backlog",
+  opts?: { isCurrentWeek?: boolean },
 ) {
   if (mode === "thisWeek" && d.workflowStatus === "done") return "Done";
   if (d.workflowStatus === "backlog") return "In progress";
-  if (d.workflowStatus === "committed") return "This week";
+  if (d.workflowStatus === "committed") {
+    return opts?.isCurrentWeek === false ? "Committed" : "This week";
+  }
   return d.workflowStatus;
 }
 
@@ -294,7 +297,7 @@ export function MyWorkView({
   const [coverOthers, setCoverOthers] = useState(false);
   const [editingNotesId, setEditingNotesId] = useState<string | null>(null);
   const [draftNotes, setDraftNotes] = useState("");
-  const [showTypeCol, setShowTypeCol] = useState(true);
+  const [showTypeCol, setShowTypeCol] = useState(false);
   const [showSubtypeCol, setShowSubtypeCol] = useState(false);
   /** Hidden synthetic DocketFlow rows after Remove (until refresh rebuilds buckets). */
   const [hiddenSyntheticIds, setHiddenSyntheticIds] = useState<Set<string>>(() => new Set());
@@ -345,24 +348,44 @@ export function MyWorkView({
     return deliverables.filter(isVisibleOnParalegalBoard);
   }, [deliverables, isAttorney]);
 
+  const committedIdsForWeek = useMemo(() => {
+    return new Set(
+      commitments
+        .filter((c) => c.weekStart === weekStart && c.outcome !== "cancelled")
+        .map((c) => c.deliverableId),
+    );
+  }, [commitments, weekStart]);
+
   const thisWeekCommitted = useMemo(() => {
     const rows = boardBuckets
       ? boardBuckets.committed
       : boardDeliverables.filter((d) => {
-          // Open commitments from any original week + completions dated in the current week.
-          if (d.workflowStatus === "committed") return true;
-          if (d.workflowStatus === "done") return inWeek(d.completedAt, weekStart);
-          return false;
+          if (d.workflowStatus === "done") {
+            if (inWeek(d.completedAt, weekStart)) return true;
+            return !isCurrentWeek && committedIdsForWeek.has(d.id);
+          }
+          if (d.workflowStatus === "committed") {
+            return isCurrentWeek ? true : committedIdsForWeek.has(d.id);
+          }
+          return !isCurrentWeek && committedIdsForWeek.has(d.id);
         });
     return rows.filter((d) => !hiddenSyntheticIds.has(d.id)).sort(compareCommittedThisWeek);
-  }, [boardBuckets, boardDeliverables, weekStart, hiddenSyntheticIds]);
+  }, [
+    boardBuckets,
+    boardDeliverables,
+    weekStart,
+    hiddenSyntheticIds,
+    isCurrentWeek,
+    committedIdsForWeek,
+  ]);
 
   const backlog = useMemo(() => {
+    if (!isCurrentWeek) return [];
     const rows = boardBuckets
       ? boardBuckets.backlog
       : boardDeliverables.filter((d) => d.workflowStatus === "backlog");
     return rows.filter((d) => !hiddenSyntheticIds.has(d.id)).sort(compareByExpectedCompletionDate);
-  }, [boardBuckets, boardDeliverables, hiddenSyntheticIds]);
+  }, [boardBuckets, boardDeliverables, hiddenSyntheticIds, isCurrentWeek]);
 
   const newEntriesThisWeek = useMemo(
     () =>
@@ -773,7 +796,7 @@ export function MyWorkView({
         case "expectedCompletion":
           return expectedCompletionYmd(d) ?? "";
         case "status":
-          return statusLabel(d, mode);
+          return statusLabel(d, mode, { isCurrentWeek });
         case "notes":
           return d.notes ?? "";
         default:
@@ -937,8 +960,8 @@ export function MyWorkView({
               <SortHead col="started" label="Days" className="w-[4.5%]" />
               <SortHead col="expectedCompletion" label="Expected Completion" className="w-[7%]" />
               <SortHead col="status" label="Status" className="w-[6.5%]" />
-              <SortHead col="notes" label="Notes" className="w-[16%]" />
-              <TableHead className="h-auto w-[7rem] align-top" />
+              <SortHead col="notes" label="Notes" className="w-[18%]" />
+              <TableHead className="h-auto w-[6.75rem] align-top" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -1022,7 +1045,9 @@ export function MyWorkView({
                         {d.workflowStatus === "backlog"
                           ? "In progress"
                           : d.workflowStatus === "committed"
-                            ? "This week"
+                            ? isCurrentWeek
+                              ? "This week"
+                              : "Committed"
                             : d.workflowStatus}
                       </Badge>
                     )}
@@ -1075,10 +1100,10 @@ export function MyWorkView({
                               : "Case Tracker"}
                         </span>
                         {d.id.startsWith("docket:") ? (
-                          <div className="flex w-max max-w-full flex-wrap gap-0.5">
+                          <div className="grid w-[6.5rem] grid-cols-2 gap-0.5">
                             <Button
                               size="sm"
-                              className="h-6 w-auto px-1.5 text-[10px] leading-tight"
+                              className="h-6 min-w-0 px-1 text-[10px] leading-tight"
                               disabled={busyId === d.id}
                               onClick={() => void confirmSyntheticDocket(d)}
                             >
@@ -1087,7 +1112,7 @@ export function MyWorkView({
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-6 w-auto px-1.5 text-[10px] leading-tight"
+                              className="h-6 min-w-0 px-1 text-[10px] leading-tight"
                               disabled={busyId === d.id}
                               onClick={() => void removeSyntheticDocket(d)}
                             >
@@ -1095,12 +1120,12 @@ export function MyWorkView({
                             </Button>
                           </div>
                         ) : d.id.startsWith("disbursement-plan:") ? (
-                          <div className="flex w-max max-w-full flex-wrap gap-0.5">
+                          <div className="grid w-[6.5rem] grid-cols-2 gap-0.5">
                             {d.workflowStatus === "committed" ? (
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-6 w-auto px-1.5 text-[10px] leading-tight"
+                                className="h-6 min-w-0 px-1 text-[10px] leading-tight"
                                 disabled={busyId === d.id}
                                 onClick={() => void updateDisbursementPlan(d, "Next Week")}
                               >
@@ -1110,7 +1135,7 @@ export function MyWorkView({
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-6 w-auto px-1.5 text-[10px] leading-tight"
+                                className="h-6 min-w-0 px-1 text-[10px] leading-tight"
                                 disabled={busyId === d.id}
                                 onClick={() => void updateDisbursementPlan(d, "This Week")}
                               >
@@ -1122,10 +1147,10 @@ export function MyWorkView({
                       </div>
                     ) : null}
                     {canAct ? (
-                      <div className="flex w-max max-w-full flex-wrap gap-0.5">
+                      <div className="grid w-[6.5rem] grid-cols-2 gap-0.5">
                         <Button
                           size="sm"
-                          className="h-6 w-auto px-1.5 text-[10px] leading-tight"
+                          className="h-6 min-w-0 px-1 text-[10px] leading-tight"
                           disabled={busyId === d.id}
                           onClick={() => void complete(d.id)}
                         >
@@ -1134,7 +1159,7 @@ export function MyWorkView({
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-6 w-auto px-1.5 text-[10px] leading-tight"
+                          className="h-6 min-w-0 px-1 text-[10px] leading-tight"
                           disabled={busyId === d.id || isEditingNotes}
                           onClick={() => startEditNotes(d)}
                         >
@@ -1144,7 +1169,7 @@ export function MyWorkView({
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-6 w-auto px-1.5 text-[10px] leading-tight"
+                            className="h-6 min-w-0 px-1 text-[10px] leading-tight"
                             disabled={busyId === d.id}
                             onClick={() => void commit(d.id)}
                           >
@@ -1154,7 +1179,7 @@ export function MyWorkView({
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-6 w-auto px-1.5 text-[10px] leading-tight"
+                            className="h-6 min-w-0 px-1 text-[10px] leading-tight"
                             disabled={busyId === d.id}
                             onClick={() => void moveToInProgress(d.id)}
                           >
@@ -1164,7 +1189,7 @@ export function MyWorkView({
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-6 w-auto px-1.5 text-[10px] leading-tight"
+                          className="h-6 min-w-0 px-1 text-[10px] leading-tight"
                           disabled={busyId === d.id}
                           onClick={() => void cancelItem(d.id)}
                         >
@@ -1364,7 +1389,7 @@ export function MyWorkView({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {weekNav}
+          {panel === "identify" ? weekNav : null}
           {canBrowsePeople ? (
             <PersonSwitcher
               people={people}
@@ -1432,34 +1457,44 @@ export function MyWorkView({
                 Subtype {showSubtypeCol ? "(shown)" : "(hidden)"}
               </Button>
             </div>
-            {weekNav}
           </div>
 
           <Card>
-            <CardHeader>
-              <CardTitle>Committed for this week</CardTitle>
-              <CardDescription>
-                {boardBuckets && isAttorney
-                  ? "Open commitments from any week, plus lit events / settlements for the current week. Completions count in the week of the signal or complete date."
-                  : "All open commitments (any original week), plus items completed in the current week. Confirmations count on the Slack/signal date, not the day you click Confirm."}
-              </CardDescription>
+            <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="space-y-1.5">
+                <CardTitle>
+                  {isCurrentWeek
+                    ? "Committed for this week"
+                    : `Committed for ${formatWeekRangeLabel(weekStart)}`}
+                </CardTitle>
+                <CardDescription>
+                  {isCurrentWeek
+                    ? boardBuckets && isAttorney
+                      ? "Open commitments from any week, plus lit events / settlements for the current week. Completions count in the week of the signal or complete date."
+                      : "All open commitments (any original week), plus items completed in the current week. Confirmations count on the Slack/signal date, not the day you click Confirm."
+                    : "Items committed for this week, plus items completed in this week. Use ← → to change weeks."}
+                </CardDescription>
+              </div>
+              {weekNav}
             </CardHeader>
             <CardContent className="overflow-x-auto">{renderWorkTable(thisWeekCommitted, "thisWeek")}</CardContent>
           </Card>
 
           {error ? <p className="text-sm text-rose-700">{error}</p> : null}
 
-          <Card>
-            <CardHeader>
-              <CardTitle>In progress for future weeks</CardTitle>
-              <CardDescription>
-                {boardBuckets && isAttorney
-                  ? "Lit events on the DocketFlow calendar for the next two weeks (week +1 and +2)."
-                  : "Full backlog of active work that will not finish this week. Add new items on Identify Work."}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="overflow-x-auto">{renderWorkTable(backlog, "backlog")}</CardContent>
-          </Card>
+          {isCurrentWeek ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>In progress for future weeks</CardTitle>
+                <CardDescription>
+                  {boardBuckets && isAttorney
+                    ? "Lit events on the DocketFlow calendar for the next two weeks (week +1 and +2)."
+                    : "Full backlog of active work that will not finish this week. Add new items on Identify Work."}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="overflow-x-auto">{renderWorkTable(backlog, "backlog")}</CardContent>
+            </Card>
+          ) : null}
         </>
       )}
     </div>

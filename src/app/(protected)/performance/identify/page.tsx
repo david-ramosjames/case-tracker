@@ -13,17 +13,11 @@ import {
   sortCasesByNumber,
 } from "@/lib/performance/staff-roles";
 import { shiftWeekStart } from "@/lib/performance/team-rollup";
-import { weekStartMondayCt } from "@/lib/performance/weeks";
+import { parseWeekParam, resolveBoardWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
 import { loadViewerCaseBundle } from "@/lib/data/viewer-data";
 import { type AppUser } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
-
-function parseWeekParam(raw: string | string[] | undefined): string | null {
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  return value;
-}
 
 export default async function PerformanceIdentifyPage({
   searchParams,
@@ -35,8 +29,7 @@ export default async function PerformanceIdentifyPage({
   const { records, users } = await loadViewerCaseBundle();
   const contact = findContactForSession(users, sessionUser);
   const currentWeekStart = weekStartMondayCt();
-  const requested = parseWeekParam(params.week);
-  const weekStart = requested && requested <= currentWeekStart ? requested : currentWeekStart;
+  const weekStart = resolveBoardWeekStart(parseWeekParam(params.week), currentWeekStart);
   const lastWeekStart = shiftWeekStart(weekStart, -1);
   const canBrowsePeople = canBrowseIdentifyPeople(sessionUser.role);
 

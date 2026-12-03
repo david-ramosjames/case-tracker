@@ -102,6 +102,22 @@ export function asYmdPrefix(value: unknown): string | null {
   return parsed.toISOString().slice(0, 10);
 }
 
+/** `?week=YYYY-MM-DD` from Next searchParams (Monday preferred). */
+export function parseWeekParam(raw: string | string[] | undefined): string | null {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  return value;
+}
+
+/** Board / identify week: requested Monday when not after the current week. */
+export function resolveBoardWeekStart(
+  requested: string | null | undefined,
+  currentWeekStart: string = weekStartMondayCt(),
+) {
+  if (requested && requested <= currentWeekStart) return requested;
+  return currentWeekStart;
+}
+
 /** Monday 9:30 CT is a snapshot checkpoint, not an edit lock. */
 export function isPastMondaySnapshotCheckpoint(date: Date = new Date()) {
   const p = chicagoDateParts(date);

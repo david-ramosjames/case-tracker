@@ -18,7 +18,7 @@ import { filterParalegals, sortCasesByNumber } from "@/lib/performance/staff-rol
 import { listPerformanceTargets } from "@/lib/performance/targets";
 import { shiftWeekStart } from "@/lib/performance/team-rollup";
 import { listWeekPairMetricsForPairs, listWeekPairsInRange } from "@/lib/performance/week-pairs";
-import { weekStartMondayCt } from "@/lib/performance/weeks";
+import { parseWeekParam, resolveBoardWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
 import { loadViewerCaseBundle } from "@/lib/data/viewer-data";
 import { listDocketFlowCaseEventsForCases } from "@/lib/supabase/services";
 import { type AppUser } from "@/lib/types";
@@ -35,8 +35,7 @@ export default async function PerformanceParalegalsPage({
   const { records, users } = await loadViewerCaseBundle();
   const contact = findContactForSession(users, sessionUser);
   const currentWeekStart = weekStartMondayCt();
-  // Board is always the current week — no past-week browsing.
-  const weekStart = currentWeekStart;
+  const weekStart = resolveBoardWeekStart(parseWeekParam(params.week), currentWeekStart);
   const lastWeekStart = shiftWeekStart(weekStart, -1);
   const trendSince = shiftWeekStart(weekStart, -13);
   const canBrowsePeople = canBrowsePerformancePeople(sessionUser.role);
@@ -129,6 +128,7 @@ export default async function PerformanceParalegalsPage({
         commitments,
         records: paralegalRecords,
         eventsByCaseId,
+        currentWeekStart,
       });
     } catch {
       boardBuckets = null;
@@ -145,6 +145,7 @@ export default async function PerformanceParalegalsPage({
       weekStart={weekStart}
       lastWeekStart={lastWeekStart}
       currentWeekStart={currentWeekStart}
+      showWeekToggle
       selectedPerson={selectedPerson}
       viewerContactId={contact?.id ?? null}
       canBrowsePeople={canBrowsePeople}

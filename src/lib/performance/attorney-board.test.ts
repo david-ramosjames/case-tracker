@@ -315,6 +315,72 @@ describe("buildAttorneyBoardBuckets", () => {
     assert.equal(buckets.backlog.some((r) => String(r.id).startsWith("docket:")), false);
   });
 
+  it("paralegal prior week lists that week's commitments and completions only", () => {
+    const weekStart = "2026-11-16";
+    const lastWeekStart = "2026-11-09";
+    const currentWeekStart = "2026-11-30";
+    const personId = "para-1";
+    const openThisWeekOnly: PerformanceDeliverable = {
+      ...doneLit({ id: "d-open-now", completedAt: null as unknown as string }),
+      deliverableType: "demand_sent",
+      workflowStatus: "committed",
+      completedAt: null,
+      docketEventId: null,
+      assigneeUserId: personId,
+    };
+    const committedPrior: PerformanceDeliverable = {
+      ...doneLit({ id: "d-prior-commit", completedAt: null as unknown as string }),
+      deliverableType: "lawsuit_filed",
+      workflowStatus: "committed",
+      completedAt: null,
+      docketEventId: null,
+      assigneeUserId: personId,
+    };
+    const doneInPrior: PerformanceDeliverable = {
+      ...doneLit({ id: "d-prior-done", completedAt: "2026-11-18T18:00:00.000Z" }),
+      deliverableType: "discovery_response",
+      workflowStatus: "done",
+      assigneeUserId: personId,
+      docketEventId: null,
+    };
+    const backlogItem: PerformanceDeliverable = {
+      ...doneLit({ id: "d-backlog", completedAt: null as unknown as string }),
+      deliverableType: "demand_sent",
+      workflowStatus: "backlog",
+      completedAt: null,
+      docketEventId: null,
+      assigneeUserId: personId,
+    };
+    const buckets = buildParalegalBoardBuckets({
+      weekStart,
+      lastWeekStart,
+      currentWeekStart,
+      personId,
+      deliverables: [openThisWeekOnly, committedPrior, doneInPrior, backlogItem],
+      commitments: [
+        {
+          id: "cm-prior",
+          deliverableId: "d-prior-commit",
+          weekStart,
+          committedBy: null,
+          committedAt: "2026-11-16T00:00:00.000Z",
+          plannedDate: null,
+          outcome: "promised",
+          movedToWeekStart: null,
+          mondaySnapshotId: null,
+          cancelReason: null,
+        },
+      ],
+      records: [],
+      eventsByCaseId: {},
+    });
+
+    assert.equal(buckets.committed.some((r) => r.id === "d-prior-commit"), true);
+    assert.equal(buckets.committed.some((r) => r.id === "d-prior-done"), true);
+    assert.equal(buckets.committed.some((r) => r.id === "d-open-now"), false);
+    assert.equal(buckets.backlog.length, 0);
+  });
+
   it("accepts Date createdAt from DocketFlow without throwing", () => {
     const weekStart = "2026-11-16";
     const lastWeekStart = "2026-11-09";

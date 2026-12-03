@@ -26,7 +26,12 @@ import {
   listWeekPairs,
   listWeekPairsInRange,
 } from "@/lib/performance/week-pairs";
-import { formatWeekRangeLabel, weekStartMondayCt } from "@/lib/performance/weeks";
+import {
+  formatWeekRangeLabel,
+  parseWeekParam,
+  resolveBoardWeekStart,
+  weekStartMondayCt,
+} from "@/lib/performance/weeks";
 
 export const dynamic = "force-dynamic";
 
@@ -38,12 +43,6 @@ function isoWeekNumber(weekStartYmd: string): number {
   return Math.ceil(((date.getTime() - yearStart.getTime()) / 86_400_000 + yearStart.getUTCDay() + 1) / 7);
 }
 
-function parseWeekParam(raw: string | string[] | undefined): string | null {
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  return value;
-}
-
 export default async function PerformanceTeamPage({
   searchParams,
 }: {
@@ -52,8 +51,7 @@ export default async function PerformanceTeamPage({
   const sessionUser = await requireSessionUser();
   const params = searchParams ? await searchParams : {};
   const currentMonday = weekStartMondayCt();
-  const requested = parseWeekParam(params.week);
-  const selectedWeek = requested && requested <= currentMonday ? requested : currentMonday;
+  const selectedWeek = resolveBoardWeekStart(parseWeekParam(params.week), currentMonday);
 
   const weekStarts = listRecentWeekStarts(currentMonday, 16);
   const oldestWeek = shiftWeekStart(currentMonday, -(weekStarts.length - 1));
