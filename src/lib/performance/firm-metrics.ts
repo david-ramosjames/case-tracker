@@ -1,6 +1,6 @@
 export const FIRM_WEEKLY_METRICS = [
   { key: "demand_sent", label: "Demands", defaultTarget: 5 },
-  { key: "lawsuit_filed", label: "LAWSUIT", defaultTarget: 5 },
+  { key: "lawsuit_filed", label: "LAWSUITS", defaultTarget: 5 },
   { key: "discovery_responses", label: "DISCOVERY", defaultTarget: 10 },
   { key: "lit_event_scheduled", label: "LIT EVENTS", defaultTarget: 15 },
   { key: "deposition", label: "DEPOSITIONS", defaultTarget: 4 },

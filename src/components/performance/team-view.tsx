@@ -582,7 +582,14 @@ export function TeamView({
                     <TableHead className="sticky left-0 z-10 bg-white">Week</TableHead>
                     {firmWeek.metrics.map((metric) => (
                       <TableHead key={metric.key} className="whitespace-nowrap text-center">
-                        {metric.label}
+                        <div className="flex flex-col items-center gap-0.5 leading-tight">
+                          <span>{metric.label}</span>
+                          {metric.goal > 0 ? (
+                            <span className="text-[10px] font-normal normal-case tracking-normal text-muted-foreground">
+                              Goal {metric.goal}
+                            </span>
+                          ) : null}
+                        </div>
                       </TableHead>
                     ))}
                   </TableRow>
@@ -621,7 +628,7 @@ export function TeamView({
                           <TableCell
                             key={metric.key}
                             className={cn(
-                              "text-center tabular-nums",
+                              "text-center tabular-nums font-semibold",
                               !hasTracking
                                 ? "text-muted-foreground"
                                 : isWip
@@ -631,19 +638,12 @@ export function TeamView({
                             title={
                               isWip
                                 ? "In progress — not judged against the full-week goal yet"
-                                : undefined
+                                : metric.goal > 0
+                                  ? `Actual ${formatMetricValue(metric.actual)} · goal ${metric.goal}`
+                                  : undefined
                             }
                           >
-                            {hasTracking ? (
-                              <>
-                                <div className="font-semibold">{formatMetricValue(metric.actual)}</div>
-                                {metric.goal > 0 ? (
-                                  <div className="text-[10px] font-normal opacity-70">/{metric.goal}</div>
-                                ) : null}
-                              </>
-                            ) : (
-                              <span title="Not tracked">—</span>
-                            )}
+                            {hasTracking ? formatMetricValue(metric.actual) : <span title="Not tracked">—</span>}
                           </TableCell>
                         ))}
                       </TableRow>
