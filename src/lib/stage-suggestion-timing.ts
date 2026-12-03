@@ -7,7 +7,14 @@ const UPCOMING_TEXT_RE =
   /\b(early\s+signal|drafted|draft\b|preparing|prepare|will\s+(send|file|draft|disengage)|about\s+to|pending|planning|to\s+be\s+(sent|filed)|not\s+yet)\b/i;
 
 const COMPLETED_TEXT_RE =
-  /\b(completed|sent\b|filed\b|served\b|signed\b|disbursed|nonsuit|non-?suit)\b/i;
+  /\b(completed|sent\b|e-?filed\b|filed\b|served\b|signed\b|disbursed|nonsuit|non-?suit)\b/i;
+
+/** Past-tense filing/sending language in the note — wins over Pulse "early signal" labels. */
+const STRONG_COMPLETED_TEXT_RE =
+  /\b(e-?filed|filed|sent|served|signed|disbursed|nonsuit|non-?suit|completed)\b/i;
+
+const FUTURE_COMPLETION_TEXT_RE =
+  /\b(will\s+(send|file|draft)|to\s+be\s+(sent|filed)|not\s+yet|about\s+to)\b/i;
 
 function suggestionHaystack(signal: Pick<StageSuggestion, "excerpt" | "metadata">) {
   const metadata = signal.metadata ?? {};
@@ -18,12 +25,20 @@ function suggestionHaystack(signal: Pick<StageSuggestion, "excerpt" | "metadata"
 
 /**
  * Split pulse stage suggestions into completed status changes vs upcoming / early signals.
- * Prefers Pulse's own "— completed" / "— early signal" labels when present.
+ * Prefers Pulse's own "— completed" / "— early signal" labels when present, except when the
+ * note clearly says something was already efiled/filed/sent (that counts as completed).
  */
 export function classifyStageSuggestionTiming(
   signal: Pick<StageSuggestion, "excerpt" | "metadata" | "confidence">,
 ): StageSuggestionTiming {
   const metadata = signal.metadata ?? {};
+  const hay = suggestionHaystack(signal);
+
+  // "petition efiled …" etc. is already filed — never treat as Upcoming.
+  if (STRONG_COMPLETED_TEXT_RE.test(hay) && !FUTURE_COMPLETION_TEXT_RE.test(hay)) {
+    return "completed";
+  }
+
   if (metadata.timing === "completed" || metadata.timing === "upcoming") {
     return metadata.timing;
   }
@@ -33,7 +48,6 @@ export function classifyStageSuggestionTiming(
   if (/\bearly\s+signal\b/.test(label)) return "upcoming";
   if (/\bcompleted\b/.test(label)) return "completed";
 
-  const hay = suggestionHaystack(signal);
   if (UPCOMING_TEXT_RE.test(hay)) return "upcoming";
   if (COMPLETED_TEXT_RE.test(hay)) return "completed";
 

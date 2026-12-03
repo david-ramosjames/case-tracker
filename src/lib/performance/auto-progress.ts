@@ -51,6 +51,21 @@ export type AutoProgressCandidate = {
   evidenceSource: AutoProgressEvidenceSource | null;
 };
 
+/** True when the Weekly goal progress row should offer Confirm complete. */
+export function isConfirmableAutoProgress(
+  candidate: Pick<AutoProgressCandidate, "requiresVerification" | "timing">,
+) {
+  return Boolean(candidate.requiresVerification) || candidate.timing === "completed";
+}
+
+/** Confirmable rows first, then by signal date (soonest first). */
+export function compareAutoProgressForDisplay(a: AutoProgressCandidate, b: AutoProgressCandidate) {
+  const aConfirm = isConfirmableAutoProgress(a) ? 0 : 1;
+  const bConfirm = isConfirmableAutoProgress(b) ? 0 : 1;
+  if (aConfirm !== bConfirm) return aConfirm - bConfirm;
+  return (a.signalDate || "").localeCompare(b.signalDate || "");
+}
+
 function evidenceFromSuggestion(suggestion: StageSuggestion): Pick<
   AutoProgressCandidate,
   "evidenceExcerpt" | "evidenceUrl" | "evidenceSource"

@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { unauthorizedResponse, requireApiSession } from "@/lib/auth/api";
 import { findContactForSession } from "@/lib/auth/access";
 import { canViewPerformance } from "@/lib/performance/access";
-import { buildAutoProgress, closingSignalDoneKey } from "@/lib/performance/auto-progress";
+import {
+  buildAutoProgress,
+  closingSignalDoneKey,
+  compareAutoProgressForDisplay,
+} from "@/lib/performance/auto-progress";
 import {
   completeDeliverable,
   createDeliverable,
@@ -168,9 +172,10 @@ export async function POST(request: Request) {
     }
 
     // Include upcoming Slack signals (awareness only) plus items that need Confirm complete.
-    const needsConfirm = candidates.filter(
-      (c) => c.requiresVerification || c.timing === "upcoming",
-    );
+    // Confirmable rows sort first so attorneys clear them before reading drafts.
+    const needsConfirm = candidates
+      .filter((c) => c.requiresVerification || c.timing === "upcoming")
+      .sort(compareAutoProgressForDisplay);
 
     return NextResponse.json({
       weekStart,

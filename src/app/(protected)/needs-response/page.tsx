@@ -47,6 +47,10 @@ export default async function NeedsResponsePage() {
   const visibleCases = seesEveryone ? allRecords : records;
   const open = visibleCases.filter((record) => caseRequiresOngoingUpdates(record));
   const openByCase = new Map(open.map((record) => [cleanCaseNumber(record.shared.caseNumber), record]));
+  // Include closed/inactive cases so queue rows still get a Case Tracker link + Quo URL.
+  const anyByCase = new Map(
+    visibleCases.map((record) => [cleanCaseNumber(record.shared.caseNumber), record]),
+  );
   const staffByCase = new Map(records.map((record) => [cleanCaseNumber(record.shared.caseNumber), record]));
   const caseNumbers = open.map((record) => record.shared.caseNumber);
   const items = await listOpenNeedsResponse(seesEveryone ? undefined : caseNumbers);
@@ -54,13 +58,14 @@ export default async function NeedsResponsePage() {
   const rows = items
     .map((item) => {
       const caseNumber = cleanCaseNumber(item.caseNumber);
-      const record = openByCase.get(caseNumber);
-      if (!seesEveryone && !record) return null;
+      const openRecord = openByCase.get(caseNumber);
+      if (!seesEveryone && !openRecord) return null;
+      const record = openRecord ?? anyByCase.get(caseNumber) ?? null;
       const slack = slackChannels.get(caseNumber) ?? null;
       return {
         ...item,
         caseId: record?.shared.id ?? item.caseId,
-        attorneyId: record?.attorney.id ?? null,
+        attorneyId: record?.attorney.id ?? openRecord?.attorney.id ?? null,
         attorneyName: item.attorneyName || record?.attorney.name || null,
         paralegalName: item.paralegalName || record?.paralegal.name || null,
         legalAssistantName:

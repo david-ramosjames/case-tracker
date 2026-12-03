@@ -394,6 +394,20 @@ describe("auto-progress", () => {
             sourceUrl: "https://slack.example/3",
             metadata: { pulse_label: "Demand — completed", reason: "demand sent" },
           },
+          {
+            id: "sig-efiled",
+            suggestedStage: "Lit",
+            excerpt: "petition efiled and citation requested",
+            detectedAt: "2026-11-18T12:00:00.000Z",
+            confirmedAt: null,
+            dismissedAt: null,
+            sourceUrl: "https://slack.example/4",
+            metadata: {
+              pulse_label: "Lawsuit — early signal",
+              reason: "petition efiled and citation requested",
+              timing: "upcoming",
+            },
+          },
         ],
       },
     } as unknown as CaseRecord;
@@ -411,6 +425,7 @@ describe("auto-progress", () => {
     const draftDemand = candidates.find((c) => c.id === "demand:sig-draft-demand");
     const draftLit = candidates.find((c) => c.id === "lawsuit:sig-draft-lit");
     const sent = candidates.find((c) => c.id === "demand:sig-sent");
+    const efiled = candidates.find((c) => c.id === "lawsuit:sig-efiled");
     assert.ok(draftDemand);
     assert.equal(draftDemand?.timing, "upcoming");
     assert.equal(draftDemand?.requiresVerification, false);
@@ -420,5 +435,9 @@ describe("auto-progress", () => {
     assert.ok(sent);
     assert.equal(sent?.timing, "completed");
     assert.equal(sent?.requiresVerification, true);
+    assert.ok(efiled);
+    assert.equal(efiled?.timing, "completed");
+    assert.equal(efiled?.requiresVerification, true);
+    assert.equal(efiled?.label, "Lawsuit filed");
   });
 });

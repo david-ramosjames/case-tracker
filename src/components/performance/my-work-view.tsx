@@ -349,12 +349,13 @@ export function MyWorkView({
     const rows = boardBuckets
       ? boardBuckets.committed
       : boardDeliverables.filter((d) => {
-          if (d.workflowStatus !== "committed" && d.workflowStatus !== "done") return false;
-          const commitment = commitmentByDeliverable.get(d.id);
-          return commitment?.weekStart === weekStart;
+          // Open commitments from any original week + completions dated in the current week.
+          if (d.workflowStatus === "committed") return true;
+          if (d.workflowStatus === "done") return inWeek(d.completedAt, weekStart);
+          return false;
         });
     return rows.filter((d) => !hiddenSyntheticIds.has(d.id)).sort(compareCommittedThisWeek);
-  }, [boardBuckets, boardDeliverables, commitmentByDeliverable, weekStart, hiddenSyntheticIds]);
+  }, [boardBuckets, boardDeliverables, weekStart, hiddenSyntheticIds]);
 
   const backlog = useMemo(() => {
     const rows = boardBuckets
@@ -836,7 +837,15 @@ export function MyWorkView({
     );
 
     const sorted = [...filtered].sort((a, b) => {
-      if (!sort) return 0;
+      // Committed this week: Done rows always stay above open commitments.
+      if (mode === "thisWeek") {
+        const aDone = a.workflowStatus === "done" ? 0 : 1;
+        const bDone = b.workflowStatus === "done" ? 0 : 1;
+        if (aDone !== bDone) return aDone - bDone;
+      }
+      if (!sort) {
+        return mode === "thisWeek" ? compareByExpectedCompletionDate(a, b) : 0;
+      }
       if (sort.key === "started") {
         const aDays = daysSinceStarted(a) ?? -1;
         const bDays = daysSinceStarted(b) ?? -1;
@@ -1441,8 +1450,8 @@ export function MyWorkView({
               <CardTitle>Committed for this week</CardTitle>
               <CardDescription>
                 {boardBuckets && isAttorney
-                  ? "Lit events on the DocketFlow calendar this week, plus settlements dated or committed this week. Switch weeks above to review prior deliveries."
-                  : "Work expected this week (manual commitments only) — completed items stay listed with a check. Switch weeks above to review prior deliveries."}
+                  ? "Open commitments from any week, plus lit events / settlements for the current week. Completions count in the week of the signal or complete date."
+                  : "All open commitments (any original week), plus items completed in the current week. Confirmations count on the Slack/signal date, not the day you click Confirm."}
               </CardDescription>
             </CardHeader>
             <CardContent className="overflow-x-auto">{renderWorkTable(thisWeekCommitted, "thisWeek")}</CardContent>

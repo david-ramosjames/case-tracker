@@ -245,12 +245,6 @@ export function buildAttorneyBoardBuckets(input: {
 }): AttorneyBoardBuckets {
   const weekPlus1 = shiftWeekStart(input.weekStart, 1);
   const weekPlus2 = shiftWeekStart(input.weekStart, 2);
-  const committedIds = new Set(
-    input.commitments
-      .filter((c) => c.weekStart === input.weekStart && (c.outcome === "promised" || c.outcome === "completed"))
-      .map((c) => c.deliverableId),
-  );
-
   const finished: PerformanceDeliverable[] = [];
   const committed: PerformanceDeliverable[] = [];
   const backlog: PerformanceDeliverable[] = [];
@@ -382,7 +376,7 @@ export function buildAttorneyBoardBuckets(input: {
     }
   }
 
-  // Settlement / disbursement commitments, this-week completions, and backlog (attorney-only).
+  // Settlement / disbursement: open commitments (any week) + completions dated this week.
   for (const d of input.deliverables) {
     if (d.attorneyUserId !== input.personId) continue;
     if (d.deliverableType !== "settlement" && d.deliverableType !== "disbursement") continue;
@@ -391,7 +385,7 @@ export function buildAttorneyBoardBuckets(input: {
       if (completedDay && isDateInWeek(completedDay, input.weekStart)) committed.push(d);
       continue;
     }
-    if (d.workflowStatus === "committed" && committedIds.has(d.id)) committed.push(d);
+    if (d.workflowStatus === "committed") committed.push(d);
     if (d.workflowStatus === "backlog") backlog.push(d);
   }
 
@@ -402,11 +396,11 @@ export function buildAttorneyBoardBuckets(input: {
     if (d.workflowStatus === "done") {
       const completedDay = asYmdPrefix(d.completedAt);
       if (completedDay && isDateInWeek(completedDay, input.lastWeekStart)) finished.push(d);
-      // Still show on Committed this week when they finished a this-week commitment.
-      if (committedIds.has(d.id)) committed.push(d);
+      // Count / show on Committed when completion falls in the current week (signal/complete date).
+      if (completedDay && isDateInWeek(completedDay, input.weekStart)) committed.push(d);
       continue;
     }
-    if (d.workflowStatus === "committed" && committedIds.has(d.id)) committed.push(d);
+    if (d.workflowStatus === "committed") committed.push(d);
     if (d.workflowStatus === "backlog") backlog.push(d);
   }
 
@@ -467,12 +461,6 @@ export function buildParalegalBoardBuckets(input: {
   records: CaseRecord[];
   eventsByCaseId: Record<string, DocketFlowScheduledEvent[]>;
 }): AttorneyBoardBuckets {
-  const committedIds = new Set(
-    input.commitments
-      .filter((c) => c.weekStart === input.weekStart && (c.outcome === "promised" || c.outcome === "completed"))
-      .map((c) => c.deliverableId),
-  );
-
   const dismissedDocketIds = new Set(
     input.deliverables
       .filter((d) => d.workflowStatus === "cancelled" && d.docketEventId)
@@ -494,12 +482,13 @@ export function buildParalegalBoardBuckets(input: {
     return Boolean(completedDay && isDateInWeek(completedDay, input.lastWeekStart));
   });
 
+  // Open commitments from any week + items completed in the current week (by completedAt).
   const committed: PerformanceDeliverable[] = mine.filter((d) => {
-    if (d.workflowStatus === "committed") {
-      const c = input.commitments.find((row) => row.deliverableId === d.id);
-      return !c || c.weekStart === input.weekStart;
+    if (d.workflowStatus === "committed") return true;
+    if (d.workflowStatus === "done") {
+      const completedDay = asYmdPrefix(d.completedAt);
+      return Boolean(completedDay && isDateInWeek(completedDay, input.weekStart));
     }
-    if (d.workflowStatus === "done") return committedIds.has(d.id);
     return false;
   });
 

@@ -79,6 +79,31 @@ describe("stage-suggestion-timing", () => {
     );
   });
 
+  it("treats efiled notes as completed even when Pulse labels early signal", () => {
+    assert.equal(
+      classifyStageSuggestionTiming(
+        signal({
+          excerpt: "petition efiled and citation requested",
+          metadata: {
+            pulse_label: "Lawsuit — early signal",
+            reason: "petition efiled and citation requested",
+            timing: "upcoming",
+          },
+        }),
+      ),
+      "completed",
+    );
+    assert.equal(
+      classifyStageSuggestionTiming(
+        signal({
+          excerpt: "petition e-filed",
+          metadata: { pulse_label: "Litigation — early signal", reason: "petition e-filed" },
+        }),
+      ),
+      "completed",
+    );
+  });
+
   it("partitions lists with completed first grouping", () => {
     const items = [
       { signal: signal({ id: "u", excerpt: "demand drafted", metadata: { pulse_label: "Demand — early signal" } }) },

@@ -1,11 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ExternalLink, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { type AutoProgressCandidate } from "@/lib/performance/auto-progress";
+import {
+  compareAutoProgressForDisplay,
+  isConfirmableAutoProgress,
+  type AutoProgressCandidate,
+} from "@/lib/performance/auto-progress";
 import { titleLooksLikeHold } from "@/lib/performance/hold-events";
 import { Badge } from "@/components/ui/badge";
 
@@ -96,6 +100,11 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
   useEffect(() => {
     void sync();
   }, [sync]);
+
+  const orderedNeedsConfirm = useMemo(
+    () => [...needsConfirm].sort(compareAutoProgressForDisplay),
+    [needsConfirm],
+  );
 
   async function confirm(candidate: AutoProgressCandidate) {
     setBusyId(candidate.id);
@@ -205,13 +214,14 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
           </div>
         ) : null}
 
-        {needsConfirm.length === 0 && !loading ? (
+        {orderedNeedsConfirm.length === 0 && !loading ? (
           <p className="text-sm text-muted-foreground">No weekly progress signals for this week.</p>
         ) : null}
 
-        {needsConfirm.map((candidate) => {
+        {orderedNeedsConfirm.map((candidate) => {
           const busy = busyId === candidate.id;
-          const upcoming = candidate.timing === "upcoming";
+          const canConfirm = isConfirmableAutoProgress(candidate);
+          const upcoming = !canConfirm && candidate.timing === "upcoming";
           const evidenceText = candidate.evidenceExcerpt?.trim() || candidate.reason;
           const isHold = titleLooksLikeHold(candidate.label) || titleLooksLikeHold(candidate.evidenceExcerpt);
           return (
@@ -223,7 +233,9 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-1.5 font-medium">
-                  {upcoming ? (
+                  {canConfirm ? (
+                    <Badge variant="success">Confirm</Badge>
+                  ) : upcoming ? (
                     <Badge variant="outline" className="border-sky-400 bg-sky-50 text-sky-950">
                       Upcoming
                     </Badge>
@@ -271,7 +283,7 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
                 ) : null}
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
-                {!upcoming ? (
+                {canConfirm ? (
                   <Button size="sm" disabled={busy} onClick={() => void confirm(candidate)}>
                     {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                     Confirm complete

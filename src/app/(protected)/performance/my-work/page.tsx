@@ -25,12 +25,6 @@ import { type AppUser } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-function parseWeekParam(raw: string | string[] | undefined): string | null {
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  return value;
-}
-
 export default async function PerformanceParalegalsPage({
   searchParams,
 }: {
@@ -41,8 +35,8 @@ export default async function PerformanceParalegalsPage({
   const { records, users } = await loadViewerCaseBundle();
   const contact = findContactForSession(users, sessionUser);
   const currentWeekStart = weekStartMondayCt();
-  const requested = parseWeekParam(params.week);
-  const weekStart = requested && requested <= currentWeekStart ? requested : currentWeekStart;
+  // Board is always the current week — no past-week browsing.
+  const weekStart = currentWeekStart;
   const lastWeekStart = shiftWeekStart(weekStart, -1);
   const trendSince = shiftWeekStart(weekStart, -13);
   const canBrowsePeople = canBrowsePerformancePeople(sessionUser.role);
@@ -151,7 +145,6 @@ export default async function PerformanceParalegalsPage({
       weekStart={weekStart}
       lastWeekStart={lastWeekStart}
       currentWeekStart={currentWeekStart}
-      showWeekToggle
       selectedPerson={selectedPerson}
       viewerContactId={contact?.id ?? null}
       canBrowsePeople={canBrowsePeople}
