@@ -940,8 +940,8 @@ export function MyWorkView({
               <SortHead col="started" label="Start / Days" className="w-[5.5%]" />
               <SortHead col="expectedCompletion" label="Expected Completion" className="w-[7%]" />
               <SortHead col="status" label="Status" className="w-[6.5%]" />
-              <SortHead col="notes" label="Notes" className="w-[10%]" />
-              <TableHead className="h-auto w-[11.5rem] align-top" />
+              <SortHead col="notes" label="Notes" className="w-[14%]" />
+              <TableHead className="h-auto w-[8.5rem] align-top" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -1085,10 +1085,10 @@ export function MyWorkView({
                               : "Case Tracker"}
                         </span>
                         {d.id.startsWith("docket:") ? (
-                          <div className="grid w-full grid-cols-2 gap-1">
+                          <div className="grid w-full grid-cols-2 gap-0.5">
                             <Button
                               size="sm"
-                              className="h-7 px-1.5 text-xs"
+                              className="h-6 px-1 text-[10px] leading-tight"
                               disabled={busyId === d.id}
                               onClick={() => void confirmSyntheticDocket(d)}
                             >
@@ -1097,7 +1097,7 @@ export function MyWorkView({
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-7 px-1.5 text-xs"
+                              className="h-6 px-1 text-[10px] leading-tight"
                               disabled={busyId === d.id}
                               onClick={() => void removeSyntheticDocket(d)}
                             >
@@ -1105,12 +1105,12 @@ export function MyWorkView({
                             </Button>
                           </div>
                         ) : d.id.startsWith("disbursement-plan:") ? (
-                          <div className="grid w-full grid-cols-2 gap-1">
+                          <div className="grid w-full grid-cols-2 gap-0.5">
                             {d.workflowStatus === "committed" ? (
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-7 px-1.5 text-xs"
+                                className="h-6 px-1 text-[10px] leading-tight"
                                 disabled={busyId === d.id}
                                 onClick={() => void updateDisbursementPlan(d, "Next Week")}
                               >
@@ -1120,11 +1120,11 @@ export function MyWorkView({
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-7 px-1.5 text-xs"
+                                className="h-6 px-1 text-[10px] leading-tight"
                                 disabled={busyId === d.id}
                                 onClick={() => void updateDisbursementPlan(d, "This Week")}
                               >
-                                To this week
+                                This week
                               </Button>
                             )}
                           </div>
@@ -1132,10 +1132,10 @@ export function MyWorkView({
                       </div>
                     ) : null}
                     {canAct ? (
-                      <div className="grid w-full grid-cols-2 gap-1">
+                      <div className="grid w-full grid-cols-2 gap-0.5">
                         <Button
                           size="sm"
-                          className="h-7 px-1.5 text-xs"
+                          className="h-6 px-1 text-[10px] leading-tight"
                           disabled={busyId === d.id}
                           onClick={() => void complete(d.id)}
                         >
@@ -1144,7 +1144,7 @@ export function MyWorkView({
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-7 px-1.5 text-xs"
+                          className="h-6 px-1 text-[10px] leading-tight"
                           disabled={busyId === d.id || isEditingNotes}
                           onClick={() => startEditNotes(d)}
                         >
@@ -1154,27 +1154,27 @@ export function MyWorkView({
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-7 px-1.5 text-xs"
+                            className="h-6 px-1 text-[10px] leading-tight"
                             disabled={busyId === d.id}
                             onClick={() => void commit(d.id)}
                           >
-                            To this week
+                            This week
                           </Button>
                         ) : (
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-7 px-1.5 text-xs"
+                            className="h-6 px-1 text-[10px] leading-tight"
                             disabled={busyId === d.id}
                             onClick={() => void moveToInProgress(d.id)}
                           >
-                            In progress
+                            Backlog
                           </Button>
                         )}
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-7 px-1.5 text-xs"
+                          className="h-6 px-1 text-[10px] leading-tight"
                           disabled={busyId === d.id}
                           onClick={() => void cancelItem(d.id)}
                         >
