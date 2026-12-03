@@ -1071,10 +1071,10 @@ export function MyWorkView({
               <SortHead col="caseNumber" label="Case #" className="w-[4.25rem]" />
               <SortHead col="client" label="Client" className="w-[8.5rem]" />
               <SortHead col="started" label="Days" className="w-[3.25rem]" />
-              <SortHead col="expectedCompletion" label="Expected Completion" className="w-[7rem]" />
+              <SortHead col="expectedCompletion" label="Expected Completion" className="w-[10rem]" />
               <SortHead col="status" label="Status" className="w-[5.5rem]" />
               <SortHead col="notes" label="Notes" />
-              <TableHead className="h-auto w-[8.5rem] align-top" />
+              <TableHead className="h-auto w-[9.75rem] align-top" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -1144,11 +1144,11 @@ export function MyWorkView({
                   <TableCell className="text-xs tabular-nums font-medium" title={startYmd ?? undefined}>
                     {ageDays != null ? `${ageDays}d` : "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-xs tabular-nums">
+                  <TableCell className="relative z-10 overflow-hidden whitespace-nowrap text-xs tabular-nums">
                     {isEditing ? (
                       <Input
                         type="date"
-                        className="h-8 w-[9.5rem] text-xs"
+                        className="h-8 w-full min-w-0 max-w-full text-xs"
                         value={draftExpectedDate}
                         disabled={busyId === d.id}
                         onChange={(e) => setDraftExpectedDate(e.target.value)}
@@ -1237,7 +1237,7 @@ export function MyWorkView({
                               : "Case Tracker"}
                         </span>
                         {d.id.startsWith("docket:") ? (
-                          <div className="grid w-[8.25rem] grid-cols-2 gap-1">
+                          <div className="grid w-[9.5rem] grid-cols-2 gap-1">
                             <Button
                               size="sm"
                               className="h-7 min-w-0 px-1.5 text-xs"
@@ -1257,7 +1257,7 @@ export function MyWorkView({
                             </Button>
                           </div>
                         ) : d.id.startsWith("disbursement-plan:") ? (
-                          <div className="grid w-[8.25rem] grid-cols-2 gap-1">
+                          <div className="grid w-[9.5rem] grid-cols-2 gap-1">
                             {d.workflowStatus === "committed" ? (
                               <Button
                                 size="sm"
@@ -1284,7 +1284,7 @@ export function MyWorkView({
                       </div>
                     ) : null}
                     {canAct && isEditing ? (
-                      <div className="grid w-[8.25rem] grid-cols-2 gap-1">
+                      <div className="grid w-[9.5rem] grid-cols-2 gap-1">
                         <Button
                           size="sm"
                           className="h-7 min-w-0 px-1.5 text-xs"
@@ -1305,7 +1305,7 @@ export function MyWorkView({
                       </div>
                     ) : null}
                     {canAct && !isEditing ? (
-                      <div className="grid w-[8.25rem] grid-cols-2 gap-1">
+                      <div className="grid w-[9.5rem] grid-cols-2 gap-1">
                         <Button
                           size="sm"
                           className="h-7 min-w-0 px-1.5 text-xs"
