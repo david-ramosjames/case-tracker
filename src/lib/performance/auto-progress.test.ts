@@ -429,9 +429,12 @@ describe("auto-progress", () => {
     assert.ok(draftDemand);
     assert.equal(draftDemand?.timing, "upcoming");
     assert.equal(draftDemand?.requiresVerification, false);
+    assert.equal(draftDemand?.label, "Demand — early signal");
+    assert.equal(draftDemand?.evidenceExcerpt, "demand drafted");
     assert.ok(draftLit);
     assert.equal(draftLit?.timing, "upcoming");
     assert.equal(draftLit?.requiresVerification, false);
+    assert.equal(draftLit?.label, "Lawsuit — early signal");
     assert.ok(sent);
     assert.equal(sent?.timing, "completed");
     assert.equal(sent?.requiresVerification, true);

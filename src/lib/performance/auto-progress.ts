@@ -77,6 +77,13 @@ function evidenceFromSuggestion(suggestion: StageSuggestion): Pick<
   return { evidenceExcerpt: excerpt, evidenceUrl: null, evidenceSource: excerpt ? "slack" : null };
 }
 
+/** Title for early Slack signals — stage intent, not the chat excerpt. */
+function earlyStageSignalLabel(suggestion: StageSuggestion, fallback: string) {
+  const pulse = suggestion.metadata?.pulse_label?.toString().trim();
+  if (pulse) return pulse;
+  return fallback;
+}
+
 function evidenceFromDocket(input: {
   caseId: string;
   event: DocketFlowScheduledEvent;
@@ -557,9 +564,7 @@ export function buildAutoProgress(input: {
           clientName: record.shared.clientName,
           label: canConfirm
             ? "Demand sent"
-            : suggestion.excerpt?.trim() ||
-              suggestion.metadata?.pulse_label?.toString() ||
-              "Demand — early signal",
+            : earlyStageSignalLabel(suggestion, "Demand — early signal"),
           signalDate: signalDay || input.weekStart,
           requiresVerification: canConfirm,
           timing,
@@ -572,7 +577,7 @@ export function buildAutoProgress(input: {
             ? matched
               ? "Slack/stage Demand signal matches planned demand — confirm before counting."
               : "Slack/stage Demand signal — confirm to count (or add manually)."
-            : "Early Slack signal — not complete yet (shown for awareness).",
+            : "Early Slack note (not a status change yet) — dismiss when it no longer matters, or confirm later when filed/sent.",
           ...evidenceFromSuggestion(suggestion),
         });
       }
@@ -596,9 +601,7 @@ export function buildAutoProgress(input: {
           clientName: record.shared.clientName,
           label: canConfirm
             ? "Lawsuit filed"
-            : suggestion.excerpt?.trim() ||
-              suggestion.metadata?.pulse_label?.toString() ||
-              "Lawsuit — early signal",
+            : earlyStageSignalLabel(suggestion, "Lawsuit — early signal"),
           signalDate: signalDay || input.weekStart,
           requiresVerification: canConfirm,
           timing,
@@ -611,7 +614,7 @@ export function buildAutoProgress(input: {
             ? matched
               ? "Slack/stage Litigation signal matches planned lawsuit — confirm before counting."
               : "Slack/stage Litigation signal — confirm to count (or add manually)."
-            : "Early Slack signal — not complete yet (shown for awareness).",
+            : "Early Slack note (not a status change yet) — dismiss when it no longer matters, or confirm later when filed.",
           ...evidenceFromSuggestion(suggestion),
         });
       }
@@ -635,7 +638,9 @@ export function buildAutoProgress(input: {
           caseId: record.shared.id,
           caseNumber: record.shared.caseNumber,
           clientName: record.shared.clientName,
-          label: suggestion.excerpt?.trim() || suggestion.metadata?.pulse_label?.toString() || "Discovery responses",
+          label: canConfirm
+            ? "Discovery responses"
+            : earlyStageSignalLabel(suggestion, "Discovery — early signal"),
           signalDate: signalDay || input.weekStart,
           requiresVerification: canConfirm,
           timing,
@@ -648,7 +653,7 @@ export function buildAutoProgress(input: {
             ? matched
               ? "Slack Discovery signal matches a planned discovery item — confirm before counting."
               : "Slack Discovery signal — confirm to count (or add manually)."
-            : "Early Slack signal — not complete yet (shown for awareness).",
+            : "Early Slack note (not a status change yet) — dismiss when it no longer matters, or confirm later when done.",
           ...evidenceFromSuggestion(suggestion),
         });
       }

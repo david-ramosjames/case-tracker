@@ -198,9 +198,9 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
         <div>
           <CardTitle>Weekly goal progress</CardTitle>
           <CardDescription>
-            Matches planned / in-progress items to DocketFlow, Slack stage signals, settlements, and
-            disbursements. Unconfirmed items from recent weeks stay here until you Confirm or Dismiss —
-            browsing the Committed table by week does not hide them.
+            Confirm rows are status / completion signals ready to count. Early signal rows are Slack
+            notes that something may be coming (not a case status change yet) — Dismiss when done
+            watching them. Unconfirmed items from recent weeks stay here until Confirm or Dismiss.
           </CardDescription>
         </div>
         <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => void sync()}>
@@ -224,7 +224,10 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
           const busy = busyId === candidate.id;
           const canConfirm = isConfirmableAutoProgress(candidate);
           const upcoming = !canConfirm && candidate.timing === "upcoming";
-          const evidenceText = candidate.evidenceExcerpt?.trim() || candidate.reason;
+          const excerpt = candidate.evidenceExcerpt?.trim() || "";
+          const evidenceText = excerpt || candidate.reason;
+          const showReasonUnderExcerpt =
+            upcoming && excerpt && candidate.reason && candidate.reason !== excerpt;
           const isHold = titleLooksLikeHold(candidate.label) || titleLooksLikeHold(candidate.evidenceExcerpt);
           return (
             <div
@@ -239,7 +242,7 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
                     <Badge variant="success">Confirm</Badge>
                   ) : upcoming ? (
                     <Badge variant="outline" className="border-sky-400 bg-sky-50 text-sky-950">
-                      Upcoming
+                      Early signal
                     </Badge>
                   ) : null}
                   {isHold ? (
@@ -282,6 +285,9 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
                       </>
                     ) : null}
                   </p>
+                ) : null}
+                {showReasonUnderExcerpt ? (
+                  <p className="text-xs text-muted-foreground">{candidate.reason}</p>
                 ) : null}
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
