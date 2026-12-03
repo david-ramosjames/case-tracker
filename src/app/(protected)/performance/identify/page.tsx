@@ -12,6 +12,7 @@ import {
   filterParalegals,
   sortCasesByNumber,
 } from "@/lib/performance/staff-roles";
+import { isActiveCase } from "@/lib/case-status";
 import { shiftWeekStart } from "@/lib/performance/team-rollup";
 import { parseWeekParam, resolveBoardWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
 import { loadViewerCaseBundle } from "@/lib/data/viewer-data";
@@ -61,13 +62,15 @@ export default async function PerformanceIdentifyPage({
   ]);
 
   const caseOptions = sortCasesByNumber(
-    records.map((r) => ({
-      id: r.shared.id,
-      caseNumber: r.shared.caseNumber,
-      clientName: r.shared.clientName,
-      paralegalId: r.shared.paralegalId,
-      attorneyId: r.shared.attorneyId,
-    })),
+    records
+      .filter(isActiveCase)
+      .map((r) => ({
+        id: r.shared.id,
+        caseNumber: r.shared.caseNumber,
+        clientName: r.shared.clientName,
+        paralegalId: r.shared.paralegalId,
+        attorneyId: r.shared.attorneyId,
+      })),
   );
 
   const nameById = Object.fromEntries(users.map((u) => [u.id, u.name]));

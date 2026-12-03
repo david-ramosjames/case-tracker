@@ -440,4 +440,65 @@ describe("auto-progress", () => {
     assert.equal(efiled?.requiresVerification, true);
     assert.equal(efiled?.label, "Lawsuit filed");
   });
+
+  it("keeps unconfirmed prior-week lit signals when signalSince looks back", () => {
+    const record = {
+      shared: {
+        id: "c1",
+        caseNumber: "100",
+        clientName: "Client",
+        attorneyId: "atty",
+        paralegalId: "para",
+      },
+      tracker: {
+        caseStage: "Lit",
+        result: { settlementDate: null, disburseDate: null },
+        disbursements: [],
+        closedAt: null,
+        detectedStageSignals: [],
+      },
+    } as unknown as CaseRecord;
+    const priorEvent = {
+      id: "ev-prior",
+      caseId: "c1",
+      title: "Plaintiff Deposition",
+      date: "2026-11-12",
+      startDateTime: null,
+      eventKind: "deposition",
+      category: "Litigation",
+      scheduleKind: "meeting",
+      included: true,
+      calendarOrigin: "manual",
+      createdAt: "2026-11-10T15:00:00.000Z",
+    } as unknown as DocketFlowScheduledEvent;
+
+    const withoutLookback = buildAutoProgress({
+      role: "attorney",
+      personId: "atty",
+      weekStart: "2026-11-17",
+      records: [record],
+      deliverables: [],
+      commitments: [],
+      eventsByCaseId: { c1: [priorEvent] },
+    });
+    assert.equal(
+      withoutLookback.candidates.some((c) => c.id === "lit-completed:ev-prior"),
+      false,
+    );
+
+    const withLookback = buildAutoProgress({
+      role: "attorney",
+      personId: "atty",
+      weekStart: "2026-11-17",
+      signalSince: "2026-11-10",
+      records: [record],
+      deliverables: [],
+      commitments: [],
+      eventsByCaseId: { c1: [priorEvent] },
+    });
+    assert.equal(
+      withLookback.candidates.some((c) => c.id === "lit-completed:ev-prior"),
+      true,
+    );
+  });
 });

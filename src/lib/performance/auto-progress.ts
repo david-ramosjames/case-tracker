@@ -193,6 +193,18 @@ function inWeek(day: string | null | undefined, weekStart: string) {
   return ymd >= weekStart && ymd <= weekEndFromStart(weekStart);
 }
 
+/** Inclusive window from signalSince (or weekStart) through the end of weekStart. */
+function inSignalWindow(
+  day: string | null | undefined,
+  weekStart: string,
+  signalSince?: string | null,
+) {
+  const ymd = asYmdPrefix(day);
+  if (!ymd) return false;
+  const since = asYmdPrefix(signalSince) || weekStart;
+  return ymd >= since && ymd <= weekEndFromStart(weekStart);
+}
+
 function openPlannedItems(deliverables: PerformanceDeliverable[]) {
   // Include both This Week (committed) and In progress (backlog) so DF creates
   // can match Schedule Lit Event tasks that haven't been committed this week yet.
@@ -265,12 +277,19 @@ export function buildAutoProgress(input: {
   role: "attorney" | "paralegal";
   personId: string;
   weekStart: string;
+  /**
+   * Include signals from this Monday through the current week so unconfirmed /
+   * undismissed Weekly goal progress stays on the main board across week rolls.
+   * Defaults to weekStart (current week only).
+   */
+  signalSince?: string | null;
   records: CaseRecord[];
   deliverables: PerformanceDeliverable[];
   commitments: PerformanceCommitment[];
   /** Docket events for assigned cases (include createdAt when available). */
   eventsByCaseId: Record<string, DocketFlowScheduledEvent[]>;
 }): { candidates: AutoProgressCandidate[]; autoCompletes: AutoCompleteAction[] } {
+  const signalSince = asYmdPrefix(input.signalSince) || input.weekStart;
   const open = openPlannedItems(input.deliverables);
   const doneKeys = new Set(
     input.deliverables
@@ -317,7 +336,7 @@ export function buildAutoProgress(input: {
       for (const event of events) {
         if (!isLitigationCalendarEvent(event)) continue;
         const eventDay = asYmdPrefix(event.date) || asYmdPrefix(event.startDateTime) || "";
-        if (!inWeek(eventDay, input.weekStart)) continue;
+        if (!inSignalWindow(eventDay, input.weekStart, signalSince)) continue;
         if (doneKeys.has(`docket:${event.id}`) || dismissedDocketIds.has(event.id)) continue;
         const type = classifyLitDeliverableType(event.title, event.eventKind);
         const matched = matchDeliverable({
@@ -346,8 +365,8 @@ export function buildAutoProgress(input: {
           attorneyUserId: record.shared.attorneyId,
           assigneeUserId: record.shared.paralegalId,
           reason: matched
-            ? "Past-week DocketFlow event matches a planned lit item — confirm it occurred."
-            : "Past-week DocketFlow lit event — confirm to count (no matching plan item yet).",
+            ? "DocketFlow event matches a planned lit item — confirm it occurred."
+            : "DocketFlow lit event — confirm to count (no matching plan item yet).",
           ...evidenceFromDocket({
             caseId: record.shared.id,
             event,
@@ -357,7 +376,7 @@ export function buildAutoProgress(input: {
       }
 
       const settleDay = settlementDateFor(record);
-      if (inWeek(settleDay, input.weekStart)) {
+      if (inSignalWindow(settleDay, input.weekStart, signalSince)) {
         const signalKey = closingSignalDoneKey("settlement", record.shared.id, settleDay);
         const matched = matchDeliverable({
           open,
@@ -404,7 +423,7 @@ export function buildAutoProgress(input: {
       }
 
       for (const disburseDay of disbursementDatesFor(record)) {
-        if (!inWeek(disburseDay, input.weekStart)) continue;
+        if (!inSignalWindow(disburseDay, input.weekStart, signalSince)) continue;
         const signalKey = closingSignalDoneKey("disbursement", record.shared.id, disburseDay);
         if (signalKey && doneKeys.has(signalKey)) continue;
         const matched = matchDeliverable({
@@ -457,7 +476,7 @@ export function buildAutoProgress(input: {
         if (!isLitigationCalendarEvent(event)) continue;
         // Scheduling credit requires DocketFlow created_at in the week (not event date).
         const createdDay = asYmdPrefix(event.createdAt) || "";
-        if (!createdDay || !inWeek(createdDay, input.weekStart)) continue;
+        if (!createdDay || !inSignalWindow(createdDay, input.weekStart, signalSince)) continue;
         if (doneKeys.has(`docket:${event.id}`) || dismissedDocketIds.has(event.id)) continue;
         const matched = matchDeliverable({
           open,
@@ -498,7 +517,7 @@ export function buildAutoProgress(input: {
           stageSuggestionId: null,
           attorneyUserId: record.shared.attorneyId,
           assigneeUserId: record.shared.paralegalId,
-          reason: "DocketFlow lit event created this week — confirm to count as scheduled.",
+          reason: "DocketFlow lit event created — confirm to count as scheduled.",
           ...evidenceFromDocket({
             caseId: record.shared.id,
             event,
@@ -516,7 +535,7 @@ export function buildAutoProgress(input: {
       const timing = classifyStageSuggestionTiming(suggestion);
       const signalDay = asYmdPrefix(suggestion.confirmedAt) || asYmdPrefix(suggestion.detectedAt) || "";
       const isOpen = !suggestion.confirmedAt && !suggestion.dismissedAt;
-      if (!isOpen && !inWeek(signalDay, input.weekStart)) continue;
+      if (!isOpen && !inSignalWindow(signalDay, input.weekStart, signalSince)) continue;
       const canConfirm = timing === "completed";
 
       if (suggestion.suggestedStage === "Dmd") {
@@ -682,7 +701,7 @@ export function buildAutoProgress(input: {
     // Disengagements (attorney informational; verify).
     if (input.role === "attorney" && record.tracker.caseStage === "Disengaged") {
       const closedDay = asYmdPrefix(record.tracker.closedAt) || "";
-      if (inWeek(closedDay, input.weekStart) || !closedDay) {
+      if (inSignalWindow(closedDay, input.weekStart, signalSince) || !closedDay) {
         const matched = matchDeliverable({
           open,
           caseId: record.shared.id,

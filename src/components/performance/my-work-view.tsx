@@ -243,7 +243,6 @@ export function MyWorkView({
   const isAttorney = mode === "attorney";
   const switcherPath = basePath ?? (isAttorney ? "/performance/attorney" : "/performance/my-work");
   const weekCap = currentWeekStart ?? weekStart;
-  const isCurrentWeek = weekStart >= weekCap;
   const switcherLabel =
     personSwitcherLabel ?? (isAttorney ? "Attorney" : "Paralegal");
 
@@ -260,43 +259,18 @@ export function MyWorkView({
     router.push(boardHref(next));
   }
 
-  const weekNav = showWeekToggle ? (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        aria-label="Previous week"
-        onClick={() => goWeek(shiftWeekStart(weekStart, -1))}
-      >
-        ←
-      </Button>
-      <div className="min-w-[11rem] text-center">
-        <div className="text-sm font-semibold text-navy-950">{formatWeekRangeLabel(weekStart)}</div>
-        <div className="text-xs text-muted-foreground">
-          Week of {weekStart}
-          {isCurrentWeek ? " · Current week" : ""}
-        </div>
-      </div>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        aria-label="Next week"
-        disabled={isCurrentWeek}
-        onClick={() => goWeek(shiftWeekStart(weekStart, 1))}
-      >
-        →
-      </Button>
-    </div>
-  ) : null;
   const [deliverables, setDeliverables] = useState(initialDeliverables);
   const [commitments, setCommitments] = useState(initialCommitments);
+  /** Board Committed table only — does not navigate the page / remount scorecard. */
+  const [committedViewWeek, setCommittedViewWeek] = useState(weekStart);
+  const isCommittedCurrentWeek = committedViewWeek >= weekCap;
+  const isIdentifyCurrentWeek = weekStart >= weekCap;
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [coverOthers, setCoverOthers] = useState(false);
-  const [editingNotesId, setEditingNotesId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [draftNotes, setDraftNotes] = useState("");
+  const [draftExpectedDate, setDraftExpectedDate] = useState("");
   const [showTypeCol, setShowTypeCol] = useState(false);
   const [showSubtypeCol, setShowSubtypeCol] = useState(false);
   /** Hidden synthetic DocketFlow rows after Remove (until refresh rebuilds buckets). */
@@ -312,9 +286,78 @@ export function MyWorkView({
   useEffect(() => {
     setDeliverables(initialDeliverables);
     setCommitments(initialCommitments);
+    setCommittedViewWeek(weekStart);
     // Only when the selected person changes; arrays are new every server render.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional
   }, [selectedPerson?.id]);
+
+  useEffect(() => {
+    setCommittedViewWeek(weekStart);
+  }, [weekStart]);
+
+  const identifyWeekNav = showWeekToggle && panel === "identify" ? (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-label="Previous week"
+        onClick={() => goWeek(shiftWeekStart(weekStart, -1))}
+      >
+        ←
+      </Button>
+      <div className="min-w-[11rem] text-center">
+        <div className="text-sm font-semibold text-navy-950">{formatWeekRangeLabel(weekStart)}</div>
+        <div className="text-xs text-muted-foreground">
+          Week of {weekStart}
+          {isIdentifyCurrentWeek ? " · Current week" : ""}
+        </div>
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-label="Next week"
+        disabled={isIdentifyCurrentWeek}
+        onClick={() => goWeek(shiftWeekStart(weekStart, 1))}
+      >
+        →
+      </Button>
+    </div>
+  ) : null;
+
+  const committedWeekNav = showWeekToggle && panel === "board" ? (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-label="Previous week"
+        onClick={() => setCommittedViewWeek((w) => shiftWeekStart(w, -1))}
+      >
+        ←
+      </Button>
+      <div className="min-w-[11rem] text-center">
+        <div className="text-sm font-semibold text-navy-950">
+          {formatWeekRangeLabel(committedViewWeek)}
+        </div>
+        <div className="text-xs text-muted-foreground">
+          Week of {committedViewWeek}
+          {isCommittedCurrentWeek ? " · Current week" : ""}
+        </div>
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-label="Next week"
+        disabled={isCommittedCurrentWeek}
+        onClick={() => setCommittedViewWeek((w) => shiftWeekStart(w, 1))}
+      >
+        →
+      </Button>
+    </div>
+  ) : null;
   const [form, setForm] = useState({
     caseId: "",
     category: "demand_sent" as ParalegalCategoryKey | AttorneyIdentifyCategoryKey,
@@ -348,44 +391,46 @@ export function MyWorkView({
     return deliverables.filter(isVisibleOnParalegalBoard);
   }, [deliverables, isAttorney]);
 
-  const committedIdsForWeek = useMemo(() => {
+  const committedIdsForViewWeek = useMemo(() => {
     return new Set(
       commitments
-        .filter((c) => c.weekStart === weekStart && c.outcome !== "cancelled")
+        .filter((c) => c.weekStart === committedViewWeek && c.outcome !== "cancelled")
         .map((c) => c.deliverableId),
     );
-  }, [commitments, weekStart]);
+  }, [commitments, committedViewWeek]);
 
   const thisWeekCommitted = useMemo(() => {
-    const rows = boardBuckets
-      ? boardBuckets.committed
-      : boardDeliverables.filter((d) => {
-          if (d.workflowStatus === "done") {
-            if (inWeek(d.completedAt, weekStart)) return true;
-            return !isCurrentWeek && committedIdsForWeek.has(d.id);
-          }
-          if (d.workflowStatus === "committed") {
-            return isCurrentWeek ? true : committedIdsForWeek.has(d.id);
-          }
-          return !isCurrentWeek && committedIdsForWeek.has(d.id);
-        });
+    // Current week can use server buckets (DF synthetics). Prior weeks filter locally
+    // so the week arrows only change this table.
+    const rows =
+      isCommittedCurrentWeek && boardBuckets
+        ? boardBuckets.committed
+        : boardDeliverables.filter((d) => {
+            if (d.workflowStatus === "done") {
+              if (inWeek(d.completedAt, committedViewWeek)) return true;
+              return !isCommittedCurrentWeek && committedIdsForViewWeek.has(d.id);
+            }
+            if (d.workflowStatus === "committed") {
+              return isCommittedCurrentWeek ? true : committedIdsForViewWeek.has(d.id);
+            }
+            return !isCommittedCurrentWeek && committedIdsForViewWeek.has(d.id);
+          });
     return rows.filter((d) => !hiddenSyntheticIds.has(d.id)).sort(compareCommittedThisWeek);
   }, [
     boardBuckets,
     boardDeliverables,
-    weekStart,
+    committedViewWeek,
     hiddenSyntheticIds,
-    isCurrentWeek,
-    committedIdsForWeek,
+    isCommittedCurrentWeek,
+    committedIdsForViewWeek,
   ]);
 
   const backlog = useMemo(() => {
-    if (!isCurrentWeek) return [];
     const rows = boardBuckets
       ? boardBuckets.backlog
       : boardDeliverables.filter((d) => d.workflowStatus === "backlog");
     return rows.filter((d) => !hiddenSyntheticIds.has(d.id)).sort(compareByExpectedCompletionDate);
-  }, [boardBuckets, boardDeliverables, hiddenSyntheticIds, isCurrentWeek]);
+  }, [boardBuckets, boardDeliverables, hiddenSyntheticIds]);
 
   const newEntriesThisWeek = useMemo(
     () =>
@@ -573,40 +618,107 @@ export function MyWorkView({
     }
   }
 
-  function startEditNotes(d: PerformanceDeliverable) {
+  function startEditRow(d: PerformanceDeliverable) {
     if (isSyntheticBoardDeliverable(d.id)) return;
     if (d.workflowStatus === "done" || d.workflowStatus === "cancelled") return;
-    setEditingNotesId(d.id);
+    setEditingId(d.id);
     setDraftNotes(d.notes ?? "");
+    setDraftExpectedDate(expectedCompletionYmd(d) ?? "");
   }
 
-  async function saveNotes(id: string, nextNotes: string) {
+  function cancelEditRow() {
+    setEditingId(null);
+    setDraftNotes("");
+    setDraftExpectedDate("");
+  }
+
+  async function saveEditRow(id: string) {
     const current = deliverables.find((d) => d.id === id);
-    const normalized = nextNotes.trim();
-    const previous = (current?.notes ?? "").trim();
-    setEditingNotesId(null);
-    if (!current || normalized === previous) return;
+    if (!current) {
+      cancelEditRow();
+      return;
+    }
+    const nextNotes = draftNotes.trim();
+    const previousNotes = (current.notes ?? "").trim();
+    const nextDate = draftExpectedDate.trim();
+    const previousDate = expectedCompletionYmd(current) ?? "";
+    if (!nextDate) {
+      setError("Expected completion date is required.");
+      return;
+    }
+    const notesChanged = nextNotes !== previousNotes;
+    const dateChanged = nextDate !== previousDate;
+    if (!notesChanged && !dateChanged) {
+      cancelEditRow();
+      return;
+    }
+
     setBusyId(id);
     setError(null);
     try {
       const res = await fetch(`/api/performance/deliverables/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ notes: normalized || null }),
+        body: JSON.stringify({
+          ...(notesChanged ? { notes: nextNotes || null } : {}),
+          ...(dateChanged ? { requestedCompletionDate: nextDate } : {}),
+        }),
       });
       const body = (await res.json()) as { deliverable?: PerformanceDeliverable; error?: string };
-      if (!res.ok) throw new Error(body.error ?? "Save notes failed");
-      if (body.deliverable) {
-        setDeliverables((prev) => prev.map((d) => (d.id === id ? body.deliverable! : d)));
-      } else {
-        setDeliverables((prev) =>
-          prev.map((d) => (d.id === id ? { ...d, notes: normalized || null } : d)),
-        );
+      if (!res.ok) throw new Error(body.error ?? "Save failed");
+      let updated = body.deliverable;
+      if (updated) {
+        setDeliverables((prev) => prev.map((d) => (d.id === id ? updated! : d)));
       }
+
+      // Match Identify placement: date in this week ↔ committed; later date ↔ backlog.
+      if (dateChanged && updated) {
+        const dest = destinationFromRequestedDate(nextDate, weekStart);
+        if (dest === "this_week" && updated.workflowStatus === "backlog") {
+          const commitRes = await fetch(`/api/performance/deliverables/${id}/commit`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ weekStart, plannedDate: nextDate }),
+          });
+          const commitBody = (await commitRes.json()) as {
+            deliverable?: PerformanceDeliverable;
+            commitment?: PerformanceCommitment;
+            error?: string;
+          };
+          if (!commitRes.ok) throw new Error(commitBody.error ?? "Commit failed");
+          if (commitBody.deliverable) {
+            updated = commitBody.deliverable;
+            setDeliverables((prev) => prev.map((d) => (d.id === id ? updated! : d)));
+          }
+          if (commitBody.commitment) setCommitments((prev) => [...prev, commitBody.commitment!]);
+        } else if (dest === "backlog" && updated.workflowStatus === "committed") {
+          const commitment = commitmentByDeliverable.get(id);
+          const uncommitRes = await fetch(`/api/performance/deliverables/${id}/uncommit`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ commitmentId: commitment?.id ?? null }),
+          });
+          const uncommitBody = (await uncommitRes.json()) as {
+            deliverable?: PerformanceDeliverable;
+            error?: string;
+          };
+          if (!uncommitRes.ok) throw new Error(uncommitBody.error ?? "Move failed");
+          if (uncommitBody.deliverable) {
+            updated = uncommitBody.deliverable;
+            setDeliverables((prev) => prev.map((d) => (d.id === id ? updated! : d)));
+          }
+          setCommitments((prev) =>
+            prev.map((c) =>
+              c.deliverableId === id && c.outcome === "promised" ? { ...c, outcome: "moved" } : c,
+            ),
+          );
+        }
+        if (boardBuckets) router.refresh();
+      }
+
+      cancelEditRow();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Save notes failed");
-      setEditingNotesId(id);
-      setDraftNotes(nextNotes);
+      setError(err instanceof Error ? err.message : "Save failed");
     } finally {
       setBusyId(null);
     }
@@ -796,7 +908,7 @@ export function MyWorkView({
         case "expectedCompletion":
           return expectedCompletionYmd(d) ?? "";
         case "status":
-          return statusLabel(d, mode, { isCurrentWeek });
+          return statusLabel(d, mode, { isCurrentWeek: isCommittedCurrentWeek });
         case "notes":
           return d.notes ?? "";
         default:
@@ -960,9 +1072,9 @@ export function MyWorkView({
               <SortHead col="client" label="Client" className="w-[8.5rem]" />
               <SortHead col="started" label="Days" className="w-[3.25rem]" />
               <SortHead col="expectedCompletion" label="Expected Completion" className="w-[7rem]" />
-              <SortHead col="status" label="Status" className="w-[5.75rem]" />
+              <SortHead col="status" label="Status" className="w-[5.5rem]" />
               <SortHead col="notes" label="Notes" />
-              <TableHead className="h-auto w-[6.75rem] align-top" />
+              <TableHead className="h-auto w-[8.5rem] align-top" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -974,7 +1086,7 @@ export function MyWorkView({
                 !isDoneThisWeek &&
                 !isSyntheticBoardDeliverable(d.id) &&
                 (d.workflowStatus === "backlog" || d.workflowStatus === "committed");
-              const isEditingNotes = editingNotesId === d.id;
+              const isEditing = editingId === d.id;
               const category = boardCategoryLabel(d.deliverableType);
               const typeText = boardTypeLabel(d);
               const subtypeText = boardSubtypeLabel(d);
@@ -1033,20 +1145,46 @@ export function MyWorkView({
                     {ageDays != null ? `${ageDays}d` : "—"}
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-xs tabular-nums">
-                    {expectedCompletionYmd(d) ?? "—"}
+                    {isEditing ? (
+                      <Input
+                        type="date"
+                        className="h-8 w-[9.5rem] text-xs"
+                        value={draftExpectedDate}
+                        disabled={busyId === d.id}
+                        onChange={(e) => setDraftExpectedDate(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void saveEditRow(d.id);
+                          }
+                          if (e.key === "Escape") {
+                            e.preventDefault();
+                            cancelEditRow();
+                          }
+                        }}
+                      />
+                    ) : (
+                      expectedCompletionYmd(d) ?? "—"
+                    )}
                   </TableCell>
-                  <TableCell className="text-xs">
+                  <TableCell className="align-middle">
                     {isDoneThisWeek ? (
-                      <Badge variant="success" className="gap-1">
-                        <Check className="h-3 w-3" aria-hidden />
+                      <Badge
+                        variant="success"
+                        className="h-5 justify-center gap-0.5 px-1.5 py-0 text-[10px] font-medium leading-none"
+                      >
+                        <Check className="h-2.5 w-2.5" aria-hidden />
                         Done
                       </Badge>
                     ) : (
-                      <Badge variant="outline">
+                      <Badge
+                        variant="outline"
+                        className="h-5 justify-center px-1.5 py-0 text-[10px] font-medium leading-none"
+                      >
                         {d.workflowStatus === "backlog"
                           ? "In progress"
                           : d.workflowStatus === "committed"
-                            ? isCurrentWeek
+                            ? isCommittedCurrentWeek
                               ? "This week"
                               : "Committed"
                             : d.workflowStatus}
@@ -1054,7 +1192,7 @@ export function MyWorkView({
                     )}
                   </TableCell>
                   <TableCell className="min-w-0 align-top">
-                    {isEditingNotes ? (
+                    {isEditing ? (
                       <Input
                         autoFocus
                         className="h-8 text-xs"
@@ -1062,16 +1200,14 @@ export function MyWorkView({
                         disabled={busyId === d.id}
                         placeholder="Add notes…"
                         onChange={(e) => setDraftNotes(e.target.value)}
-                        onBlur={() => void saveNotes(d.id, draftNotes)}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") {
                             e.preventDefault();
-                            void saveNotes(d.id, draftNotes);
+                            void saveEditRow(d.id);
                           }
                           if (e.key === "Escape") {
                             e.preventDefault();
-                            setEditingNotesId(null);
-                            setDraftNotes(d.notes ?? "");
+                            cancelEditRow();
                           }
                         }}
                       />
@@ -1080,7 +1216,7 @@ export function MyWorkView({
                         type="button"
                         className="block w-full whitespace-normal break-words rounded px-1 py-0.5 text-left text-xs leading-snug hover:bg-slate-50"
                         title={d.notes ? `${d.notes} (click to edit)` : "Click to add notes"}
-                        onClick={() => startEditNotes(d)}
+                        onClick={() => startEditRow(d)}
                       >
                         {d.notes ?? <span className="text-muted-foreground">Add notes…</span>}
                       </button>
@@ -1101,10 +1237,10 @@ export function MyWorkView({
                               : "Case Tracker"}
                         </span>
                         {d.id.startsWith("docket:") ? (
-                          <div className="grid w-[6.5rem] grid-cols-2 gap-0.5">
+                          <div className="grid w-[8.25rem] grid-cols-2 gap-1">
                             <Button
                               size="sm"
-                              className="h-6 min-w-0 px-1 text-[10px] leading-tight"
+                              className="h-7 min-w-0 px-1.5 text-xs"
                               disabled={busyId === d.id}
                               onClick={() => void confirmSyntheticDocket(d)}
                             >
@@ -1113,7 +1249,7 @@ export function MyWorkView({
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-6 min-w-0 px-1 text-[10px] leading-tight"
+                              className="h-7 min-w-0 px-1.5 text-xs"
                               disabled={busyId === d.id}
                               onClick={() => void removeSyntheticDocket(d)}
                             >
@@ -1121,12 +1257,12 @@ export function MyWorkView({
                             </Button>
                           </div>
                         ) : d.id.startsWith("disbursement-plan:") ? (
-                          <div className="grid w-[6.5rem] grid-cols-2 gap-0.5">
+                          <div className="grid w-[8.25rem] grid-cols-2 gap-1">
                             {d.workflowStatus === "committed" ? (
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-6 min-w-0 px-1 text-[10px] leading-tight"
+                                className="h-7 min-w-0 px-1.5 text-xs"
                                 disabled={busyId === d.id}
                                 onClick={() => void updateDisbursementPlan(d, "Next Week")}
                               >
@@ -1136,7 +1272,7 @@ export function MyWorkView({
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-6 min-w-0 px-1 text-[10px] leading-tight"
+                                className="h-7 min-w-0 px-1.5 text-xs"
                                 disabled={busyId === d.id}
                                 onClick={() => void updateDisbursementPlan(d, "This Week")}
                               >
@@ -1147,11 +1283,32 @@ export function MyWorkView({
                         ) : null}
                       </div>
                     ) : null}
-                    {canAct ? (
-                      <div className="grid w-[6.5rem] grid-cols-2 gap-0.5">
+                    {canAct && isEditing ? (
+                      <div className="grid w-[8.25rem] grid-cols-2 gap-1">
                         <Button
                           size="sm"
-                          className="h-6 min-w-0 px-1 text-[10px] leading-tight"
+                          className="h-7 min-w-0 px-1.5 text-xs"
+                          disabled={busyId === d.id}
+                          onClick={() => void saveEditRow(d.id)}
+                        >
+                          Save
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 min-w-0 px-1.5 text-xs"
+                          disabled={busyId === d.id}
+                          onClick={cancelEditRow}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    ) : null}
+                    {canAct && !isEditing ? (
+                      <div className="grid w-[8.25rem] grid-cols-2 gap-1">
+                        <Button
+                          size="sm"
+                          className="h-7 min-w-0 px-1.5 text-xs"
                           disabled={busyId === d.id}
                           onClick={() => void complete(d.id)}
                         >
@@ -1160,9 +1317,9 @@ export function MyWorkView({
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-6 min-w-0 px-1 text-[10px] leading-tight"
-                          disabled={busyId === d.id || isEditingNotes}
-                          onClick={() => startEditNotes(d)}
+                          className="h-7 min-w-0 px-1.5 text-xs"
+                          disabled={busyId === d.id}
+                          onClick={() => startEditRow(d)}
                         >
                           Edit
                         </Button>
@@ -1170,7 +1327,7 @@ export function MyWorkView({
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-6 min-w-0 px-1 text-[10px] leading-tight"
+                            className="h-7 min-w-0 px-1.5 text-xs"
                             disabled={busyId === d.id}
                             onClick={() => void commit(d.id)}
                           >
@@ -1180,7 +1337,7 @@ export function MyWorkView({
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-6 min-w-0 px-1 text-[10px] leading-tight"
+                            className="h-7 min-w-0 px-1.5 text-xs"
                             disabled={busyId === d.id}
                             onClick={() => void moveToInProgress(d.id)}
                           >
@@ -1190,7 +1347,7 @@ export function MyWorkView({
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-6 min-w-0 px-1 text-[10px] leading-tight"
+                          className="h-7 min-w-0 px-1.5 text-xs"
                           disabled={busyId === d.id}
                           onClick={() => void cancelItem(d.id)}
                         >
@@ -1390,14 +1547,14 @@ export function MyWorkView({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {panel === "identify" ? weekNav : null}
+          {identifyWeekNav}
           {canBrowsePeople ? (
             <PersonSwitcher
               people={people}
               selectedId={selectedPerson?.id ?? null}
               basePath={switcherPath}
               label={switcherLabel}
-              query={{ week: weekStart }}
+              query={panel === "identify" ? { week: weekStart } : undefined}
             />
           ) : null}
         </div>
@@ -1464,38 +1621,36 @@ export function MyWorkView({
             <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="space-y-1.5">
                 <CardTitle>
-                  {isCurrentWeek
+                  {isCommittedCurrentWeek
                     ? "Committed for this week"
-                    : `Committed for ${formatWeekRangeLabel(weekStart)}`}
+                    : `Committed for ${formatWeekRangeLabel(committedViewWeek)}`}
                 </CardTitle>
                 <CardDescription>
-                  {isCurrentWeek
+                  {isCommittedCurrentWeek
                     ? boardBuckets && isAttorney
                       ? "Open commitments from any week, plus lit events / settlements for the current week. Completions count in the week of the signal or complete date."
                       : "All open commitments (any original week), plus items completed in the current week. Confirmations count on the Slack/signal date, not the day you click Confirm."
-                    : "Items committed for this week, plus items completed in this week. Use ← → to change weeks."}
+                    : "Items committed for this week, plus items completed in this week. Scorecard and In progress stay on the current week."}
                 </CardDescription>
               </div>
-              {weekNav}
+              {committedWeekNav}
             </CardHeader>
             <CardContent className="overflow-x-auto">{renderWorkTable(thisWeekCommitted, "thisWeek")}</CardContent>
           </Card>
 
           {error ? <p className="text-sm text-rose-700">{error}</p> : null}
 
-          {isCurrentWeek ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>In progress for future weeks</CardTitle>
-                <CardDescription>
-                  {boardBuckets && isAttorney
-                    ? "Lit events on the DocketFlow calendar for the next two weeks (week +1 and +2)."
-                    : "Full backlog of active work that will not finish this week. Add new items on Identify Work."}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="overflow-x-auto">{renderWorkTable(backlog, "backlog")}</CardContent>
-            </Card>
-          ) : null}
+          <Card>
+            <CardHeader>
+              <CardTitle>In progress for future weeks</CardTitle>
+              <CardDescription>
+                {boardBuckets && isAttorney
+                  ? "Lit events on the DocketFlow calendar for the next two weeks (week +1 and +2)."
+                  : "Full backlog of active work that will not finish this week. Add new items on Identify Work."}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="overflow-x-auto">{renderWorkTable(backlog, "backlog")}</CardContent>
+          </Card>
         </>
       )}
     </div>

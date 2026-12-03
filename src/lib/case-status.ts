@@ -46,6 +46,12 @@ export function isClosedCase(record: Pick<CaseRecord, "shared">) {
   return record.shared.status === "Closed";
 }
 
+/** Active for pickers / identify — excludes closed stages even if shared.status is stale. */
+export function isActiveCase(record: Pick<CaseRecord, "shared" | "tracker">) {
+  if (CLOSED_CASE_STAGES.has(record.tracker.caseStage)) return false;
+  return !isClosedCase(record);
+}
+
 /** Tracker uses attorney name "Referred" for matters sent out — not firm new cases. */
 export function isReferredAttorney(record: Pick<CaseRecord, "attorney">): boolean {
   return record.attorney.name.trim().toLowerCase() === "referred";

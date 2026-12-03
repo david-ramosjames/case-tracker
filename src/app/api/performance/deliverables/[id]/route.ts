@@ -14,15 +14,21 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
     const { id } = await params;
-    const body = (await request.json().catch(() => ({}))) as { notes?: string | null };
-    if (!("notes" in body)) {
+    const body = (await request.json().catch(() => ({}))) as {
+      notes?: string | null;
+      requestedCompletionDate?: string | null;
+    };
+    if (!("notes" in body) && !("requestedCompletionDate" in body)) {
       return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
     }
     const users = await getUsers();
     const contact = findContactForSession(users, sessionUser);
     const deliverable = await updateDeliverable({
       deliverableId: id,
-      notes: body.notes ?? null,
+      ...(Object.prototype.hasOwnProperty.call(body, "notes") ? { notes: body.notes ?? null } : {}),
+      ...(Object.prototype.hasOwnProperty.call(body, "requestedCompletionDate")
+        ? { requestedCompletionDate: body.requestedCompletionDate ?? null }
+        : {}),
       actorUserId: contact?.id ?? sessionUser.id,
     });
     return NextResponse.json({ deliverable });

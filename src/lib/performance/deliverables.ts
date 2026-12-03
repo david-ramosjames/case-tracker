@@ -419,10 +419,11 @@ export async function cancelDeliverable(input: {
   return deliverable;
 }
 
-/** Update notes (and later other editable fields) on an open deliverable. */
+/** Update notes / expected completion on an open deliverable. */
 export async function updateDeliverable(input: {
   deliverableId: string;
   notes?: string | null;
+  requestedCompletionDate?: string | null;
   actorUserId?: string | null;
 }): Promise<PerformanceDeliverable> {
   const client = await createPerformanceClient();
@@ -444,6 +445,20 @@ export async function updateDeliverable(input: {
     const nextNotes = input.notes?.trim() ? input.notes.trim() : null;
     patch.notes = nextNotes;
     eventPayload.notes = nextNotes;
+  }
+  if (input.requestedCompletionDate !== undefined) {
+    const nextDate = input.requestedCompletionDate?.trim() || null;
+    if (nextDate && !/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+      throw new Error("Expected completion must be YYYY-MM-DD.");
+    }
+    patch.requested_completion_date = nextDate;
+    // Keep planned_date in sync so board / commitments read the same target day.
+    patch.planned_date = nextDate;
+    eventPayload.requestedCompletionDate = nextDate;
+    if (nextDate !== current.requestedCompletionDate) {
+      patch.reschedule_count = current.rescheduleCount + 1;
+      eventPayload.rescheduleCount = current.rescheduleCount + 1;
+    }
   }
   if (Object.keys(eventPayload).length === 0) {
     return current;
@@ -582,6 +597,19 @@ export async function listCommitmentsForWeek(weekStart: string) {
     .select("*")
     .eq("week_start", weekStart)
     .order("committed_at", { ascending: true });
+  if (error) throw error;
+  return ((data ?? []) as UnknownRow[]).map(rowToCommitment);
+}
+
+/** Commitments from this Monday forward (for board week browsing without a page reload). */
+export async function listCommitmentsSince(fromWeekStart: string) {
+  const client = await createPerformanceClient();
+  const { data, error } = await client
+    .from("performance_commitments")
+    .select("*")
+    .gte("week_start", fromWeekStart)
+    .order("committed_at", { ascending: true })
+    .limit(5000);
   if (error) throw error;
   return ((data ?? []) as UnknownRow[]).map(rowToCommitment);
 }

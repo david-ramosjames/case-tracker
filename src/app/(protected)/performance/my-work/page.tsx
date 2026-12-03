@@ -8,7 +8,7 @@ import {
   type AttorneyBoardBuckets,
 } from "@/lib/performance/attorney-board";
 import {
-  listCommitmentsForWeek,
+  listCommitmentsSince,
   listDeliverablesForPerson,
 } from "@/lib/performance/deliverables";
 import { historicActualsByWeekForPerson } from "@/lib/performance/person-historic-actuals";
@@ -18,7 +18,8 @@ import { filterParalegals, sortCasesByNumber } from "@/lib/performance/staff-rol
 import { listPerformanceTargets } from "@/lib/performance/targets";
 import { shiftWeekStart } from "@/lib/performance/team-rollup";
 import { listWeekPairMetricsForPairs, listWeekPairsInRange } from "@/lib/performance/week-pairs";
-import { parseWeekParam, resolveBoardWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
+import { isActiveCase } from "@/lib/case-status";
+import { weekStartMondayCt } from "@/lib/performance/weeks";
 import { loadViewerCaseBundle } from "@/lib/data/viewer-data";
 import { listDocketFlowCaseEventsForCases } from "@/lib/supabase/services";
 import { type AppUser } from "@/lib/types";
@@ -34,8 +35,10 @@ export default async function PerformanceParalegalsPage({
   const params = searchParams ? await searchParams : {};
   const { records, users } = await loadViewerCaseBundle();
   const contact = findContactForSession(users, sessionUser);
-  const currentWeekStart = weekStartMondayCt();
-  const weekStart = resolveBoardWeekStart(parseWeekParam(params.week), currentWeekStart);
+  // Page chrome / scorecard stay on the current week. The Committed table browses
+  // prior weeks in the client without a full navigation.
+  const weekStart = weekStartMondayCt();
+  const currentWeekStart = weekStart;
   const lastWeekStart = shiftWeekStart(weekStart, -1);
   const trendSince = shiftWeekStart(weekStart, -13);
   const canBrowsePeople = canBrowsePerformancePeople(sessionUser.role);
@@ -57,7 +60,7 @@ export default async function PerformanceParalegalsPage({
           completedSince: trendSince,
         })
       : Promise.resolve([]),
-    listCommitmentsForWeek(weekStart),
+    listCommitmentsSince(trendSince),
     listPerformanceTargets(),
     historyPairsPromise,
   ]);
@@ -99,13 +102,15 @@ export default async function PerformanceParalegalsPage({
     : null;
 
   const caseOptions = sortCasesByNumber(
-    (selectedPerson ? paralegalRecords : records).map((r) => ({
-      id: r.shared.id,
-      caseNumber: r.shared.caseNumber,
-      clientName: r.shared.clientName,
-      paralegalId: r.shared.paralegalId,
-      attorneyId: r.shared.attorneyId,
-    })),
+    (selectedPerson ? paralegalRecords : records)
+      .filter(isActiveCase)
+      .map((r) => ({
+        id: r.shared.id,
+        caseNumber: r.shared.caseNumber,
+        clientName: r.shared.clientName,
+        paralegalId: r.shared.paralegalId,
+        attorneyId: r.shared.attorneyId,
+      })),
   );
 
   const nameById = Object.fromEntries(users.map((u) => [u.id, u.name]));
@@ -137,7 +142,7 @@ export default async function PerformanceParalegalsPage({
 
   return (
     <MyWorkView
-      key={`${selectedPerson?.id ?? "none"}:${weekStart}`}
+      key={selectedPerson?.id ?? "none"}
       mode="paralegal"
       panel="board"
       initialDeliverables={deliverables}

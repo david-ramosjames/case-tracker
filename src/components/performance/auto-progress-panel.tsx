@@ -19,14 +19,15 @@ type Props = {
   weekStart: string;
 };
 
-function dismissStorageKey(personId: string, weekStart: string) {
-  return `perf-progress-dismissed:${personId}:${weekStart}`;
+/** Person-scoped so dismissals stick when signals from prior weeks stay on the main board. */
+function dismissStorageKey(personId: string) {
+  return `perf-progress-dismissed:${personId}`;
 }
 
-function readDismissedIds(personId: string, weekStart: string): Set<string> {
+function readDismissedIds(personId: string): Set<string> {
   if (typeof window === "undefined") return new Set();
   try {
-    const raw = window.localStorage.getItem(dismissStorageKey(personId, weekStart));
+    const raw = window.localStorage.getItem(dismissStorageKey(personId));
     const parsed = raw ? (JSON.parse(raw) as string[]) : [];
     return new Set(Array.isArray(parsed) ? parsed : []);
   } catch {
@@ -34,9 +35,9 @@ function readDismissedIds(personId: string, weekStart: string): Set<string> {
   }
 }
 
-function writeDismissedIds(personId: string, weekStart: string, ids: Set<string>) {
+function writeDismissedIds(personId: string, ids: Set<string>) {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(dismissStorageKey(personId, weekStart), JSON.stringify([...ids]));
+  window.localStorage.setItem(dismissStorageKey(personId), JSON.stringify([...ids]));
 }
 
 function evidenceLinkLabel(candidate: AutoProgressCandidate) {
@@ -71,7 +72,7 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
         applied?: Array<{ kind: string; caseNumber: string }>;
       };
       if (!res.ok) throw new Error(body.error ?? "Sync failed");
-      const dismissed = readDismissedIds(personId, weekStart);
+      const dismissed = readDismissedIds(personId);
       setNeedsConfirm((body.needsConfirm ?? []).filter((c) => !dismissed.has(c.id)));
       setApplied(body.applied ?? []);
       if ((body.applied?.length ?? 0) > 0) {
@@ -176,9 +177,9 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
       const body = (await res.json()) as { error?: string };
       if (!res.ok) throw new Error(body.error ?? "Dismiss failed");
 
-      const dismissed = readDismissedIds(personId, weekStart);
+      const dismissed = readDismissedIds(personId);
       dismissed.add(candidate.id);
-      writeDismissedIds(personId, weekStart, dismissed);
+      writeDismissedIds(personId, dismissed);
 
       setNeedsConfirm((prev) => prev.filter((c) => c.id !== candidate.id));
       setMessage(`Dismissed ${candidate.label} on ${candidate.caseNumber}.`);
@@ -198,7 +199,8 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
           <CardTitle>Weekly goal progress</CardTitle>
           <CardDescription>
             Matches planned / in-progress items to DocketFlow, Slack stage signals, settlements, and
-            disbursements. Upcoming / drafted Slack signals stay visible without Confirm complete.
+            disbursements. Unconfirmed items from recent weeks stay here until you Confirm or Dismiss —
+            browsing the Committed table by week does not hide them.
           </CardDescription>
         </div>
         <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => void sync()}>
@@ -215,7 +217,7 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
         ) : null}
 
         {orderedNeedsConfirm.length === 0 && !loading ? (
-          <p className="text-sm text-muted-foreground">No weekly progress signals for this week.</p>
+          <p className="text-sm text-muted-foreground">No progress signals waiting for confirm or dismiss.</p>
         ) : null}
 
         {orderedNeedsConfirm.map((candidate) => {

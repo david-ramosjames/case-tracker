@@ -10,10 +10,13 @@ import {
 import {
   completeDeliverable,
   createDeliverable,
-  listCommitmentsForWeek,
+  listCommitmentsSince,
   listDeliverablesForPerson,
 } from "@/lib/performance/deliverables";
 import { asYmdPrefix, shiftWeekStart, weekEndFromStart, weekStartMondayCt } from "@/lib/performance/weeks";
+
+/** Keep unconfirmed Weekly goal progress on the main board across recent weeks. */
+const PROGRESS_LOOKBACK_WEEKS = 8;
 import { loadViewerCaseBundle } from "@/lib/data/viewer-data";
 import { listDocketFlowCaseEventsForCases, getUsers } from "@/lib/supabase/services";
 import { type DocketFlowScheduledEvent } from "@/lib/types";
@@ -41,6 +44,7 @@ export async function POST(request: Request) {
 
     const role = body.role === "attorney" ? "attorney" : "paralegal";
     const weekStart = body.weekStart?.slice(0, 10) || weekStartMondayCt();
+    const signalSince = shiftWeekStart(weekStart, -PROGRESS_LOOKBACK_WEEKS);
     const users = await getUsers();
     const contact = findContactForSession(users, sessionUser);
     const personId = body.personId || contact?.id;
@@ -57,9 +61,9 @@ export async function POST(request: Request) {
       listDeliverablesForPerson({
         contactId: personId,
         asAttorney: role === "attorney",
-        completedSince: weekStart,
+        completedSince: signalSince,
       }),
-      listCommitmentsForWeek(weekStart),
+      listCommitmentsSince(signalSince),
     ]);
 
     const weekEnd = weekEndFromStart(weekStart);
@@ -68,17 +72,17 @@ export async function POST(request: Request) {
     const eventsByCaseId: Record<string, DocketFlowScheduledEvent[]> = {};
     for (const id of caseIds) eventsByCaseId[id] = [];
 
-    // Batch-load events for the whole caseload (date this week OR created this week).
+    // Batch-load events across the lookback window (event date OR created_at).
     try {
       const [byDate, byCreated] = await Promise.all([
         listDocketFlowCaseEventsForCases({
           caseIds,
-          dateFrom: weekStart,
+          dateFrom: signalSince,
           dateTo: weekEnd,
         }),
         listDocketFlowCaseEventsForCases({
           caseIds,
-          createdFrom: weekStart,
+          createdFrom: signalSince,
           createdToExclusive: nextWeekStart,
         }),
       ]);
@@ -96,6 +100,7 @@ export async function POST(request: Request) {
       role,
       personId,
       weekStart,
+      signalSince,
       records: assigned,
       deliverables,
       commitments,

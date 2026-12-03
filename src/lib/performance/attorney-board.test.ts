@@ -338,7 +338,7 @@ describe("buildAttorneyBoardBuckets", () => {
     };
     const doneInPrior: PerformanceDeliverable = {
       ...doneLit({ id: "d-prior-done", completedAt: "2026-11-18T18:00:00.000Z" }),
-      deliverableType: "discovery_response",
+      deliverableType: "discovery_responses",
       workflowStatus: "done",
       assigneeUserId: personId,
       docketEventId: null,
