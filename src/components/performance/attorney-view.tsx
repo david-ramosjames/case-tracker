@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { AttorneyPlanView } from "@/components/performance/attorney-plan-view";
 import { AutoProgressPanel } from "@/components/performance/auto-progress-panel";
 import { ConfirmEventsPanel, type ConfirmEventRow } from "@/components/performance/confirm-events-panel";
@@ -58,6 +59,7 @@ export function AttorneyView({
   scorecard?: PersonScorecardBundle | null;
   boardBuckets?: AttorneyBoardBuckets | null;
 }) {
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>("output");
 
   return (
@@ -125,6 +127,7 @@ export function AttorneyView({
             role="attorney"
             personId={selectedAttorney?.id ?? null}
             weekStart={weekStart}
+            onApplied={() => router.refresh()}
           />
           {confirmRows.length > 0 ? <ConfirmEventsPanel rows={confirmRows} /> : null}
         </div>

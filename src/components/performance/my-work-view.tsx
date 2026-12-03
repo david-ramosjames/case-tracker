@@ -1588,6 +1588,7 @@ export function MyWorkView({
               role={isAttorney ? "attorney" : "paralegal"}
               personId={selectedPerson.id}
               weekStart={weekStart}
+              onApplied={() => router.refresh()}
             />
           ) : null}
 

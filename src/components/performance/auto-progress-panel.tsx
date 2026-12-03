@@ -17,11 +17,24 @@ type Props = {
   role: "attorney" | "paralegal";
   personId: string | null;
   weekStart: string;
+  /** Called after sync auto-completes planned items so the board can refresh. */
+  onApplied?: (applied: Array<{ kind: string; caseNumber: string }>) => void;
 };
 
 /** Person-scoped so dismissals stick when signals from prior weeks stay on the main board. */
 function dismissStorageKey(personId: string) {
   return `perf-progress-dismissed:${personId}`;
+}
+
+/** Early-signal hides must not suppress a later Confirm row for the same suggestion. */
+function earlyDismissId(candidateId: string) {
+  return `${candidateId}:early`;
+}
+
+function isLocallyDismissed(candidate: AutoProgressCandidate, dismissed: Set<string>) {
+  if (isConfirmableAutoProgress(candidate)) return dismissed.has(candidate.id);
+  if (candidate.timing === "upcoming") return dismissed.has(earlyDismissId(candidate.id));
+  return dismissed.has(candidate.id);
 }
 
 function readDismissedIds(personId: string): Set<string> {
@@ -47,7 +60,7 @@ function evidenceLinkLabel(candidate: AutoProgressCandidate) {
   return "View ↗";
 }
 
-export function AutoProgressPanel({ role, personId, weekStart }: Props) {
+export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Props) {
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [needsConfirm, setNeedsConfirm] = useState<AutoProgressCandidate[]>([]);
@@ -73,30 +86,31 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
       };
       if (!res.ok) throw new Error(body.error ?? "Sync failed");
       const dismissed = readDismissedIds(personId);
-      setNeedsConfirm((body.needsConfirm ?? []).filter((c) => !dismissed.has(c.id)));
-      setApplied(body.applied ?? []);
-      if ((body.applied?.length ?? 0) > 0) {
-        const litScheduled = body.applied!.filter((a) => a.kind === "lit_scheduled").length;
-        const other = body.applied!.length - litScheduled;
+      setNeedsConfirm((body.needsConfirm ?? []).filter((c) => !isLocallyDismissed(c, dismissed)));
+      const nextApplied = body.applied ?? [];
+      setApplied(nextApplied);
+      if (nextApplied.length > 0) {
+        const litScheduled = nextApplied.filter((a) => a.kind === "lit_scheduled");
+        const other = nextApplied.length - litScheduled.length;
         const parts: string[] = [];
-        if (litScheduled > 0) {
+        if (litScheduled.length > 0) {
+          const cases = [...new Set(litScheduled.map((a) => a.caseNumber))];
           parts.push(
-            `${litScheduled} Schedule Lit Event${litScheduled === 1 ? "" : "s"} from DocketFlow creates`,
+            `${litScheduled.length} Schedule Lit Event${litScheduled.length === 1 ? "" : "s"} marked done from DocketFlow creates (${cases.join(", ")})`,
           );
         }
         if (other > 0) {
-          parts.push(
-            `${other} item${other === 1 ? "" : "s"} from Case Tracker dates`,
-          );
+          parts.push(`${other} item${other === 1 ? "" : "s"} from Case Tracker dates`);
         }
         setMessage(`Auto-completed ${parts.join(" and ")}.`);
+        onApplied?.(nextApplied);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sync failed");
     } finally {
       setLoading(false);
     }
-  }, [personId, role, weekStart]);
+  }, [personId, role, weekStart, onApplied]);
 
   useEffect(() => {
     void sync();
@@ -146,43 +160,52 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
 
   async function dismiss(candidate: AutoProgressCandidate) {
     if (!personId) return;
-    if (
-      !window.confirm(
-        "Dismiss this item? It won’t count toward this week. Use this when it isn’t done and won’t be completed.",
-      )
-    ) {
+    const earlySignal =
+      !isConfirmableAutoProgress(candidate) && candidate.timing === "upcoming";
+    const confirmText = earlySignal
+      ? "Dismiss this early signal? It only hides the heads-up for now. The deliverable will still be flagged here when it’s complete."
+      : "Dismiss this item? It won’t count toward this week. Use this when it isn’t done and won’t be completed.";
+    if (!window.confirm(confirmText)) {
       return;
     }
     setBusyId(candidate.id);
     setError(null);
     try {
-      const res = await fetch("/api/performance/dismiss-progress", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          candidateId: candidate.id,
-          caseId: candidate.caseId,
-          caseNumber: candidate.caseNumber,
-          clientName: candidate.clientName,
-          deliverableType: candidate.deliverableType,
-          deliverableId: candidate.deliverableId,
-          docketEventId: candidate.docketEventId,
-          stageSuggestionId: candidate.stageSuggestionId,
-          eventTitle: candidate.label,
-          attorneyUserId: candidate.attorneyUserId,
-          assigneeUserId: candidate.assigneeUserId,
-          reason: "Dismissed from weekly goal progress — not completed",
-        }),
-      });
-      const body = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(body.error ?? "Dismiss failed");
+      // Early signals: local hide only — keep the Slack suggestion so a later
+      // completed signal can still surface for Confirm.
+      if (!earlySignal) {
+        const res = await fetch("/api/performance/dismiss-progress", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            candidateId: candidate.id,
+            caseId: candidate.caseId,
+            caseNumber: candidate.caseNumber,
+            clientName: candidate.clientName,
+            deliverableType: candidate.deliverableType,
+            deliverableId: candidate.deliverableId,
+            docketEventId: candidate.docketEventId,
+            stageSuggestionId: candidate.stageSuggestionId,
+            eventTitle: candidate.label,
+            attorneyUserId: candidate.attorneyUserId,
+            assigneeUserId: candidate.assigneeUserId,
+            reason: "Dismissed from weekly goal progress — not completed",
+          }),
+        });
+        const body = (await res.json()) as { error?: string };
+        if (!res.ok) throw new Error(body.error ?? "Dismiss failed");
+      }
 
       const dismissed = readDismissedIds(personId);
-      dismissed.add(candidate.id);
+      dismissed.add(earlySignal ? earlyDismissId(candidate.id) : candidate.id);
       writeDismissedIds(personId, dismissed);
 
       setNeedsConfirm((prev) => prev.filter((c) => c.id !== candidate.id));
-      setMessage(`Dismissed ${candidate.label} on ${candidate.caseNumber}.`);
+      setMessage(
+        earlySignal
+          ? `Hid early signal on ${candidate.caseNumber}. It will be flagged again when complete.`
+          : `Dismissed ${candidate.label} on ${candidate.caseNumber}.`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Dismiss failed");
     } finally {
@@ -211,8 +234,18 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
       <CardContent className="space-y-3">
         {applied.length > 0 ? (
           <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
-            Auto-completed (no verification):{" "}
-            {applied.map((a) => `${a.kind} ${a.caseNumber}`).join(", ")}
+            {message ??
+              `Marked done: ${applied
+                .map((a) =>
+                  a.kind === "lit_scheduled"
+                    ? `Schedule Lit Event ${a.caseNumber}`
+                    : `${a.kind} ${a.caseNumber}`,
+                )
+                .join(", ")}`}
+          </div>
+        ) : message ? (
+          <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
+            {message}
           </div>
         ) : null}
 
@@ -310,7 +343,9 @@ export function AutoProgressPanel({ role, personId, weekStart }: Props) {
           );
         })}
 
-        {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
+        {message && applied.length === 0 ? (
+          <p className="text-sm text-emerald-700">{message}</p>
+        ) : null}
         {error ? <p className="text-sm text-rose-700">{error}</p> : null}
       </CardContent>
     </Card>

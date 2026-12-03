@@ -311,6 +311,54 @@ describe("auto-progress", () => {
     assert.equal(candidates.filter((c) => c.kind === "lit_scheduled").length, 0);
   });
 
+  it("does not auto-complete the same Schedule Lit item for multiple DF creates", () => {
+    const planned = deliverable({
+      id: "d-sched",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "committed",
+    });
+    const makeEvent = (id: string): DocketFlowScheduledEvent => ({
+      id,
+      caseId: "c1",
+      title: "Mediation",
+      date: "2026-12-05",
+      deadlineEndDate: null,
+      startDateTime: null,
+      endDateTime: null,
+      category: null,
+      eventKind: "mediation",
+      scheduleKind: "meeting",
+      included: true,
+      completed: false,
+      calendarOrigin: "docketflow",
+      createdAt: "2026-11-12T15:00:00.000Z",
+    });
+    const record = {
+      shared: { id: "c1", caseNumber: "1555", clientName: "Client", attorneyId: "atty", paralegalId: "para" },
+      tracker: {
+        caseStage: "Lit",
+        result: { settlementDate: null, disburseDate: null },
+        disbursements: [],
+        closedAt: null,
+        detectedStageSignals: [],
+      },
+    } as unknown as CaseRecord;
+
+    const { autoCompletes, candidates } = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-11-10",
+      records: [record],
+      deliverables: [planned],
+      commitments: [],
+      eventsByCaseId: { c1: [makeEvent("ev-a"), makeEvent("ev-b"), makeEvent("ev-c")] },
+    });
+
+    assert.equal(autoCompletes.length, 1);
+    assert.equal(autoCompletes[0]?.deliverableId, "d-sched");
+    assert.equal(candidates.filter((c) => c.kind === "lit_scheduled").length, 2);
+  });
+
   it("parses DocketFlow epoch-ms createdAt for scheduling credit", () => {
     const event: DocketFlowScheduledEvent = {
       id: "ev-epoch",

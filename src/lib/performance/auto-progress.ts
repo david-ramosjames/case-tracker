@@ -226,15 +226,18 @@ function matchDeliverable(input: {
   personId: string;
   role: "attorney" | "paralegal";
   docketEventId?: string | null;
+  /** Skip deliverables already claimed this sync (avoids one plan item matching many DF creates). */
+  excludeIds?: Set<string>;
 }) {
   const personMatch = (d: PerformanceDeliverable) =>
     input.role === "attorney" ? d.attorneyUserId === input.personId : d.assigneeUserId === input.personId;
+  const available = (d: PerformanceDeliverable) =>
+    !input.excludeIds?.has(d.id) && personMatch(d) && input.types.includes(d.deliverableType);
 
   if (input.docketEventId) {
     const byEvent = input.open.find(
       (d) =>
-        personMatch(d) &&
-        input.types.includes(d.deliverableType) &&
+        available(d) &&
         (d.docketEventId === input.docketEventId || d.identityKey === `docket:${input.docketEventId}`),
     );
     if (byEvent) return byEvent;
@@ -243,8 +246,7 @@ function matchDeliverable(input: {
   return (
     input.open.find(
       (d) =>
-        personMatch(d) &&
-        input.types.includes(d.deliverableType) &&
+        available(d) &&
         ((input.caseId && d.caseId === input.caseId) ||
           d.caseNumber.toLowerCase() === input.caseNumber.toLowerCase()),
     ) ?? null
@@ -495,6 +497,7 @@ export function buildAutoProgress(input: {
           personId: input.personId,
           role: "paralegal",
           docketEventId: event.id,
+          excludeIds: doneKeys,
         });
         // Matched Schedule Lit Event → auto-complete when DF event is created.
         if (matched) {
