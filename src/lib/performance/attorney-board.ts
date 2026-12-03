@@ -412,19 +412,27 @@ export function buildAttorneyBoardBuckets(input: {
 
   const sortFinished = (a: PerformanceDeliverable, b: PerformanceDeliverable) =>
     (b.completedAt ?? "").localeCompare(a.completedAt ?? "");
-  const sortPlanned = (a: PerformanceDeliverable, b: PerformanceDeliverable) =>
-    (a.plannedDate ?? a.createdAt ?? "").localeCompare(b.plannedDate ?? b.createdAt ?? "");
+  const sortByExpectedCompletion = (a: PerformanceDeliverable, b: PerformanceDeliverable) => {
+    const aDate = a.requestedCompletionDate ?? a.plannedDate ?? a.createdAt ?? "";
+    const bDate = b.requestedCompletionDate ?? b.plannedDate ?? b.createdAt ?? "";
+    if (aDate !== bDate) {
+      if (!aDate) return 1;
+      if (!bDate) return -1;
+      return aDate.localeCompare(bDate);
+    }
+    return (a.caseNumber || "").localeCompare(b.caseNumber || "", undefined, { numeric: true });
+  };
   const sortCommitted = (a: PerformanceDeliverable, b: PerformanceDeliverable) => {
-    const aDone = a.workflowStatus === "done" ? 1 : 0;
-    const bDone = b.workflowStatus === "done" ? 1 : 0;
+    const aDone = a.workflowStatus === "done" ? 0 : 1;
+    const bDone = b.workflowStatus === "done" ? 0 : 1;
     if (aDone !== bDone) return aDone - bDone;
-    return sortPlanned(a, b);
+    return sortByExpectedCompletion(a, b);
   };
 
   return {
     finished: dedupeById(finished).sort(sortFinished),
     committed: dedupeById(committed).sort(sortCommitted),
-    backlog: dedupeById(backlog).sort(sortPlanned),
+    backlog: dedupeById(backlog).sort(sortByExpectedCompletion),
   };
 }
 
@@ -522,19 +530,27 @@ export function buildParalegalBoardBuckets(input: {
 
   const sortFinished = (a: PerformanceDeliverable, b: PerformanceDeliverable) =>
     (b.completedAt ?? b.createdAt ?? "").localeCompare(a.completedAt ?? a.createdAt ?? "");
-  const sortPlanned = (a: PerformanceDeliverable, b: PerformanceDeliverable) =>
-    (a.plannedDate ?? a.createdAt ?? "").localeCompare(b.plannedDate ?? b.createdAt ?? "");
+  const sortByExpectedCompletion = (a: PerformanceDeliverable, b: PerformanceDeliverable) => {
+    const aDate = a.requestedCompletionDate ?? a.plannedDate ?? a.createdAt ?? "";
+    const bDate = b.requestedCompletionDate ?? b.plannedDate ?? b.createdAt ?? "";
+    if (aDate !== bDate) {
+      if (!aDate) return 1;
+      if (!bDate) return -1;
+      return aDate.localeCompare(bDate);
+    }
+    return (a.caseNumber || "").localeCompare(b.caseNumber || "", undefined, { numeric: true });
+  };
   const sortCommitted = (a: PerformanceDeliverable, b: PerformanceDeliverable) => {
-    const aDone = a.workflowStatus === "done" ? 1 : 0;
-    const bDone = b.workflowStatus === "done" ? 1 : 0;
+    const aDone = a.workflowStatus === "done" ? 0 : 1;
+    const bDone = b.workflowStatus === "done" ? 0 : 1;
     if (aDone !== bDone) return aDone - bDone;
-    return sortPlanned(a, b);
+    return sortByExpectedCompletion(a, b);
   };
 
   return {
     finished: dedupeById(finished).sort(sortFinished),
     committed: dedupeById(committed).sort(sortCommitted),
-    backlog: dedupeById(backlog).sort(sortPlanned),
+    backlog: dedupeById(backlog).sort(sortByExpectedCompletion),
   };
 }
 

@@ -570,7 +570,7 @@ export function PerformanceSettingsView({
         <CardHeader>
           <CardTitle>Firm weekly activity goals</CardTitle>
           <CardDescription>
-            Team rollup targets (DS OUT, Lawsuit, Discovery, …). Saving closes prior open goals and applies from the
+            Team rollup targets (Demands, Lawsuit, Discovery, …). Saving closes prior open goals and applies from the
             effective Monday forward — past weeks keep their old targets.
           </CardDescription>
         </CardHeader>

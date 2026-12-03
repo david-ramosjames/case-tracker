@@ -306,12 +306,13 @@ export function TeamView({
                       return (
                         <TableCell
                           key={metric.key}
-                          className={cn("text-center tabular-nums", cellClass(status), row.isVacant && "opacity-50")}
+                          className={cn(
+                            "text-center tabular-nums font-semibold",
+                            cellClass(status),
+                            row.isVacant && "opacity-50",
+                          )}
                         >
-                          <div className="font-semibold">{formatMetricValue(actual)}</div>
-                          {!row.isVacant ? (
-                            <div className="text-[10px] font-normal opacity-70">/{metric.goal}</div>
-                          ) : null}
+                          {formatMetricValue(actual)}
                         </TableCell>
                       );
                     })}
@@ -370,15 +371,12 @@ export function TeamView({
                       ))}
                       <TableCell
                         className={cn(
-                          "text-center tabular-nums",
+                          "text-center tabular-nums font-semibold",
                           cellClass(litStatus),
                           row.isVacant && "opacity-50",
                         )}
                       >
-                        <div className="font-semibold">{formatMetricValue(row.attorneyLitTotal)}</div>
-                        {!row.isVacant ? (
-                          <div className="text-[10px] font-normal opacity-70">/{PAIR_ATTORNEY_LIT_GOAL}</div>
-                        ) : null}
+                        {formatMetricValue(row.attorneyLitTotal)}
                       </TableCell>
                     </TableRow>
                   );

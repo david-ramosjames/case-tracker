@@ -82,7 +82,7 @@ type CaseOption = {
 
 type Props = {
   mode?: "paralegal" | "attorney";
-  /** identify = entry form + new this week; board = full Finished/Committed/In progress lists */
+  /** identify = entry form + new this week; board = Committed + In progress lists */
   panel?: "identify" | "board";
   initialDeliverables: PerformanceDeliverable[];
   initialCommitments: PerformanceCommitment[];
@@ -165,9 +165,8 @@ function boardSubtypeLabel(d: PerformanceDeliverable): string | null {
 
 function statusLabel(
   d: PerformanceDeliverable,
-  mode: "finished" | "thisWeek" | "backlog",
+  mode: "thisWeek" | "backlog",
 ) {
-  if (mode === "finished") return d.completedAt?.slice(0, 10) ?? "—";
   if (mode === "thisWeek" && d.workflowStatus === "done") return "Done";
   if (d.workflowStatus === "backlog") return "In progress";
   if (d.workflowStatus === "committed") return "This week";
@@ -183,8 +182,13 @@ type BoardColKey =
   | "caseNumber"
   | "client"
   | "started"
+  | "expectedCompletion"
   | "status"
   | "notes";
+
+function expectedCompletionYmd(d: PerformanceDeliverable) {
+  return d.requestedCompletionDate ?? d.plannedDate ?? null;
+}
 
 function inWeek(ymd: string | null | undefined, weekStart: string) {
   const day = asYmdPrefix(ymd);
@@ -192,8 +196,24 @@ function inWeek(ymd: string | null | undefined, weekStart: string) {
   return day >= weekStart && day <= weekEndFromStart(weekStart);
 }
 
-function lastWeekCompletedAt(lastWeekStart: string) {
-  return `${weekEndFromStart(lastWeekStart)}T18:00:00.000Z`;
+/** Expected completion date soonest → furthest (missing dates last). */
+function compareByExpectedCompletionDate(a: PerformanceDeliverable, b: PerformanceDeliverable) {
+  const aDate = expectedCompletionYmd(a) ?? "";
+  const bDate = expectedCompletionYmd(b) ?? "";
+  if (aDate !== bDate) {
+    if (!aDate) return 1;
+    if (!bDate) return -1;
+    return aDate.localeCompare(bDate);
+  }
+  return (a.caseNumber || "").localeCompare(b.caseNumber || "", undefined, { numeric: true });
+}
+
+/** Done first, then expected completion date soonest → furthest. */
+function compareCommittedThisWeek(a: PerformanceDeliverable, b: PerformanceDeliverable) {
+  const aDone = a.workflowStatus === "done" ? 0 : 1;
+  const bDone = b.workflowStatus === "done" ? 0 : 1;
+  if (aDone !== bDone) return aDone - bDone;
+  return compareByExpectedCompletionDate(a, b);
 }
 
 export function MyWorkView({
@@ -279,10 +299,10 @@ export function MyWorkView({
   /** Hidden synthetic DocketFlow rows after Remove (until refresh rebuilds buckets). */
   const [hiddenSyntheticIds, setHiddenSyntheticIds] = useState<Set<string>>(() => new Set());
   const [boardSort, setBoardSort] = useState<
-    Partial<Record<"finished" | "thisWeek" | "backlog", { key: BoardColKey; dir: "asc" | "desc" }>>
+    Partial<Record<"thisWeek" | "backlog", { key: BoardColKey; dir: "asc" | "desc" }>>
   >({});
   const [boardFilter, setBoardFilter] = useState<
-    Partial<Record<"finished" | "thisWeek" | "backlog", Partial<Record<BoardColKey, string>>>>
+    Partial<Record<"thisWeek" | "backlog", Partial<Record<BoardColKey, string>>>>
   >({});
 
   // PersonSwitcher uses client navigation; remount isn't guaranteed — reset board when person changes.
@@ -325,38 +345,22 @@ export function MyWorkView({
     return deliverables.filter(isVisibleOnParalegalBoard);
   }, [deliverables, isAttorney]);
 
-  const finishedLastWeek = useMemo(() => {
-    const rows = boardBuckets
-      ? boardBuckets.finished
-      : boardDeliverables
-          .filter((d) => d.workflowStatus === "done" && inWeek(d.completedAt, lastWeekStart))
-          .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""));
-    return rows.filter((d) => !hiddenSyntheticIds.has(d.id));
-  }, [boardBuckets, boardDeliverables, lastWeekStart, hiddenSyntheticIds]);
-
   const thisWeekCommitted = useMemo(() => {
     const rows = boardBuckets
       ? boardBuckets.committed
-      : boardDeliverables
-          .filter((d) => {
-            if (d.workflowStatus !== "committed" && d.workflowStatus !== "done") return false;
-            const commitment = commitmentByDeliverable.get(d.id);
-            return commitment?.weekStart === weekStart;
-          })
-          .sort((a, b) => {
-            const aDone = a.workflowStatus === "done" ? 1 : 0;
-            const bDone = b.workflowStatus === "done" ? 1 : 0;
-            if (aDone !== bDone) return aDone - bDone;
-            return (a.caseNumber || "").localeCompare(b.caseNumber || "", undefined, { numeric: true });
-          });
-    return rows.filter((d) => !hiddenSyntheticIds.has(d.id));
+      : boardDeliverables.filter((d) => {
+          if (d.workflowStatus !== "committed" && d.workflowStatus !== "done") return false;
+          const commitment = commitmentByDeliverable.get(d.id);
+          return commitment?.weekStart === weekStart;
+        });
+    return rows.filter((d) => !hiddenSyntheticIds.has(d.id)).sort(compareCommittedThisWeek);
   }, [boardBuckets, boardDeliverables, commitmentByDeliverable, weekStart, hiddenSyntheticIds]);
 
   const backlog = useMemo(() => {
     const rows = boardBuckets
       ? boardBuckets.backlog
       : boardDeliverables.filter((d) => d.workflowStatus === "backlog");
-    return rows.filter((d) => !hiddenSyntheticIds.has(d.id));
+    return rows.filter((d) => !hiddenSyntheticIds.has(d.id)).sort(compareByExpectedCompletionDate);
   }, [boardBuckets, boardDeliverables, hiddenSyntheticIds]);
 
   const newEntriesThisWeek = useMemo(
@@ -429,7 +433,7 @@ export function MyWorkView({
     try {
       if (!form.caseId) throw new Error("Select a case.");
       if (!form.requestedCompletionDate) {
-        throw new Error("Enter a requested date — it decides this week vs in progress.");
+        throw new Error("Enter an expected completion date — it decides this week vs in progress.");
       }
       const selected = caseOptions.find((c) => c.id === form.caseId);
       const fields = resolveCreateFields();
@@ -710,7 +714,7 @@ export function MyWorkView({
     }
   }
 
-  async function complete(id: string, asLastWeek = false) {
+  async function complete(id: string) {
     setBusyId(id);
     setError(null);
     try {
@@ -720,7 +724,7 @@ export function MyWorkView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           commitmentId: commitment?.id ?? null,
-          completedAt: asLastWeek ? lastWeekCompletedAt(lastWeekStart) : null,
+          completedAt: null,
         }),
       });
       const body = (await res.json()) as { deliverable?: PerformanceDeliverable; error?: string };
@@ -739,11 +743,11 @@ export function MyWorkView({
 
   function renderWorkTable(
     rows: PerformanceDeliverable[],
-    mode: "finished" | "thisWeek" | "backlog",
+    mode: "thisWeek" | "backlog",
   ) {
     const sort = boardSort[mode];
     const filters = boardFilter[mode] ?? {};
-    const colCount = 8 + (showTypeCol ? 1 : 0) + (showSubtypeCol ? 1 : 0) + 1;
+    const colCount = 9 + (showTypeCol ? 1 : 0) + (showSubtypeCol ? 1 : 0) + 1;
 
     function cellValue(d: PerformanceDeliverable, key: BoardColKey): string {
       switch (key) {
@@ -768,6 +772,8 @@ export function MyWorkView({
           if (ageDays == null) return startYmd ?? "";
           return startYmd ? `${ageDays}d · ${startYmd}` : `${ageDays}d`;
         }
+        case "expectedCompletion":
+          return expectedCompletionYmd(d) ?? "";
         case "status":
           return statusLabel(d, mode);
         case "notes":
@@ -806,6 +812,7 @@ export function MyWorkView({
         "caseNumber",
         "client",
         "started",
+        "expectedCompletion",
         "status",
         "notes",
       ];
@@ -834,6 +841,17 @@ export function MyWorkView({
         const aDays = daysSinceStarted(a) ?? -1;
         const bDays = daysSinceStarted(b) ?? -1;
         return sort.dir === "asc" ? aDays - bDays : bDays - aDays;
+      }
+      if (sort.key === "expectedCompletion") {
+        const aDate = expectedCompletionYmd(a) ?? "";
+        const bDate = expectedCompletionYmd(b) ?? "";
+        if (aDate !== bDate) {
+          if (!aDate) return sort.dir === "asc" ? 1 : -1;
+          if (!bDate) return sort.dir === "asc" ? -1 : 1;
+          const cmp = aDate.localeCompare(bDate);
+          return sort.dir === "asc" ? cmp : -cmp;
+        }
+        return 0;
       }
       if (sort.key === "caseNumber") {
         const cmp = (a.caseNumber || "").localeCompare(b.caseNumber || "", undefined, { numeric: true });
@@ -900,24 +918,21 @@ export function MyWorkView({
 
     return (
       <div className="space-y-2">
-        <Table className="table-fixed w-full min-w-[72rem]">
+        <Table className="table-fixed w-full [&_th]:px-2 [&_td]:px-2 [&_td]:py-2.5">
           <TableHeader>
             <TableRow>
-              <SortHead col="paralegal" label="Paralegal" className="w-[8rem]" />
-              <SortHead col="attorney" label="Attorney" className="w-[8rem]" />
-              <SortHead col="category" label="Category" className="w-[9rem]" />
-              {showTypeCol ? <SortHead col="type" label="Type" className="w-[7rem]" /> : null}
-              {showSubtypeCol ? <SortHead col="subtype" label="Subtype" className="w-[7rem]" /> : null}
-              <SortHead col="caseNumber" label="Case #" className="w-[6rem]" />
-              <SortHead col="client" label="Client" className="w-[9rem]" />
-              <SortHead col="started" label="Start / Days" className="w-[6.5rem]" />
-              <SortHead
-                col="status"
-                label={mode === "finished" ? "Complete date" : "Status"}
-                className="w-[7.5rem]"
-              />
-              <SortHead col="notes" label="Notes" className="w-[12rem]" />
-              <TableHead className="h-auto w-[14rem] align-top" />
+              <SortHead col="paralegal" label="Paralegal" className="w-[7%]" />
+              <SortHead col="attorney" label="Attorney" className="w-[8%]" />
+              <SortHead col="category" label="Category" className="w-[10%]" />
+              {showTypeCol ? <SortHead col="type" label="Type" className="w-[7%]" /> : null}
+              {showSubtypeCol ? <SortHead col="subtype" label="Subtype" className="w-[7%]" /> : null}
+              <SortHead col="caseNumber" label="Case #" className="w-[5%]" />
+              <SortHead col="client" label="Client" className="w-[9%]" />
+              <SortHead col="started" label="Start / Days" className="w-[5.5%]" />
+              <SortHead col="expectedCompletion" label="Expected Completion" className="w-[7%]" />
+              <SortHead col="status" label="Status" className="w-[6.5%]" />
+              <SortHead col="notes" label="Notes" className="w-[10%]" />
+              <TableHead className="h-auto w-[11.5rem] align-top" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -926,7 +941,6 @@ export function MyWorkView({
               const ageDays = daysSinceStarted(d);
               const isDoneThisWeek = mode === "thisWeek" && d.workflowStatus === "done";
               const canAct =
-                mode !== "finished" &&
                 !isDoneThisWeek &&
                 !isSyntheticBoardDeliverable(d.id) &&
                 (d.workflowStatus === "backlog" || d.workflowStatus === "committed");
@@ -942,34 +956,38 @@ export function MyWorkView({
                     isHold ? "bg-amber-50/90" : isDoneThisWeek ? "bg-emerald-50/40" : undefined
                   }
                 >
-                  <TableCell className="whitespace-nowrap">
+                  <TableCell className="truncate" title={d.assigneeUserId ? nameById[d.assigneeUserId] : undefined}>
                     {d.assigneeUserId ? nameById[d.assigneeUserId] ?? "—" : "—"}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">
+                  <TableCell className="truncate" title={d.attorneyUserId ? nameById[d.attorneyUserId] : undefined}>
                     {d.attorneyUserId ? nameById[d.attorneyUserId] ?? "—" : "—"}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="truncate">
                     <div
                       className={cn(
-                        "flex flex-wrap items-center gap-1.5 font-medium",
+                        "flex items-center gap-1.5 font-medium",
                         isDoneThisWeek && "text-muted-foreground line-through",
                       )}
                     >
                       {isHold ? (
-                        <Badge variant="outline" className="border-amber-500 bg-amber-100 text-amber-950">
+                        <Badge variant="outline" className="shrink-0 border-amber-500 bg-amber-100 text-amber-950">
                           HOLD
                         </Badge>
                       ) : null}
-                      <span>{category}</span>
+                      <span className="truncate">{category}</span>
                     </div>
                   </TableCell>
                   {showTypeCol ? (
-                    <TableCell className="text-xs text-muted-foreground">{typeText ?? "—"}</TableCell>
+                    <TableCell className="truncate text-xs text-muted-foreground" title={typeText ?? undefined}>
+                      {typeText ?? "—"}
+                    </TableCell>
                   ) : null}
                   {showSubtypeCol ? (
-                    <TableCell className="text-xs text-muted-foreground">{subtypeText ?? "—"}</TableCell>
+                    <TableCell className="truncate text-xs text-muted-foreground" title={subtypeText ?? undefined}>
+                      {subtypeText ?? "—"}
+                    </TableCell>
                   ) : null}
-                  <TableCell>
+                  <TableCell className="truncate">
                     {d.caseId ? (
                       <Link className="font-medium text-pink-700 hover:underline" href={`/cases/${d.caseId}`}>
                         {d.caseNumber}
@@ -978,21 +996,24 @@ export function MyWorkView({
                       d.caseNumber
                     )}
                   </TableCell>
-                  <TableCell>{d.clientNameSnapshot ?? "—"}</TableCell>
-                  <TableCell className="whitespace-nowrap text-xs" title={startYmd ?? undefined}>
+                  <TableCell className="truncate" title={d.clientNameSnapshot ?? undefined}>
+                    {d.clientNameSnapshot ?? "—"}
+                  </TableCell>
+                  <TableCell className="text-xs" title={startYmd ?? undefined}>
                     {ageDays != null ? (
                       <>
                         <div className="font-medium tabular-nums">{ageDays}d</div>
-                        <div className="text-muted-foreground">{startYmd}</div>
+                        <div className="truncate text-muted-foreground">{startYmd}</div>
                       </>
                     ) : (
                       "—"
                     )}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap text-xs">
-                    {mode === "finished" ? (
-                      d.completedAt?.slice(0, 10) ?? "—"
-                    ) : isDoneThisWeek ? (
+                  <TableCell className="whitespace-nowrap text-xs tabular-nums">
+                    {expectedCompletionYmd(d) ?? "—"}
+                  </TableCell>
+                  <TableCell className="text-xs">
+                    {isDoneThisWeek ? (
                       <Badge variant="success" className="gap-1">
                         <Check className="h-3 w-3" aria-hidden />
                         Done
@@ -1007,7 +1028,7 @@ export function MyWorkView({
                       </Badge>
                     )}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="max-w-0">
                     {isEditingNotes ? (
                       <Input
                         autoFocus
@@ -1039,13 +1060,13 @@ export function MyWorkView({
                         {d.notes ?? <span className="text-muted-foreground">Add notes…</span>}
                       </button>
                     ) : (
-                      <span className="truncate text-xs" title={d.notes ?? undefined}>
+                      <span className="block truncate text-xs" title={d.notes ?? undefined}>
                         {d.notes ?? "—"}
                       </span>
                     )}
                   </TableCell>
                   <TableCell>
-                    {mode !== "finished" && isSyntheticBoardDeliverable(d.id) ? (
+                    {isSyntheticBoardDeliverable(d.id) ? (
                       <div className="flex flex-col items-start gap-1">
                         <span className="text-xs text-muted-foreground">
                           {d.id.startsWith("docket:")
@@ -1055,10 +1076,10 @@ export function MyWorkView({
                               : "Case Tracker"}
                         </span>
                         {d.id.startsWith("docket:") ? (
-                          <div className="grid w-[12.5rem] grid-cols-2 gap-1">
+                          <div className="grid w-full grid-cols-2 gap-1">
                             <Button
                               size="sm"
-                              className="h-8 px-2 text-xs"
+                              className="h-7 px-1.5 text-xs"
                               disabled={busyId === d.id}
                               onClick={() => void confirmSyntheticDocket(d)}
                             >
@@ -1067,7 +1088,7 @@ export function MyWorkView({
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-8 px-2 text-xs"
+                              className="h-7 px-1.5 text-xs"
                               disabled={busyId === d.id}
                               onClick={() => void removeSyntheticDocket(d)}
                             >
@@ -1075,12 +1096,12 @@ export function MyWorkView({
                             </Button>
                           </div>
                         ) : d.id.startsWith("disbursement-plan:") ? (
-                          <div className="grid w-[12.5rem] grid-cols-2 gap-1">
+                          <div className="grid w-full grid-cols-2 gap-1">
                             {d.workflowStatus === "committed" ? (
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-8 px-2 text-xs"
+                                className="h-7 px-1.5 text-xs"
                                 disabled={busyId === d.id}
                                 onClick={() => void updateDisbursementPlan(d, "Next Week")}
                               >
@@ -1090,7 +1111,7 @@ export function MyWorkView({
                               <Button
                                 size="sm"
                                 variant="outline"
-                                className="h-8 px-2 text-xs"
+                                className="h-7 px-1.5 text-xs"
                                 disabled={busyId === d.id}
                                 onClick={() => void updateDisbursementPlan(d, "This Week")}
                               >
@@ -1102,10 +1123,10 @@ export function MyWorkView({
                       </div>
                     ) : null}
                     {canAct ? (
-                      <div className="grid w-[12.5rem] grid-cols-2 gap-1">
+                      <div className="grid w-full grid-cols-2 gap-1">
                         <Button
                           size="sm"
-                          className="h-8 px-2 text-xs"
+                          className="h-7 px-1.5 text-xs"
                           disabled={busyId === d.id}
                           onClick={() => void complete(d.id)}
                         >
@@ -1114,7 +1135,7 @@ export function MyWorkView({
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-8 px-2 text-xs"
+                          className="h-7 px-1.5 text-xs"
                           disabled={busyId === d.id || isEditingNotes}
                           onClick={() => startEditNotes(d)}
                         >
@@ -1124,7 +1145,7 @@ export function MyWorkView({
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-8 px-2 text-xs"
+                            className="h-7 px-1.5 text-xs"
                             disabled={busyId === d.id}
                             onClick={() => void commit(d.id)}
                           >
@@ -1134,7 +1155,7 @@ export function MyWorkView({
                           <Button
                             size="sm"
                             variant="outline"
-                            className="h-8 px-2 text-xs"
+                            className="h-7 px-1.5 text-xs"
                             disabled={busyId === d.id}
                             onClick={() => void moveToInProgress(d.id)}
                           >
@@ -1144,7 +1165,7 @@ export function MyWorkView({
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-8 px-2 text-xs"
+                          className="h-7 px-1.5 text-xs"
                           disabled={busyId === d.id}
                           onClick={() => void cancelItem(d.id)}
                         >
@@ -1269,7 +1290,7 @@ export function MyWorkView({
         ) : null}
         <label className="space-y-1 text-sm">
           <span className="inline-flex items-center gap-1.5 font-medium">
-            Requested date
+            Expected Completion Date
             <span
               className="inline-flex text-muted-foreground"
               title="Required. A date in the current week commits the item for this week; a later date puts it in progress for future weeks."
@@ -1365,8 +1386,8 @@ export function MyWorkView({
             <CardHeader>
               <CardTitle>New entries this week</CardTitle>
               <CardDescription>
-                Items identified on this board during the week of {weekStart}. Full Finished / Committed / In
-                progress lists live on the Paralegal and Attorney tabs.
+                Items identified on this board during the week of {weekStart}. Committed and In progress lists
+                live on the Paralegal and Attorney tabs.
               </CardDescription>
             </CardHeader>
             <CardContent className="overflow-x-auto">
@@ -1417,25 +1438,11 @@ export function MyWorkView({
 
           <Card>
             <CardHeader>
-              <CardTitle>Finished last week</CardTitle>
-              <CardDescription>
-                {boardBuckets && isAttorney
-                  ? `Week of ${lastWeekStart} (${formatWeekRangeLabel(lastWeekStart)}) — shared completed work, plus verified lit events and settlements (attorney-only).`
-                  : boardBuckets
-                    ? `Week of ${lastWeekStart} (${formatWeekRangeLabel(lastWeekStart)}) — completed work, plus lit events scheduled in DocketFlow last week (attendance events only; any event date).`
-                    : `Week of ${lastWeekStart} (${formatWeekRangeLabel(lastWeekStart)}) — bring this list to the Monday 9:30 check. Pair totals roll up on Team.`}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="overflow-x-auto">{renderWorkTable(finishedLastWeek, "finished")}</CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
               <CardTitle>Committed for this week</CardTitle>
               <CardDescription>
                 {boardBuckets && isAttorney
-                  ? "Lit events on the DocketFlow calendar this week, plus settlements dated or committed this week."
-                  : "Work expected this week (manual commitments only) — completed items stay listed with a check."}
+                  ? "Lit events on the DocketFlow calendar this week, plus settlements dated or committed this week. Switch weeks above to review prior deliveries."
+                  : "Work expected this week (manual commitments only) — completed items stay listed with a check. Switch weeks above to review prior deliveries."}
               </CardDescription>
             </CardHeader>
             <CardContent className="overflow-x-auto">{renderWorkTable(thisWeekCommitted, "thisWeek")}</CardContent>
