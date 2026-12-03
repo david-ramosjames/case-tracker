@@ -53,6 +53,7 @@ import { deriveFeePercentFromSettlement } from "@/lib/fee-percent";
 import { deriveCaseStatusFromTracker, applyOpenSettledTrackerFallback, isCaseFullyDisbursed } from "@/lib/case-status";
 import { EMPTY_LITIGATION_EVENTS } from "@/lib/litigation-events";
 import { mapCaseEventRows, pickNextScheduledEvents } from "@/lib/docketflow/case-events";
+import { ymdToUtcEpochMs } from "@/lib/performance/weeks";
 import { coerceDisbursementPlan } from "@/lib/results-workflow-ui";
 import {
   type ActivityLogEntry,
@@ -554,9 +555,14 @@ export async function listDocketFlowCaseEventsForCases(input: {
       let query = client.from("case_events").select(CASE_EVENT_COLUMNS).in("case_id", chunk);
       if (input.dateFrom) query = query.gte("date", input.dateFrom);
       if (input.dateTo) query = query.lte("date", input.dateTo);
-      if (input.createdFrom) query = query.gte("created_at", `${input.createdFrom}T00:00:00.000Z`);
+      // DocketFlow stores created_at as epoch milliseconds (bigint), not timestamptz.
+      if (input.createdFrom) {
+        const fromMs = ymdToUtcEpochMs(input.createdFrom);
+        if (fromMs != null) query = query.gte("created_at", fromMs);
+      }
       if (input.createdToExclusive) {
-        query = query.lt("created_at", `${input.createdToExclusive}T00:00:00.000Z`);
+        const toMs = ymdToUtcEpochMs(input.createdToExclusive);
+        if (toMs != null) query = query.lt("created_at", toMs);
       }
       const { data, error } = await query.order("date", { ascending: true }).order("id", { ascending: true });
       if (error) throw error;

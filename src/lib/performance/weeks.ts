@@ -83,9 +83,40 @@ export function formatYmd(year: number, month: number, day: number) {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+/**
+ * DocketFlow `case_events.created_at` is epoch milliseconds (number or digit string).
+ * Convert to ISO when recognized; leave ordinary date strings alone.
+ */
+export function epochMsToIso(value: unknown): string | null {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const ms = value > 0 && value < 1e11 ? value * 1000 : value;
+    if (ms < 1e11) return null;
+    const d = new Date(ms);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!/^\d{11,}$/.test(trimmed)) return null;
+    const n = Number(trimmed);
+    if (!Number.isFinite(n) || n < 1e11) return null;
+    const d = new Date(n);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  return null;
+}
+
+/** YYYY-MM-DD → UTC midnight epoch ms (for DocketFlow created_at filters). */
+export function ymdToUtcEpochMs(ymd: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
+  const ms = Date.parse(`${ymd}T00:00:00.000Z`);
+  return Number.isFinite(ms) ? ms : null;
+}
+
 /** Coerce Date / string / null into text safe for .slice / comparisons. */
 export function asDateText(value: unknown): string {
   if (value == null) return "";
+  const fromEpoch = epochMsToIso(value);
+  if (fromEpoch) return fromEpoch;
   if (typeof value === "string") return value;
   if (value instanceof Date && !Number.isNaN(value.getTime())) return value.toISOString();
   return String(value);

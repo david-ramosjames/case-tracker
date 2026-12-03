@@ -73,27 +73,26 @@ export async function POST(request: Request) {
     for (const id of caseIds) eventsByCaseId[id] = [];
 
     // Batch-load events across the lookback window (event date OR created_at).
-    try {
-      const [byDate, byCreated] = await Promise.all([
-        listDocketFlowCaseEventsForCases({
-          caseIds,
-          dateFrom: signalSince,
-          dateTo: weekEnd,
-        }),
-        listDocketFlowCaseEventsForCases({
-          caseIds,
-          createdFrom: signalSince,
-          createdToExclusive: nextWeekStart,
-        }),
-      ]);
-      const seen = new Set<string>();
-      for (const event of [...byDate, ...byCreated]) {
-        if (!event.caseId || seen.has(event.id)) continue;
-        seen.add(event.id);
-        (eventsByCaseId[event.caseId] ??= []).push(event);
-      }
-    } catch {
-      // Leave empty — sync still returns CT-based candidates.
+    // Keep queries independent so a created_at filter issue does not wipe dated events.
+    const [byDateResult, byCreatedResult] = await Promise.allSettled([
+      listDocketFlowCaseEventsForCases({
+        caseIds,
+        dateFrom: signalSince,
+        dateTo: weekEnd,
+      }),
+      listDocketFlowCaseEventsForCases({
+        caseIds,
+        createdFrom: signalSince,
+        createdToExclusive: nextWeekStart,
+      }),
+    ]);
+    const byDate = byDateResult.status === "fulfilled" ? byDateResult.value : [];
+    const byCreated = byCreatedResult.status === "fulfilled" ? byCreatedResult.value : [];
+    const seen = new Set<string>();
+    for (const event of [...byDate, ...byCreated]) {
+      if (!event.caseId || seen.has(event.id)) continue;
+      seen.add(event.id);
+      (eventsByCaseId[event.caseId] ??= []).push(event);
     }
 
     const { candidates, autoCompletes } = buildAutoProgress({

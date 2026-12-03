@@ -342,6 +342,7 @@ export function buildAutoProgress(input: {
     if (input.role === "attorney") {
       for (const event of events) {
         if (!isLitigationCalendarEvent(event)) continue;
+        if (!event.included || event.calendarOrigin === "google_ics_mirror") continue;
         const eventDay = asYmdPrefix(event.date) || asYmdPrefix(event.startDateTime) || "";
         if (!inSignalWindow(eventDay, input.weekStart, signalSince)) continue;
         if (doneKeys.has(`docket:${event.id}`) || dismissedDocketIds.has(event.id)) continue;
@@ -481,6 +482,7 @@ export function buildAutoProgress(input: {
     if (input.role === "paralegal") {
       for (const event of events) {
         if (!isLitigationCalendarEvent(event)) continue;
+        if (!event.included || event.calendarOrigin === "google_ics_mirror") continue;
         // Scheduling credit requires DocketFlow created_at in the week (not event date).
         const createdDay = asYmdPrefix(event.createdAt) || "";
         if (!createdDay || !inSignalWindow(createdDay, input.weekStart, signalSince)) continue;
