@@ -950,17 +950,18 @@ export function MyWorkView({
         <Table className="table-fixed w-full [&_th]:px-2 [&_td]:px-2 [&_td]:py-2.5">
           <TableHeader>
             <TableRow>
-              <SortHead col="paralegal" label="Paralegal" className="w-[7%]" />
-              <SortHead col="attorney" label="Attorney" className="w-[8%]" />
-              <SortHead col="category" label="Category" className="w-[10%]" />
-              {showTypeCol ? <SortHead col="type" label="Type" className="w-[7%]" /> : null}
-              {showSubtypeCol ? <SortHead col="subtype" label="Subtype" className="w-[7%]" /> : null}
-              <SortHead col="caseNumber" label="Case #" className="w-[5%]" />
-              <SortHead col="client" label="Client" className="w-[9%]" />
-              <SortHead col="started" label="Days" className="w-[4.5%]" />
-              <SortHead col="expectedCompletion" label="Expected Completion" className="w-[7%]" />
-              <SortHead col="status" label="Status" className="w-[6.5%]" />
-              <SortHead col="notes" label="Notes" className="w-[18%]" />
+              {/* Fixed rem widths on compact cols; Notes has no width so it takes the leftover page room. */}
+              <SortHead col="paralegal" label="Paralegal" className="w-[7.5rem]" />
+              <SortHead col="attorney" label="Attorney" className="w-[8rem]" />
+              <SortHead col="category" label="Category" className="w-[9.5rem]" />
+              {showTypeCol ? <SortHead col="type" label="Type" className="w-[6.5rem]" /> : null}
+              {showSubtypeCol ? <SortHead col="subtype" label="Subtype" className="w-[6.5rem]" /> : null}
+              <SortHead col="caseNumber" label="Case #" className="w-[4.25rem]" />
+              <SortHead col="client" label="Client" className="w-[8.5rem]" />
+              <SortHead col="started" label="Days" className="w-[3.25rem]" />
+              <SortHead col="expectedCompletion" label="Expected Completion" className="w-[7rem]" />
+              <SortHead col="status" label="Status" className="w-[5.75rem]" />
+              <SortHead col="notes" label="Notes" />
               <TableHead className="h-auto w-[6.75rem] align-top" />
             </TableRow>
           </TableHeader>
@@ -1052,7 +1053,7 @@ export function MyWorkView({
                       </Badge>
                     )}
                   </TableCell>
-                  <TableCell className="max-w-0">
+                  <TableCell className="min-w-0 align-top">
                     {isEditingNotes ? (
                       <Input
                         autoFocus
@@ -1077,14 +1078,14 @@ export function MyWorkView({
                     ) : canAct ? (
                       <button
                         type="button"
-                        className="block w-full truncate rounded px-1 py-0.5 text-left text-xs hover:bg-slate-50"
+                        className="block w-full whitespace-normal break-words rounded px-1 py-0.5 text-left text-xs leading-snug hover:bg-slate-50"
                         title={d.notes ? `${d.notes} (click to edit)` : "Click to add notes"}
                         onClick={() => startEditNotes(d)}
                       >
                         {d.notes ?? <span className="text-muted-foreground">Add notes…</span>}
                       </button>
                     ) : (
-                      <span className="block truncate text-xs" title={d.notes ?? undefined}>
+                      <span className="block whitespace-normal break-words text-xs leading-snug" title={d.notes ?? undefined}>
                         {d.notes ?? "—"}
                       </span>
                     )}
