@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   buildAutoProgress,
   classifyLitDeliverableType,
+  classifyLitEventKind,
   isAsoCalendarEvent,
   isLitigationAttendanceEvent,
 } from "./auto-progress";
@@ -520,6 +521,7 @@ describe("auto-progress", () => {
       id: "d-sched",
       deliverableType: "lit_event_scheduled",
       workflowStatus: "backlog",
+      hearingType: "deposition",
     });
     const event: DocketFlowScheduledEvent = {
       id: "ev-new",
@@ -563,6 +565,70 @@ describe("auto-progress", () => {
     assert.equal(autoCompletes[0]?.kind, "lit_scheduled");
     assert.equal(autoCompletes[0]?.docketEventId, "ev-new");
     assert.equal(candidates.filter((c) => c.kind === "lit_scheduled").length, 0);
+  });
+
+  it("matches DF Trial create to Schedule Lit Trial, not Mediation on the same case", () => {
+    assert.equal(classifyLitEventKind("Trial - JZ", "trial"), "trial");
+    const mediation = deliverable({
+      id: "d-mediation",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "committed",
+      hearingType: "mediation",
+      caseNumber: "1520",
+      notes: "Mediation - sent 1st email [goals-import]",
+    });
+    const trial = deliverable({
+      id: "d-trial",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "committed",
+      hearingType: "trial",
+      caseNumber: "1520",
+      notes: "Trial - sent 2nd email [goals-import]",
+    });
+    const event: DocketFlowScheduledEvent = {
+      id: "ev-trial-jz",
+      caseId: "c1",
+      title: "Trial - JZ",
+      date: "2027-11-15",
+      deadlineEndDate: null,
+      startDateTime: null,
+      endDateTime: null,
+      category: "Litigation",
+      eventKind: "trial",
+      scheduleKind: "meeting",
+      included: true,
+      completed: false,
+      calendarOrigin: "docketflow",
+      createdAt: "2026-12-02T20:17:00.000Z",
+    };
+    const record = {
+      shared: { id: "c1", caseNumber: "1520", clientName: "Jesus Zuniga", attorneyId: "atty", paralegalId: "para" },
+      tracker: {
+        caseStage: "Lit",
+        result: { settlementDate: null, disburseDate: null },
+        disbursements: [],
+        closedAt: null,
+        detectedStageSignals: [],
+      },
+    } as unknown as CaseRecord;
+
+    const { autoCompletes, candidates } = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-11-30",
+      records: [record],
+      deliverables: [mediation, trial],
+      commitments: [],
+      eventsByCaseId: { c1: [event] },
+    });
+
+    assert.equal(autoCompletes.length, 1);
+    assert.equal(autoCompletes[0]?.deliverableId, "d-trial");
+    assert.equal(autoCompletes[0]?.kind, "lit_scheduled");
+    assert.equal(
+      candidates.some((c) => c.kind === "lit_scheduled" && c.docketEventId === "ev-trial-jz"),
+      false,
+    );
   });
 
   it("hides candidates that were durably dismissed", () => {

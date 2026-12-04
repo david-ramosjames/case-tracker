@@ -128,18 +128,35 @@ const LIT_COMPLETED_TYPES: PerformanceDeliverableType[] = [
   "hearing_trial",
 ];
 
-export function classifyLitDeliverableType(
+/**
+ * Schedule Lit Event Type key (hearing_type): deposition | mediation | hearing | trial.
+ * Used to match DF creates to the correct open plan row on a case.
+ */
+export function classifyLitEventKind(
   title: string | null | undefined,
   eventKind?: string | null,
-): PerformanceDeliverableType {
+): "deposition" | "mediation" | "hearing" | "trial" | null {
   const hay = `${title ?? ""} ${eventKind ?? ""}`.toLowerCase();
   if (hay.includes("depo")) return "deposition";
   if (hay.includes("mediat")) return "mediation";
   if (/\b(jury\s+)?(bench\s+)?trial\b/.test(hay) && !/\b(deadline|notice|motion|expert|limine|exchange)\b/.test(hay)) {
-    return "hearing_trial";
+    return "trial";
   }
-  if (hay.includes("hearing") || hay.includes("pretrial")) return "hearing";
-  if (hay.includes("arbitration")) return "hearing";
+  if (hay.includes("hearing") || hay.includes("pretrial") || hay.includes("arbitration")) {
+    return "hearing";
+  }
+  return null;
+}
+
+export function classifyLitDeliverableType(
+  title: string | null | undefined,
+  eventKind?: string | null,
+): PerformanceDeliverableType {
+  const kind = classifyLitEventKind(title, eventKind);
+  if (kind === "deposition") return "deposition";
+  if (kind === "mediation") return "mediation";
+  if (kind === "trial") return "hearing_trial";
+  if (kind === "hearing") return "hearing";
   return "hearing";
 }
 
@@ -257,6 +274,11 @@ function matchDeliverable(input: {
   docketEventId?: string | null;
   /** Skip deliverables already claimed this sync (avoids one plan item matching many DF creates). */
   excludeIds?: Set<string>;
+  /**
+   * When matching Schedule Lit Event, prefer this hearing_type (deposition/mediation/hearing/trial).
+   * Prevents a Trial DF create from auto-completing an open Mediation on the same case.
+   */
+  litEventKind?: string | null;
 }) {
   const personMatch = (d: PerformanceDeliverable) =>
     input.role === "attorney" ? d.attorneyUserId === input.personId : d.assigneeUserId === input.personId;
@@ -272,14 +294,26 @@ function matchDeliverable(input: {
     if (byEvent) return byEvent;
   }
 
-  return (
-    input.open.find(
-      (d) =>
-        available(d) &&
-        ((input.caseId && d.caseId === input.caseId) ||
-          d.caseNumber.toLowerCase() === input.caseNumber.toLowerCase()),
-    ) ?? null
+  const caseMatches = input.open.filter(
+    (d) =>
+      available(d) &&
+      ((input.caseId && d.caseId === input.caseId) ||
+        d.caseNumber.toLowerCase() === input.caseNumber.toLowerCase()),
   );
+  if (caseMatches.length === 0) return null;
+
+  const wantKind = input.litEventKind?.trim().toLowerCase() || null;
+  const matchingScheduleLit =
+    wantKind && input.types.includes("lit_event_scheduled") && input.types.length === 1;
+  if (matchingScheduleLit) {
+    const kindMatch = caseMatches.find((d) => (d.hearingType ?? "").trim().toLowerCase() === wantKind);
+    if (kindMatch) return kindMatch;
+    // Only fall back to rows with no Type set — never a differently typed Schedule Lit.
+    const untyped = caseMatches.find((d) => !(d.hearingType ?? "").trim());
+    return untyped ?? null;
+  }
+
+  return caseMatches[0] ?? null;
 }
 
 function settlementDateFor(record: CaseRecord) {
@@ -545,6 +579,7 @@ export function buildAutoProgress(input: {
         const createdDay = asYmdPrefix(event.createdAt) || "";
         if (!createdDay || !inSignalWindow(createdDay, input.weekStart, signalSince)) continue;
         if (doneKeys.has(`docket:${event.id}`) || dismissedDocketIds.has(event.id)) continue;
+        const litKind = classifyLitEventKind(event.title, event.eventKind);
         const matched = matchDeliverable({
           open,
           caseId: record.shared.id,
@@ -554,6 +589,7 @@ export function buildAutoProgress(input: {
           role: "paralegal",
           docketEventId: event.id,
           excludeIds: doneKeys,
+          litEventKind: litKind,
         });
         // Matched Schedule Lit Event → auto-complete when DF event is created.
         if (matched) {
@@ -585,7 +621,9 @@ export function buildAutoProgress(input: {
           stageSuggestionId: null,
           attorneyUserId: record.shared.attorneyId,
           assigneeUserId: record.shared.paralegalId,
-          reason: "DocketFlow lit event created — confirm to count as scheduled.",
+          reason: litKind
+            ? `DocketFlow ${litKind} created — confirm to count as scheduled (no matching ${litKind} plan item).`
+            : "DocketFlow lit event created — confirm to count as scheduled.",
           ...evidenceFromDocket({
             caseId: record.shared.id,
             event,
