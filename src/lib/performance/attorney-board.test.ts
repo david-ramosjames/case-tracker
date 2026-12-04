@@ -119,6 +119,33 @@ describe("buildAttorneyBoardBuckets", () => {
     assert.equal(buckets.committed.some((r) => r.id === "docket:ev-done"), false);
   });
 
+  it("puts HOLD calendar events in backlog as upcoming, never committed for confirm", () => {
+    const weekStart = "2026-11-16";
+    const lastWeekStart = "2026-11-09";
+    const personId = "atty";
+    const buckets = buildAttorneyBoardBuckets({
+      weekStart,
+      lastWeekStart,
+      personId,
+      deliverables: [],
+      commitments: [],
+      records: [record({ id: "c1", caseNumber: "100", attorneyId: personId })],
+      eventsByCaseId: {
+        c1: [
+          event({ id: "ev-hold-this", date: "2026-11-18", title: "HOLD — Mediation", caseId: "c1", eventKind: "mediation" }),
+          event({ id: "ev-hold-plus1", date: "2026-11-25", title: "Depo hold date", caseId: "c1" }),
+          event({ id: "ev-real", date: "2026-11-19", title: "Plaintiff Deposition", caseId: "c1" }),
+        ],
+      },
+    });
+
+    assert.equal(buckets.committed.some((r) => r.id === "docket:ev-hold-this"), false);
+    assert.equal(buckets.committed.some((r) => r.id === "docket:ev-hold-plus1"), false);
+    assert.equal(buckets.backlog.some((r) => r.id === "docket:ev-hold-this"), true);
+    assert.equal(buckets.backlog.some((r) => r.id === "docket:ev-hold-plus1"), true);
+    assert.equal(buckets.committed.some((r) => r.id === "docket:ev-real"), true);
+  });
+
   it("includes shared deliverables on the attorney board alongside attorney-only rows", () => {
     const weekStart = "2026-11-16";
     const lastWeekStart = "2026-11-09";

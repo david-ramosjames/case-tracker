@@ -1,4 +1,4 @@
-import { findContactForSession } from "@/lib/auth/access";
+import { findContactForSession, isAdminRole } from "@/lib/auth/access";
 import { requireSessionUser } from "@/lib/auth/session";
 import { MyWorkView } from "@/components/performance/my-work-view";
 import { canBrowsePerformancePeople } from "@/lib/performance/access";
@@ -43,6 +43,7 @@ export default async function PerformanceParalegalsPage({
   const lastWeekStart = shiftWeekStart(weekStart, -1);
   const trendSince = shiftWeekStart(weekStart, -13);
   const canBrowsePeople = canBrowsePerformancePeople(sessionUser.role);
+  const canManualComplete = isAdminRole(sessionUser.role);
 
   const paralegals = filterParalegals(users);
   let selectedPerson: AppUser | null =
@@ -169,6 +170,7 @@ export default async function PerformanceParalegalsPage({
       personSwitcherLabel="Paralegal"
       scorecard={scorecard}
       boardBuckets={boardBuckets}
+      canManualComplete={canManualComplete}
     />
   );
 }

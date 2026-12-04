@@ -75,6 +75,17 @@ function isNewBoardTask(d: PerformanceDeliverable, now = new Date()) {
   return isCreatedSinceLastMondayNoon(deliverableCreatedStamp(d), now);
 }
 
+function boardFreshnessLabel(d: PerformanceDeliverable, now = new Date()) {
+  return isNewBoardTask(d, now) ? "New" : "Carryover";
+}
+
+/** Display expected date without year (MM-DD). */
+function formatExpectedMd(ymd: string | null | undefined) {
+  if (!ymd) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd);
+  return match ? `${match[2]}-${match[3]}` : ymd;
+}
+
 /** Days from create/start until complete (finished) or today (still open). */
 function daysSinceStarted(d: PerformanceDeliverable, todayYmd = chicagoTodayYmd()) {
   const start = deliverableStartYmd(d);
@@ -114,6 +125,8 @@ type Props = {
   boardBuckets?: AttorneyBoardBuckets | null;
   /** Show ← / → week navigation (paralegal board / identify). */
   showWeekToggle?: boolean;
+  /** Admins can manually Complete; others confirm via DocketFlow / Slack. */
+  canManualComplete?: boolean;
 };
 
 type CreateDestination = "backlog" | "this_week" | "last_week";
@@ -198,6 +211,7 @@ type BoardColKey =
   | "started"
   | "expectedCompletion"
   | "status"
+  | "freshness"
   | "notes";
 
 function expectedCompletionYmd(d: PerformanceDeliverable) {
@@ -249,6 +263,7 @@ export function MyWorkView({
   scorecard = null,
   boardBuckets = null,
   showWeekToggle = false,
+  canManualComplete = false,
 }: Props) {
   const router = useRouter();
   const isAttorney = mode === "attorney";
@@ -443,21 +458,30 @@ export function MyWorkView({
     return rows.filter((d) => !hiddenSyntheticIds.has(d.id)).sort(compareByExpectedCompletionDate);
   }, [boardBuckets, boardDeliverables, hiddenSyntheticIds]);
 
-  const newEntriesThisWeek = useMemo(
-    () =>
-      boardDeliverables
-        .filter((d) => inWeek(d.identifiedAt, weekStart))
+  const identifyEntries = useMemo(() => {
+    return boardDeliverables
+      .filter((d) => {
         // Case Tracker auto-rows belong on Attorney scorecard/board — not Identify entry list.
-        .filter(
-          (d) =>
-            !(
-              d.completionSource === "system" &&
-              (d.deliverableType === "settlement" || d.deliverableType === "disbursement")
-            ),
-        )
-        .sort((a, b) => (b.identifiedAt ?? "").localeCompare(a.identifiedAt ?? "")),
-    [boardDeliverables, weekStart],
-  );
+        if (
+          d.completionSource === "system" &&
+          (d.deliverableType === "settlement" || d.deliverableType === "disbursement")
+        ) {
+          return false;
+        }
+        if (inWeek(d.identifiedAt, weekStart)) return true;
+        // Current week: also show open prior-week entries so Origin New/Carryover is useful.
+        if (!isIdentifyCurrentWeek) return false;
+        if (d.workflowStatus !== "backlog" && d.workflowStatus !== "committed") return false;
+        const identifiedDay = asYmdPrefix(d.identifiedAt) || asYmdPrefix(d.createdAt);
+        return Boolean(identifiedDay && identifiedDay < weekStart);
+      })
+      .sort((a, b) => {
+        const aNew = isNewBoardTask(a) ? 0 : 1;
+        const bNew = isNewBoardTask(b) ? 0 : 1;
+        if (aNew !== bNew) return aNew - bNew;
+        return (b.identifiedAt ?? "").localeCompare(a.identifiedAt ?? "");
+      });
+  }, [boardDeliverables, weekStart, isIdentifyCurrentWeek]);
 
   async function refresh() {
     if (!selectedPerson) return;
@@ -896,7 +920,7 @@ export function MyWorkView({
   ) {
     const sort = boardSort[mode];
     const filters = boardFilter[mode] ?? {};
-    const colCount = 9 + (showTypeCol ? 1 : 0) + (showSubtypeCol ? 1 : 0) + 1;
+    const colCount = 10 + (showTypeCol ? 1 : 0) + (showSubtypeCol ? 1 : 0) + 1;
 
     function cellValue(d: PerformanceDeliverable, key: BoardColKey): string {
       switch (key) {
@@ -919,9 +943,11 @@ export function MyWorkView({
           return ageDays == null ? "" : `${ageDays}d`;
         }
         case "expectedCompletion":
-          return expectedCompletionYmd(d) ?? "";
+          return formatExpectedMd(expectedCompletionYmd(d)) ?? "";
         case "status":
           return statusLabel(d, mode, { isCurrentWeek: isCommittedCurrentWeek });
+        case "freshness":
+          return boardFreshnessLabel(d);
         case "notes":
           return d.notes ?? "";
         default:
@@ -960,9 +986,14 @@ export function MyWorkView({
         "started",
         "expectedCompletion",
         "status",
+        "freshness",
         "notes",
       ];
       for (const key of keys) {
+        if (key === "freshness") {
+          filterOptions[key] = ["New", "Carryover"];
+          continue;
+        }
         const values = new Set<string>();
         for (const d of rows ?? []) {
           const raw = cellValue(d, key).trim();
@@ -995,6 +1026,11 @@ export function MyWorkView({
         const aDays = daysSinceStarted(a) ?? -1;
         const bDays = daysSinceStarted(b) ?? -1;
         return sort.dir === "asc" ? aDays - bDays : bDays - aDays;
+      }
+      if (sort.key === "freshness") {
+        const rank = (d: PerformanceDeliverable) => (isNewBoardTask(d) ? 0 : 1);
+        const cmp = rank(a) - rank(b);
+        return sort.dir === "asc" ? cmp : -cmp;
       }
       if (sort.key === "expectedCompletion") {
         const aDate = expectedCompletionYmd(a) ?? "";
@@ -1076,18 +1112,19 @@ export function MyWorkView({
           <TableHeader>
             <TableRow>
               {/* Fixed rem widths on compact cols; Notes has no width so it takes the leftover page room. */}
-              <SortHead col="paralegal" label="Paralegal" className="w-[7.5rem]" />
-              <SortHead col="attorney" label="Attorney" className="w-[8rem]" />
-              <SortHead col="category" label="Category" className="w-[9.5rem]" />
+              <SortHead col="paralegal" label="Paralegal" className="w-[7rem]" />
+              <SortHead col="attorney" label="Attorney" className="w-[7.5rem]" />
+              <SortHead col="freshness" label="Origin" className="w-[6.25rem]" />
+              <SortHead col="category" label="Category" className="w-[12.5rem]" />
               {showTypeCol ? <SortHead col="type" label="Type" className="w-[6.5rem]" /> : null}
               {showSubtypeCol ? <SortHead col="subtype" label="Subtype" className="w-[6.5rem]" /> : null}
               <SortHead col="caseNumber" label="Case #" className="w-[4.25rem]" />
-              <SortHead col="client" label="Client" className="w-[8.5rem]" />
+              <SortHead col="client" label="Client" className="w-[8rem]" />
               <SortHead col="started" label="Days" className="w-[3.25rem]" />
-              <SortHead col="expectedCompletion" label="Expected Completion" className="w-[10rem]" />
+              <SortHead col="expectedCompletion" label="Expected" className="w-[5.25rem]" />
               <SortHead col="status" label="Status" className="w-[5.5rem]" />
-              <SortHead col="notes" label="Notes" />
-              <TableHead className="h-auto w-[9.75rem] align-top" />
+              <SortHead col="notes" label="Notes" className="min-w-[14rem]" />
+              <TableHead className="h-auto w-[5.75rem] align-top" />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -1118,7 +1155,22 @@ export function MyWorkView({
                   <TableCell className="truncate" title={d.attorneyUserId ? nameById[d.attorneyUserId] : undefined}>
                     {d.attorneyUserId ? nameById[d.attorneyUserId] ?? "—" : "—"}
                   </TableCell>
-                  <TableCell className="truncate">
+                  <TableCell className="align-middle">
+                    {isNew ? (
+                      <Badge
+                        variant="outline"
+                        className="h-5 justify-center border-sky-500 bg-sky-50 px-1.5 py-0 text-[10px] font-medium leading-none text-sky-900"
+                        title="Created since Monday noon"
+                      >
+                        New
+                      </Badge>
+                    ) : (
+                      <span className="text-[11px] text-muted-foreground" title="Created before Monday noon">
+                        Carryover
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell className="truncate" title={category}>
                     <div
                       className={cn(
                         "flex items-center gap-1.5 font-medium",
@@ -1128,15 +1180,6 @@ export function MyWorkView({
                       {isHold ? (
                         <Badge variant="outline" className="shrink-0 border-amber-500 bg-amber-100 text-amber-950">
                           HOLD
-                        </Badge>
-                      ) : null}
-                      {isNew ? (
-                        <Badge
-                          variant="outline"
-                          className="shrink-0 border-sky-500 bg-sky-50 text-sky-900"
-                          title="Created since Monday noon"
-                        >
-                          New
                         </Badge>
                       ) : null}
                       <span className="truncate">{category}</span>
@@ -1167,11 +1210,11 @@ export function MyWorkView({
                   <TableCell className="text-xs tabular-nums font-medium" title={startYmd ?? undefined}>
                     {ageDays != null ? `${ageDays}d` : "—"}
                   </TableCell>
-                  <TableCell className="relative z-10 overflow-hidden whitespace-nowrap text-xs tabular-nums">
+                  <TableCell className="relative z-10 overflow-visible text-center text-xs tabular-nums">
                     {isEditing ? (
                       <Input
                         type="date"
-                        className="h-8 w-full min-w-0 max-w-full text-xs"
+                        className="mx-auto h-8 w-[9.5rem] min-w-0 text-xs"
                         value={draftExpectedDate}
                         disabled={busyId === d.id}
                         onChange={(e) => setDraftExpectedDate(e.target.value)}
@@ -1187,7 +1230,9 @@ export function MyWorkView({
                         }}
                       />
                     ) : (
-                      expectedCompletionYmd(d) ?? "—"
+                      <span className="block text-center" title={expectedCompletionYmd(d) ?? undefined}>
+                        {formatExpectedMd(expectedCompletionYmd(d)) ?? "—"}
+                      </span>
                     )}
                   </TableCell>
                   <TableCell className="align-middle">
@@ -1214,7 +1259,7 @@ export function MyWorkView({
                       </Badge>
                     )}
                   </TableCell>
-                  <TableCell className="min-w-0 align-top">
+                  <TableCell className="min-w-0 align-middle">
                     {isEditing ? (
                       <Input
                         autoFocus
@@ -1237,14 +1282,14 @@ export function MyWorkView({
                     ) : canAct ? (
                       <button
                         type="button"
-                        className="block w-full whitespace-normal break-words rounded px-1 py-0.5 text-left text-xs leading-snug hover:bg-slate-50"
+                        className="block w-full truncate rounded px-1 py-0.5 text-left text-xs leading-snug hover:bg-slate-50"
                         title={d.notes ? `${d.notes} (click to edit)` : "Click to add notes"}
                         onClick={() => startEditRow(d)}
                       >
                         {d.notes ?? <span className="text-muted-foreground">Add notes…</span>}
                       </button>
                     ) : (
-                      <span className="block whitespace-normal break-words text-xs leading-snug" title={d.notes ?? undefined}>
+                      <span className="block truncate text-xs leading-snug" title={d.notes ?? undefined}>
                         {d.notes ?? "—"}
                       </span>
                     )}
@@ -1252,62 +1297,28 @@ export function MyWorkView({
                   <TableCell>
                     {isSyntheticBoardDeliverable(d.id) ? (
                       <div className="flex flex-col items-start gap-1">
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-[10px] leading-tight text-muted-foreground">
                           {d.id.startsWith("docket:")
-                            ? "DocketFlow calendar"
+                            ? "DocketFlow"
                             : d.id.startsWith("disbursement-plan:")
                               ? "Results plan"
                               : "Case Tracker"}
                         </span>
                         {d.id.startsWith("docket:") ? (
-                          <div className="grid w-[9.5rem] grid-cols-2 gap-1">
-                            <Button
-                              size="sm"
-                              className="h-7 min-w-0 px-1.5 text-xs"
-                              disabled={busyId === d.id}
-                              onClick={() => void confirmSyntheticDocket(d)}
-                            >
-                              Confirm
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-7 min-w-0 px-1.5 text-xs"
-                              disabled={busyId === d.id}
-                              onClick={() => void removeSyntheticDocket(d)}
-                            >
-                              Remove
-                            </Button>
-                          </div>
-                        ) : d.id.startsWith("disbursement-plan:") ? (
-                          <div className="grid w-[9.5rem] grid-cols-2 gap-1">
-                            {d.workflowStatus === "committed" ? (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 min-w-0 px-1.5 text-xs"
-                                disabled={busyId === d.id}
-                                onClick={() => void updateDisbursementPlan(d, "Next Week")}
-                              >
-                                Backlog
-                              </Button>
-                            ) : (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 min-w-0 px-1.5 text-xs"
-                                disabled={busyId === d.id}
-                                onClick={() => void updateDisbursementPlan(d, "This Week")}
-                              >
-                                This week
-                              </Button>
-                            )}
-                          </div>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 min-w-0 px-1.5 text-xs"
+                            disabled={busyId === d.id}
+                            onClick={() => void removeSyntheticDocket(d)}
+                          >
+                            Remove
+                          </Button>
                         ) : null}
                       </div>
                     ) : null}
                     {canAct && isEditing ? (
-                      <div className="grid w-[9.5rem] grid-cols-2 gap-1">
+                      <div className="flex flex-col gap-1">
                         <Button
                           size="sm"
                           className="h-7 min-w-0 px-1.5 text-xs"
@@ -1328,15 +1339,17 @@ export function MyWorkView({
                       </div>
                     ) : null}
                     {canAct && !isEditing ? (
-                      <div className="grid w-[9.5rem] grid-cols-2 gap-1">
-                        <Button
-                          size="sm"
-                          className="h-7 min-w-0 px-1.5 text-xs"
-                          disabled={busyId === d.id}
-                          onClick={() => void complete(d.id)}
-                        >
-                          Complete
-                        </Button>
+                      <div className="flex flex-col gap-1">
+                        {canManualComplete ? (
+                          <Button
+                            size="sm"
+                            className="h-7 min-w-0 px-1.5 text-xs"
+                            disabled={busyId === d.id}
+                            onClick={() => void complete(d.id)}
+                          >
+                            Complete
+                          </Button>
+                        ) : null}
                         <Button
                           size="sm"
                           variant="outline"
@@ -1346,27 +1359,6 @@ export function MyWorkView({
                         >
                           Edit
                         </Button>
-                        {d.workflowStatus === "backlog" ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 min-w-0 px-1.5 text-xs"
-                            disabled={busyId === d.id}
-                            onClick={() => void commit(d.id)}
-                          >
-                            This week
-                          </Button>
-                        ) : (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 min-w-0 px-1.5 text-xs"
-                            disabled={busyId === d.id}
-                            onClick={() => void moveToInProgress(d.id)}
-                          >
-                            Backlog
-                          </Button>
-                        )}
                         <Button
                           size="sm"
                           variant="outline"
@@ -1587,16 +1579,46 @@ export function MyWorkView({
         <>
           {identifyForm}
           {error ? <p className="text-sm text-rose-700">{error}</p> : null}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs text-muted-foreground">Columns:</span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 gap-1 px-2 text-xs"
+                onClick={() => setShowTypeCol((v) => !v)}
+              >
+                {showTypeCol ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                Type {showTypeCol ? "(shown)" : "(hidden)"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-7 gap-1 px-2 text-xs"
+                onClick={() => setShowSubtypeCol((v) => !v)}
+              >
+                {showSubtypeCol ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                Subtype {showSubtypeCol ? "(shown)" : "(hidden)"}
+              </Button>
+            </div>
+          </div>
           <Card>
             <CardHeader>
-              <CardTitle>New entries this week</CardTitle>
+              <CardTitle>
+                {isIdentifyCurrentWeek ? "Entries this week" : `Entries for week of ${weekStart}`}
+              </CardTitle>
               <CardDescription>
-                Items identified on this board during the week of {weekStart}. Committed and In progress lists
+                Items identified during the week of {weekStart}
+                {isIdentifyCurrentWeek ? ", plus open carryover from earlier weeks" : ""}. Origin marks{" "}
+                <span className="font-medium text-navy-900">New</span> (created since Monday noon) vs{" "}
+                <span className="font-medium text-navy-900">Carryover</span>. Committed and In progress lists
                 live on the Paralegal and Attorney tabs.
               </CardDescription>
             </CardHeader>
             <CardContent className="overflow-x-auto">
-              {renderWorkTable(newEntriesThisWeek, "thisWeek")}
+              {renderWorkTable(identifyEntries, "thisWeek")}
             </CardContent>
           </Card>
         </>

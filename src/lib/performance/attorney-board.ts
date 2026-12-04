@@ -2,6 +2,7 @@ import {
   classifyLitDeliverableType,
   isLitigationAttendanceEvent,
 } from "@/lib/performance/auto-progress";
+import { titleLooksLikeHold } from "@/lib/performance/hold-events";
 import {
   type PerformanceCommitment,
   type PerformanceDeliverable,
@@ -345,6 +346,27 @@ export function buildAttorneyBoardBuckets(input: {
 
       // Already verified/completed or removed from the board — skip calendar buckets.
       if (doneDocketIds.has(event.id) || dismissedDocketIds.has(event.id)) continue;
+
+      const isHold = titleLooksLikeHold(event.title);
+      // HOLD calendar placeholders are upcoming work only — never ask to confirm them.
+      if (isHold) {
+        if (
+          !historic &&
+          (isDateInWeek(day, input.weekStart) ||
+            isDateInWeek(day, weekPlus1) ||
+            isDateInWeek(day, weekPlus2))
+        ) {
+          backlog.push(
+            fromDocketEvent({
+              event,
+              record,
+              workflowStatus: "backlog",
+              completedAt: null,
+            }),
+          );
+        }
+        continue;
+      }
 
       if (isDateInWeek(day, input.weekStart)) {
         committed.push(

@@ -1,4 +1,4 @@
-import { findContactForSession } from "@/lib/auth/access";
+import { findContactForSession, isAdminRole } from "@/lib/auth/access";
 import { requireSessionUser } from "@/lib/auth/session";
 import { AttorneyView } from "@/components/performance/attorney-view";
 import { canBrowsePerformancePeople } from "@/lib/performance/access";
@@ -43,6 +43,7 @@ export default async function PerformanceAttorneysPage({
   const lastWeekStart = shiftWeekStart(weekStart, -1);
   const trendSince = shiftWeekStart(weekStart, -13);
   const canBrowsePeople = canBrowsePerformancePeople(sessionUser.role);
+  const canManualComplete = isAdminRole(sessionUser.role);
 
   const attorneys = filterAttorneys(users);
   let selectedAttorney: AppUser | null =
@@ -165,6 +166,7 @@ export default async function PerformanceAttorneysPage({
       viewerContactId={contact?.id ?? null}
       scorecard={scorecard}
       boardBuckets={boardBuckets}
+      canManualComplete={canManualComplete}
     />
   );
 }
