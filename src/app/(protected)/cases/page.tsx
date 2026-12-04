@@ -32,8 +32,8 @@ export default async function CasesPage({
         title={viewer.isAttorney ? "Your case pipeline" : "Active case pipeline"}
         description={
           viewer.isAttorney
-            ? "Your assigned cases only. Complete % highlights what still needs updating. Disbursed cases from prior commission years are archived; active cases stay visible until disbursed."
-            : "Sort and filter shared case records with tracker-specific forecasts, review freshness, missing info flags, and quick access to case detail."
+            ? "Your assigned cases only. Score is Case Tracker Score (completeness + 90-day freshness). Disbursed cases from prior commission years are archived; active cases stay visible until disbursed."
+            : "Sort and filter shared case records with tracker-specific forecasts, Case Tracker Score (completeness + freshness), missing info flags, and quick access to case detail."
         }
       />
       <CaseTable

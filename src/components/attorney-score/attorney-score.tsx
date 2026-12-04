@@ -18,6 +18,21 @@ function scoreTone(percent: number) {
   return { bar: "bg-rose-500", text: "text-rose-700", ring: "ring-rose-200" };
 }
 
+function freshnessFieldShortLabel(fieldId: (typeof VALIDATION_FIELDS)[number]["id"]) {
+  switch (fieldId) {
+    case "liability":
+      return "Liab";
+    case "targetResolutionQuarter":
+      return "Quarter";
+    case "minimumValue":
+      return "Min $";
+    case "policyLimits":
+      return "Policy";
+    default:
+      return fieldId;
+  }
+}
+
 export function CaseAttorneyScoreCell({
   record,
   prominent = false,
@@ -27,28 +42,46 @@ export function CaseAttorneyScoreCell({
 }) {
   const score = getCaseAttorneyScore(record);
   const styles = scoreTone(score.percent);
-  const stale = score.outdatedValidationFields.length > 0;
+  const staleFields = score.outdatedValidationFields;
+  const stale = staleFields.length > 0;
+  const staleLabels = staleFields.map(freshnessFieldShortLabel);
+  const title = [
+    `Score ${score.percent}%`,
+    `Completeness ${score.completenessPercent}%`,
+    `Freshness ${score.freshnessPercent}% (${score.freshnessCompleted}/${score.freshnessTotal} within ${ATTORNEY_SCORE_VALIDATION_DAYS}d)`,
+    stale ? `Needs update: ${staleLabels.join(", ")}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div
       className={cn(
         "flex min-w-0 flex-col gap-1",
-        prominent && "rounded-md bg-muted/30 px-2 py-1.5 ring-1 ring-inset",
-        prominent && styles.ring,
+        prominent && "rounded-md px-2 py-1.5 ring-1 ring-inset",
+        prominent && (stale ? "bg-amber-50/80 ring-amber-200" : "bg-muted/30"),
+        prominent && !stale && styles.ring,
       )}
-      title={`Completeness ${score.completenessPercent}% · Updated info ${score.freshnessPercent}%`}
+      title={title}
     >
       <div className="flex items-center gap-1.5">
+        <span
+          className={cn(
+            "h-1.5 w-1.5 shrink-0 rounded-full",
+            stale ? "bg-amber-500" : "bg-emerald-500",
+          )}
+          aria-hidden
+        />
         <span className={cn("text-xs font-bold tabular-nums", styles.text)}>{score.percent}%</span>
-        {stale ? (
-          <span className="rounded bg-rose-100 px-1 py-0.5 text-[10px] font-semibold uppercase text-rose-700">
-            Stale
-          </span>
-        ) : null}
       </div>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
         <div className={cn("h-full rounded-full transition-all", styles.bar)} style={{ width: `${score.percent}%` }} />
       </div>
+      {stale ? (
+        <p className="truncate text-[10px] font-medium leading-tight text-amber-800">
+          Update {staleLabels.join(" · ")}
+        </p>
+      ) : null}
     </div>
   );
 }

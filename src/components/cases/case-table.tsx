@@ -44,7 +44,7 @@ import {
   DisengageConfirmDialog,
   type DisengageConfirmResult,
 } from "@/components/cases/disengage-confirm-dialog";
-import { deriveResultFeePercent, getCaseCompletionScore } from "@/lib/calculations";
+import { deriveResultFeePercent } from "@/lib/calculations";
 import { getCasePipelineFilter, isActivePipelineCase, type CasePipelineFilter, type ViewerContext } from "@/lib/auth/access";
 import {
   getCaseListQualityFilterLabel,
@@ -64,7 +64,7 @@ import { createSyncedHorizontalScroll } from "@/lib/ui/synced-horizontal-scroll"
 import { cn, formatDate, formatOptionalDate, parseCalendarDate } from "@/lib/utils";
 import { cleanCaseNumber, compareCaseNumbers } from "@/lib/csv/parse";
 
-type SortKey = "completion" | "attorneyScore" | "caseNumber" | "clientName" | "dateSigned" | "dol" | "minimumValue" | "policyLimits";
+type SortKey = "attorneyScore" | "caseNumber" | "clientName" | "dateSigned" | "dol" | "minimumValue" | "policyLimits";
 type SortDirection = "asc" | "desc";
 
 type CaseTablePersistPatch = {
@@ -192,9 +192,18 @@ export function CaseTable({
     [goals, workingRecords],
   );
 
+  /** Cases under 85% Case Tracker Score (40% completeness + 60% 90-day freshness). */
   const needsAttentionCount = useMemo(
-    () => activeRecords.filter((record) => getCaseCompletionScore(record, settings).percent < 85).length,
-    [activeRecords, settings],
+    () => activeRecords.filter((record) => getCaseAttorneyScore(record).percent < 85).length,
+    [activeRecords],
+  );
+  const needsFreshnessCount = useMemo(
+    () =>
+      activeRecords.filter((record) => {
+        const score = getCaseAttorneyScore(record);
+        return score.outdatedValidationFields.length > 0 || score.freshnessPercent < 100;
+      }).length,
+    [activeRecords],
   );
 
   const attorneys = users.filter((user) => user.role === "attorney");
@@ -291,13 +300,6 @@ export function CaseTable({
           return cmp !== 0 ? dir * cmp : tieBreak();
         }
 
-        if (sortKey === "completion") {
-          const aScore = getCaseCompletionScore(a, settings).percent;
-          const bScore = getCaseCompletionScore(b, settings).percent;
-          const cmp = aScore - bScore;
-          return cmp !== 0 ? dir * cmp : tieBreak();
-        }
-
         if (sortKey === "caseNumber") {
           return dir * compareCaseNumbers(a.shared.caseNumber, b.shared.caseNumber);
         }
@@ -341,7 +343,7 @@ export function CaseTable({
       return;
     }
     setSortKey(nextKey);
-    setSortDirection(nextKey === "clientName" || nextKey === "attorneyScore" || nextKey === "completion" ? "asc" : "desc");
+    setSortDirection(nextKey === "clientName" || nextKey === "attorneyScore" ? "asc" : "desc");
   }
 
   useEffect(() => {
@@ -863,8 +865,23 @@ export function CaseTable({
 
           {needsAttentionCount > 0 ? (
             <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-              <span className="font-semibold">{needsAttentionCount} active case{needsAttentionCount === 1 ? "" : "s"}</span> below 85% complete — sort by{" "}
-              <strong>% Complete</strong> (lowest first). Use column header dropdowns to filter.
+              <span className="font-semibold">{needsAttentionCount} active case{needsAttentionCount === 1 ? "" : "s"}</span>{" "}
+              below 85% Case Tracker Score
+              {needsFreshnessCount > 0
+                ? ` (${needsFreshnessCount} need 90-day field updates / freshness)`
+                : ""}
+              .{" "}
+              <button
+                type="button"
+                className="font-semibold underline underline-offset-2 hover:text-amber-900"
+                onClick={() => {
+                  setSortKey("attorneyScore");
+                  setSortDirection("asc");
+                }}
+              >
+                Sort by Score
+              </button>{" "}
+              (lowest first). Score = 40% completeness + 60% freshness.
             </div>
           ) : null}
 
@@ -890,10 +907,10 @@ export function CaseTable({
           <Table ref={tableRef} className="min-w-[2284px] table-fixed">
             <TableHeader className="sticky top-0 z-20 bg-slate-50 shadow-sm">
               <TableRow>
-                <SortableHead label="Score" sortKey="attorneyScore" active={sortKey} direction={sortDirection} onSort={requestSort} className="sticky left-0 z-40 w-28 bg-slate-50 shadow-[1px_0_0_0_hsl(var(--border))]" />
-                <SortableHead label="Case #" sortKey="caseNumber" active={sortKey} direction={sortDirection} onSort={requestSort} className="sticky left-28 z-40 w-28 bg-slate-50 shadow-[1px_0_0_0_hsl(var(--border))]" />
-                <SortableHead label="Client" sortKey="clientName" active={sortKey} direction={sortDirection} onSort={requestSort} className="sticky left-56 z-40 w-44 bg-slate-50 shadow-[1px_0_0_0_hsl(var(--border))]" />
-                <TableHead className="sticky left-[25rem] z-40 w-40 bg-slate-50 align-top shadow-[1px_0_0_0_hsl(var(--border))]">
+                <SortableHead label="Score" sortKey="attorneyScore" active={sortKey} direction={sortDirection} onSort={requestSort} className="sticky left-0 z-40 w-36 bg-slate-50 shadow-[1px_0_0_0_hsl(var(--border))]" />
+                <SortableHead label="Case #" sortKey="caseNumber" active={sortKey} direction={sortDirection} onSort={requestSort} className="sticky left-36 z-40 w-28 bg-slate-50 shadow-[1px_0_0_0_hsl(var(--border))]" />
+                <SortableHead label="Client" sortKey="clientName" active={sortKey} direction={sortDirection} onSort={requestSort} className="sticky left-64 z-40 w-44 bg-slate-50 shadow-[1px_0_0_0_hsl(var(--border))]" />
+                <TableHead className="sticky left-[27rem] z-40 w-40 bg-slate-50 align-top shadow-[1px_0_0_0_hsl(var(--border))]">
                   {viewer.canViewAllCases ? (
                     <HeaderMultiFilter
                       label="Attorney"
@@ -1018,11 +1035,11 @@ export function CaseTable({
                     <TableCell className="sticky left-0 z-10 bg-white shadow-[1px_0_0_0_hsl(var(--border))]">
                       <CaseAttorneyScoreCell record={record} prominent />
                     </TableCell>
-                    <TableCell className="sticky left-28 z-10 bg-white shadow-[1px_0_0_0_hsl(var(--border))]">
+                    <TableCell className="sticky left-36 z-10 bg-white shadow-[1px_0_0_0_hsl(var(--border))]">
                       <CaseNumberLink caseId={record.shared.id} caseNumber={record.shared.caseNumber} openInNewTab />
                     </TableCell>
-                    <TableCell className="sticky left-56 z-10 bg-white font-medium text-navy-950 shadow-[1px_0_0_0_hsl(var(--border))]">{record.shared.clientName}</TableCell>
-                    <TableCell className="sticky left-[25rem] z-10 bg-white font-medium text-navy-950 shadow-[1px_0_0_0_hsl(var(--border))]">{record.attorney.name}</TableCell>
+                    <TableCell className="sticky left-64 z-10 bg-white font-medium text-navy-950 shadow-[1px_0_0_0_hsl(var(--border))]">{record.shared.clientName}</TableCell>
+                    <TableCell className="sticky left-[27rem] z-10 bg-white font-medium text-navy-950 shadow-[1px_0_0_0_hsl(var(--border))]">{record.attorney.name}</TableCell>
                     <TableCell>{record.paralegal.name}</TableCell>
                     <TableCell>{record.legalAssistant?.name ?? "—"}</TableCell>
                     <TableCell>{formatDate(record.shared.dateSigned)}</TableCell>
