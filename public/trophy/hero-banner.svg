@@ -1,0 +1,13 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="420" viewBox="0 0 1400 420" role="img" aria-label="Austin sunset hero">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF8A5C"/>
+      <stop offset="45%" stop-color="#FF4FA3"/>
+      <stop offset="100%" stop-color="#1A2450"/>
+    </linearGradient>
+  </defs>
+  <rect width="1400" height="420" fill="url(#sky)"/>
+  <circle cx="1080" cy="110" r="54" fill="#FFE08A"/>
+  <path d="M0 300 L120 260 L180 300 L260 230 L340 300 L420 250 L500 300 L620 210 L700 300 L820 240 L900 300 L980 255 L1080 300 L1180 220 L1280 300 L1400 270 L1400 420 L0 420 Z" fill="#0B1230" opacity="0.85"/>
+  <text x="48" y="64" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700" fill="white" opacity="0.75">hero-banner placeholder</text>
+</svg>

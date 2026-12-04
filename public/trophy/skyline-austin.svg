@@ -1,0 +1,5 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="640" height="220" viewBox="0 0 640 220" role="img" aria-label="Austin skyline">
+  <rect width="640" height="220" fill="#0B1230"/>
+  <path d="M20 180 L80 140 L110 180 L160 120 L200 180 L250 100 L290 180 L340 130 L390 180 L450 90 L500 180 L560 140 L620 180 L620 220 L20 220 Z" fill="#FF4FA3" opacity="0.35"/>
+  <text x="320" y="40" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="700" fill="white" opacity="0.55">skyline-austin placeholder</text>
+</svg>
