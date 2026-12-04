@@ -167,7 +167,8 @@ export function DashboardView({
           <CardHeader className="pb-3">
             <CardTitle>Case Tracker Score</CardTitle>
             <CardDescription>
-              Average case score across active matters — 40% completeness, 60% fields validated within 90 days.
+              Per-attorney average of case scores. Completeness (fields filled) is only 40% of Score — Freshness
+              (90-day validation) is 60%, so Completeness can read 100% while Score is lower.
             </CardDescription>
           </CardHeader>
           <CardContent>
