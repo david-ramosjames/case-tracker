@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatMetricValue } from "@/lib/performance/client-share";
+import { OTHER_CLOSING_PAIR_ID } from "@/lib/performance/closings-from-cases";
 import { type ClosingCaseRef, type PairClosingDetails } from "@/lib/performance/closings-types";
 import { FIRM_METRIC_GROUPS, type FirmWeekRollup } from "@/lib/performance/firm-metrics";
 import {
@@ -139,8 +140,8 @@ function ClosingsDrilldown({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {items.map((item) => (
-              <TableRow key={`${item.caseId}-${item.date}-${item.clientName}`}>
+            {items.map((item, index) => (
+              <TableRow key={`${item.caseId}-${item.date}-${item.clientName}-${item.credit}-${index}`}>
                 <TableCell>
                   <Link className="text-pink-700 hover:underline" href={`/cases/${item.caseId}`}>
                     {item.caseNumber}
@@ -169,6 +170,7 @@ export function TeamView({
   trackedWeekStarts,
   pairRows,
   closingDetails,
+  closingOther = { settlement: 0, disbursement: 0 },
 }: {
   weekStart: string;
   weekRangeLabel: string;
@@ -180,6 +182,8 @@ export function TeamView({
   trackedWeekStarts: string[];
   pairRows: PairWeekRow[];
   closingDetails: PairClosingDetails[];
+  /** Closings from attorneys not on this week's seats (still count toward firm). */
+  closingOther?: { settlement: number; disbursement: number };
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<TeamTab>("firm");
@@ -453,6 +457,50 @@ export function TeamView({
                     })}
                   </TableRow>
                 ))}
+                {closingOther.settlement > 0 || closingOther.disbursement > 0 ? (
+                  <TableRow key={`close-${OTHER_CLOSING_PAIR_ID}`}>
+                    <TableCell className="min-w-[9rem]">
+                      <div className="leading-tight">
+                        <div className="font-medium text-navy-950">Other</div>
+                        <div className="text-xs text-muted-foreground">Not on this week&apos;s seats</div>
+                      </div>
+                    </TableCell>
+                    {PAIR_CLOSING_METRICS.map((metric) => {
+                      const actual =
+                        metric.key === "settlement"
+                          ? closingOther.settlement
+                          : metric.key === "disbursement"
+                            ? closingOther.disbursement
+                            : 0;
+                      const clickable =
+                        (metric.key === "settlement" || metric.key === "disbursement") && actual > 0;
+                      return (
+                        <TableCell
+                          key={metric.key}
+                          className="bg-slate-50 text-center tabular-nums text-navy-950"
+                        >
+                          {clickable ? (
+                            <button
+                              type="button"
+                              className="mx-auto block rounded px-1 font-semibold hover:bg-white/80 hover:underline"
+                              onClick={() =>
+                                setDrilldown({
+                                  pairId: OTHER_CLOSING_PAIR_ID,
+                                  kind: metric.key as "settlement" | "disbursement",
+                                  teamLabel: "Other",
+                                })
+                              }
+                            >
+                              {formatMetricValue(actual)}
+                            </button>
+                          ) : (
+                            <div className="font-semibold">{formatMetricValue(actual)}</div>
+                          )}
+                        </TableCell>
+                      );
+                    })}
+                  </TableRow>
+                ) : null}
                 {pairRows.length === 0 ? <EmptyPairs colSpan={1 + PAIR_CLOSING_METRICS.length} /> : null}
               </TableBody>
             </Table>

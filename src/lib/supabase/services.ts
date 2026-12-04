@@ -1643,6 +1643,8 @@ export type SettlementSheetCasePayload = {
     settlementAmount: number | null;
     attorneyFees: number | null;
     pendingRemaining?: boolean;
+    /** Sheet column B credit when present (e.g. 0.5). */
+    weight?: number | null;
   }>;
 };
 
@@ -2178,12 +2180,18 @@ function pushSettlementFieldChange(
 function collectPartyDisbursementChanges(
   existing: SheetDisbursementRow,
   disbursement: SettlementSheetCasePayload["disbursements"][number],
-  weight: number,
+  fallbackWeight: number,
 ): string[] {
   const changes: string[] = [];
   const partyName = disbursement.partyLabel?.trim() || existing.label?.trim() || "Party";
   const disburseDate = disbursement.disburseDate ? toDateOnly(disbursement.disburseDate) : null;
   const settlementDate = disbursement.settlementDate ? toDateOnly(disbursement.settlementDate) : null;
+  const weight =
+    typeof disbursement.weight === "number" && disbursement.weight > 0
+      ? disbursement.weight
+      : toNumber(existing.weight) && (toNumber(existing.weight) ?? 0) > 0
+        ? (toNumber(existing.weight) as number)
+        : fallbackWeight;
 
   pushSettlementFieldChange(changes, `${partyName} settlement date`, existing.settlement_date, settlementDate, "date");
   pushSettlementFieldChange(changes, `${partyName} disburse date`, existing.disburse_date, disburseDate, "date");
@@ -2591,17 +2599,30 @@ export async function syncSettlementsFromSheet(
 
     const attorneyExpected = Math.max(1, toNumber(trackerRow.expected_disbursement_count) ?? 1);
     const totalSlots = Math.max(attorneyExpected, item.sheetRowCount);
-    const weight = disbursementWeight(totalSlots);
+    const equalSplitWeight = disbursementWeight(totalSlots);
 
-    const { data: manualRows, error: manualError } = await admin
+    const { data: existingDisbursementRows, error: existingDisbursementError } = await admin
       .from("case_tracker_disbursements")
       .select("*")
-      .eq("case_number", resolvedCaseNumber)
-      .is("sheet_row_key", null);
-    if (manualError) throw new Error(manualError.message);
-    const manualDisbursements = (manualRows ?? []).map((row) => disbursementRowToDisbursement(row as DisbursementRow));
+      .eq("case_number", resolvedCaseNumber);
+    if (existingDisbursementError) throw new Error(existingDisbursementError.message);
+    const existingWeightBySheetKey = new Map<string, number>();
+    for (const row of existingDisbursementRows ?? []) {
+      const key = toStringOrNull((row as DisbursementRow).sheet_row_key);
+      const existingWeight = toNumber((row as DisbursementRow).weight);
+      if (key && existingWeight != null && existingWeight > 0) {
+        existingWeightBySheetKey.set(key, existingWeight);
+      }
+    }
+    const manualDisbursements = (existingDisbursementRows ?? [])
+      .filter((row) => !(row as DisbursementRow).sheet_row_key)
+      .map((row) => disbursementRowToDisbursement(row as DisbursementRow));
+    const resolveSheetWeight = (disbursement: SettlementSheetCasePayload["disbursements"][number]) => {
+      if (typeof disbursement.weight === "number" && disbursement.weight > 0) return disbursement.weight;
+      return existingWeightBySheetKey.get(disbursement.sheetRowKey) ?? equalSplitWeight;
+    };
     const sheetDisbursements = item.disbursements.map((disbursement) =>
-      sheetPayloadDisbursementToCaseDisbursement(disbursement, weight),
+      sheetPayloadDisbursementToCaseDisbursement(disbursement, resolveSheetWeight(disbursement)),
     );
     const mappedDisbursements = [...manualDisbursements, ...sheetDisbursements];
     const partyCount = Math.max(totalSlots, mappedDisbursements.length);
@@ -2710,7 +2731,7 @@ export async function syncSettlementsFromSheet(
         admin,
         resolvedCaseNumber,
         item,
-        weight,
+        equalSplitWeight,
         existingResultModel,
       )),
     );
@@ -2804,7 +2825,7 @@ export async function syncSettlementsFromSheet(
         settlement_date: disbursement.settlementDate ? toDateOnly(disbursement.settlementDate) : null,
         settlement_amount: disbursement.settlementAmount,
         attorney_fees: disbursement.attorneyFees,
-        weight,
+        weight: resolveSheetWeight(disbursement),
         pending_remaining: disbursement.pendingRemaining ?? false,
         sheet_row_key: disbursement.sheetRowKey,
         synced_at: syncedAt,
@@ -3709,8 +3730,12 @@ function disbursementRowToDisbursement(row: DisbursementRow): CaseDisbursement {
 
 function sheetPayloadDisbursementToCaseDisbursement(
   disbursement: SettlementSheetCasePayload["disbursements"][number],
-  weight: number,
+  fallbackWeight: number,
 ): CaseDisbursement {
+  const weight =
+    typeof disbursement.weight === "number" && disbursement.weight > 0
+      ? disbursement.weight
+      : fallbackWeight;
   return {
     id: `preview-${disbursement.sheetRowKey}`,
     partyLabel: disbursement.partyLabel ?? "",

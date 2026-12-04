@@ -30,6 +30,11 @@ type ParsedSettlementRow = {
   partyLabel: string | null;
   /** Non-blank B = still waiting to disburse; blank B = this row has disbursed. */
   pendingRemaining: boolean;
+  /**
+   * Column B numeric credit (e.g. 0.5, 1, 2) when present.
+   * Used as Closings / firm weight — not only as a pending flag.
+   */
+  weight: number | null;
   settlementDate: string | null;
   /** Column G tri-state — blank on a new party must not undo a case-level Y. */
   fullSettlementFlag: "yes" | "no" | "blank";
@@ -43,9 +48,18 @@ function parseSheetMoney(value: string) {
   return Number.isFinite(numeric) ? numeric : null;
 }
 
-/** Column B: remaining slots while pending (e.g. 0.5, 1, 2). Blank once disbursed. */
+/** Column B: remaining slots / party credit while pending (e.g. 0.5, 1, 2). Blank once disbursed. */
 function isPendingDisbursementCountCell(value: string) {
   return value.trim().length > 0;
+}
+
+/** Parse column B as a positive party weight when the cell is numeric. */
+export function parseSheetDisbursementWeight(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const numeric = Number(trimmed.replace(/[$,%\s]/g, ""));
+  if (!Number.isFinite(numeric) || numeric <= 0) return null;
+  return numeric;
 }
 
 export function parseSettlementSheetRows(rows: string[][], spreadsheetId: string) {
@@ -109,12 +123,14 @@ export function parseSettlementSheetRows(rows: string[][], spreadsheetId: string
     const disburseDate = parseSheetDate(row[resolvedDisbursedIdx] ?? "");
     const partyLabel = (row[resolvedClientIdx] ?? "").trim() || null;
     const pendingRemaining = disburseDate ? false : isPendingDisbursementCountCell(countCell);
+    const weight = parseSheetDisbursementWeight(countCell);
 
     parsed.push({
       sheetRowKey: `${spreadsheetId}:${sheetRowNumber}`,
       caseNumber,
       partyLabel,
       pendingRemaining,
+      weight,
       settlementDate,
       fullSettlementFlag,
       disburseDate,
@@ -156,6 +172,7 @@ function buildSettlementCasePayload(caseNumber: string, caseRows: ParsedSettleme
     settlementAmount: row.settlementAmount,
     attorneyFees: row.attorneyFees,
     pendingRemaining: row.pendingRemaining,
+    weight: row.weight,
   }));
   const disbursedDates = disbursements.map((item) => item.disburseDate).filter(Boolean) as string[];
   const latestDisburseDate = disbursedDates.length

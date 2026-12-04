@@ -3,7 +3,10 @@ import { WeekPairsEditor } from "@/components/performance/week-pairs-editor";
 import { isAdminRole } from "@/lib/auth/access";
 import { requireSessionUser } from "@/lib/auth/session";
 import { loadViewerCaseBundle } from "@/lib/data/viewer-data";
-import { buildPairClosingsFromCases } from "@/lib/performance/closings-from-cases";
+import {
+  OTHER_CLOSING_PAIR_ID,
+  buildPairClosingsFromCases,
+} from "@/lib/performance/closings-from-cases";
 import { createPerformanceClient } from "@/lib/performance/db";
 import { rowToDeliverable } from "@/lib/performance/deliverables";
 import { buildPairWeekRollup, buildWeekSeatRollup } from "@/lib/performance/pair-rollup";
@@ -140,9 +143,13 @@ export default async function PerformanceTeamPage({
   });
 
   // Prefer Team-sheet firm totals when present; otherwise sum Individual/pair seats.
+  // Include Closings "Other" (inactive attorneys) so firm activity still gets those credits.
+  const pairActuals = sumPairRowsToFirmActuals(pairRows);
+  pairActuals.settlement += closings.other.settlement;
+  pairActuals.disbursement += closings.other.disbursement;
   const firmWeek = buildFirmWeekRollupFromPairActuals({
     weekStart: selectedWeek,
-    pairActuals: sumPairRowsToFirmActuals(pairRows),
+    pairActuals,
     newCaseCount: countNewCasesInWeek(records, selectedWeek),
     targets,
     firmSheetActuals: firmByWeek.get(selectedWeek) ?? null,
@@ -184,7 +191,18 @@ export default async function PerformanceTeamPage({
         history={history}
         trackedWeekStarts={[...seatWeekStarts]}
         pairRows={pairRows}
-        closingDetails={closings.details}
+        closingDetails={[
+          ...closings.details,
+          {
+            pairId: OTHER_CLOSING_PAIR_ID,
+            settlements: closings.other.settlements,
+            disbursements: closings.other.disbursements,
+          },
+        ]}
+        closingOther={{
+          settlement: closings.other.settlement,
+          disbursement: closings.other.disbursement,
+        }}
       />
       {canEditPairs ? (
         <WeekPairsEditor
