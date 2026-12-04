@@ -1018,9 +1018,6 @@ export function MyWorkView({
       return sort.dir === "asc" ? cmp : -cmp;
     });
 
-    const newRows = sorted.filter((d) => isNewBoardTask(d));
-    const carryoverRows = sorted.filter((d) => !isNewBoardTask(d));
-
     function SortHead({
       col,
       label,
@@ -1094,8 +1091,7 @@ export function MyWorkView({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {(() => {
-              function renderDeliverableRow(d: PerformanceDeliverable, index: number) {
+            {sorted.map((d, index) => {
               const startYmd = deliverableStartYmd(d);
               const ageDays = daysSinceStarted(d);
               const isDoneThisWeek = mode === "thisWeek" && d.workflowStatus === "done";
@@ -1108,6 +1104,7 @@ export function MyWorkView({
               const typeText = boardTypeLabel(d);
               const subtypeText = boardSubtypeLabel(d);
               const isHold = titleLooksLikeHold(d.documentLabel) || titleLooksLikeHold(d.identityLabel);
+              const isNew = isNewBoardTask(d);
               return (
                 <TableRow
                   key={d.id || `row-${index}`}
@@ -1131,6 +1128,15 @@ export function MyWorkView({
                       {isHold ? (
                         <Badge variant="outline" className="shrink-0 border-amber-500 bg-amber-100 text-amber-950">
                           HOLD
+                        </Badge>
+                      ) : null}
+                      {isNew ? (
+                        <Badge
+                          variant="outline"
+                          className="shrink-0 border-sky-500 bg-sky-50 text-sky-900"
+                          title="Created since Monday noon"
+                        >
+                          New
                         </Badge>
                       ) : null}
                       <span className="truncate">{category}</span>
@@ -1375,50 +1381,14 @@ export function MyWorkView({
                   </TableCell>
                 </TableRow>
               );
-              }
-
-              function renderAgeSection(
-                label: string,
-                hint: string,
-                sectionRows: PerformanceDeliverable[],
-              ) {
-                if (sectionRows.length === 0) return null;
-                return (
-                  <>
-                    <TableRow className="bg-slate-50/90 hover:bg-slate-50/90">
-                      <TableCell colSpan={colCount} className="py-1.5">
-                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                          <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-700">
-                            {label}
-                          </span>
-                          <span className="text-[11px] text-muted-foreground">
-                            {hint} · {sectionRows.length}
-                          </span>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                    {sectionRows.map((d, index) => renderDeliverableRow(d, index))}
-                  </>
-                );
-              }
-
-              if (sorted.length === 0) {
-                return (
-                  <TableRow>
-                    <TableCell colSpan={colCount} className="text-muted-foreground">
-                      No items.
-                    </TableCell>
-                  </TableRow>
-                );
-              }
-
-              return (
-                <>
-                  {renderAgeSection("New", "Created since Monday noon", newRows)}
-                  {renderAgeSection("Carryover", "Created before Monday noon", carryoverRows)}
-                </>
-              );
-            })()}
+            })}
+            {sorted.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={colCount} className="text-muted-foreground">
+                  No items.
+                </TableCell>
+              </TableRow>
+            ) : null}
           </TableBody>
         </Table>
       </div>
@@ -1682,9 +1652,9 @@ export function MyWorkView({
                 <CardDescription>
                   {isCommittedCurrentWeek
                     ? boardBuckets && isAttorney
-                      ? "Open commitments from any week, plus lit events / settlements for the current week. Completions count in the week of the signal or complete date. New = created since Monday noon; carryover = earlier."
-                      : "All open commitments (any original week), plus items completed in the current week. Confirmations count on the Slack/signal date, not the day you click Confirm. New = created since Monday noon; carryover = earlier."
-                    : "Items committed for this week, plus items completed in this week. Scorecard and In progress stay on the current week. New = created since Monday noon; carryover = earlier."}
+                      ? "Open commitments from any week, plus lit events / settlements for the current week. Completions count in the week of the signal or complete date. “New” marks items created since Monday noon."
+                      : "All open commitments (any original week), plus items completed in the current week. Confirmations count on the Slack/signal date, not the day you click Confirm. “New” marks items created since Monday noon."
+                    : "Items committed for this week, plus items completed in this week. Scorecard and In progress stay on the current week. “New” marks items created since Monday noon."}
                 </CardDescription>
               </div>
               {committedWeekNav}
@@ -1699,8 +1669,8 @@ export function MyWorkView({
               <CardTitle>In progress for future weeks</CardTitle>
               <CardDescription>
                 {boardBuckets && isAttorney
-                  ? "Lit events on the DocketFlow calendar for the next two weeks (week +1 and +2). New = created since Monday noon; carryover = earlier."
-                  : "Full backlog of active work that will not finish this week. Add new items on Identify Work. New = created since Monday noon; carryover = earlier."}
+                  ? "Lit events on the DocketFlow calendar for the next two weeks (week +1 and +2). “New” marks items created since Monday noon."
+                  : "Full backlog of active work that will not finish this week. Add new items on Identify Work. “New” marks items created since Monday noon."}
               </CardDescription>
             </CardHeader>
             <CardContent className="overflow-x-auto">{renderWorkTable(backlog, "backlog")}</CardContent>
