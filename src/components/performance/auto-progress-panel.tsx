@@ -81,12 +81,19 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
       setApplied(nextApplied);
       if (nextApplied.length > 0) {
         const litScheduled = nextApplied.filter((a) => a.kind === "lit_scheduled");
-        const other = nextApplied.length - litScheduled.length;
+        const asoScheduled = nextApplied.filter((a) => a.kind === "aso_scheduled");
+        const other = nextApplied.length - litScheduled.length - asoScheduled.length;
         const parts: string[] = [];
         if (litScheduled.length > 0) {
           const cases = [...new Set(litScheduled.map((a) => a.caseNumber))];
           parts.push(
             `${litScheduled.length} Schedule Lit Event${litScheduled.length === 1 ? "" : "s"} marked done from DocketFlow creates (${cases.join(", ")})`,
+          );
+        }
+        if (asoScheduled.length > 0) {
+          const cases = [...new Set(asoScheduled.map((a) => a.caseNumber))];
+          parts.push(
+            `${asoScheduled.length} ASO${asoScheduled.length === 1 ? "" : "s"} marked done from DocketFlow creates (${cases.join(", ")})`,
           );
         }
         if (other > 0) {

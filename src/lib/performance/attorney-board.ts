@@ -269,9 +269,16 @@ export function buildAttorneyBoardBuckets(input: {
   const committed: PerformanceDeliverable[] = [];
   const backlog: PerformanceDeliverable[] = [];
 
-  const doneDocketIds = new Set(
+  // Only attendance completions suppress DF calendar rows. A done Schedule Lit Event
+  // (paralegal create credit) must not hide attorney attendance confirm for the same DF id.
+  const doneAttendanceDocketIds = new Set(
     input.deliverables
-      .filter((d) => d.workflowStatus === "done" && d.docketEventId)
+      .filter(
+        (d) =>
+          d.workflowStatus === "done" &&
+          d.docketEventId &&
+          LIT_COMPLETED_TYPES.includes(d.deliverableType),
+      )
       .map((d) => d.docketEventId as string),
   );
   const dismissedDocketIds = new Set(
@@ -294,6 +301,16 @@ export function buildAttorneyBoardBuckets(input: {
     ) {
       finished.push(d);
     }
+  }
+
+  // This-week confirmed attendance lit should show on Committed (same as settle/disburse).
+  for (const d of input.deliverables) {
+    if (d.attorneyUserId !== input.personId) continue;
+    if (!LIT_COMPLETED_TYPES.includes(d.deliverableType)) continue;
+    if (d.workflowStatus !== "done") continue;
+    const completedDay = asYmdPrefix(d.completedAt);
+    if (completedDay && isDateInWeek(completedDay, input.weekStart)) committed.push(d);
+    else if (historic && committedIds.has(d.id)) committed.push(d);
   }
 
   const finishedSettlementKeys = new Set(
@@ -345,7 +362,7 @@ export function buildAttorneyBoardBuckets(input: {
       if (!day) continue;
 
       // Already verified/completed or removed from the board — skip calendar buckets.
-      if (doneDocketIds.has(event.id) || dismissedDocketIds.has(event.id)) continue;
+      if (doneAttendanceDocketIds.has(event.id) || dismissedDocketIds.has(event.id)) continue;
 
       const isHold = titleLooksLikeHold(event.title);
       // HOLD calendar placeholders are upcoming work only — never ask to confirm them.

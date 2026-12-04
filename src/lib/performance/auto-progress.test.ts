@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   buildAutoProgress,
   classifyLitDeliverableType,
+  isAsoCalendarEvent,
   isLitigationAttendanceEvent,
 } from "./auto-progress";
 import { type PerformanceCommitment, type PerformanceDeliverable } from "./types";
@@ -96,6 +97,16 @@ describe("auto-progress", () => {
         scheduleKind: "deadline",
       }),
       false,
+    );
+    // Real depos/hearings are sometimes stored as schedule_kind=deadline in DocketFlow.
+    assert.equal(
+      isLitigationAttendanceEvent({
+        title: "Elizabeth Alejo (1363) – Deposition of Angel Oswalt - RT",
+        eventKind: "other_event",
+        category: "Litigation",
+        scheduleKind: "deadline",
+      }),
+      true,
     );
     assert.equal(
       isLitigationAttendanceEvent({
@@ -257,6 +268,208 @@ describe("auto-progress", () => {
     });
 
     const lit = candidates.find((c) => c.kind === "lit_completed");
+    assert.ok(lit);
+    assert.equal(lit?.requiresVerification, true);
+  });
+
+  it("classifies ASO / DCO calendar titles separately from attendance lit", () => {
+    assert.equal(
+      isAsoCalendarEvent({
+        title: "Agreed Scheduling Order - RT",
+        eventKind: "other_event",
+        category: "Litigation",
+        scheduleKind: "deadline",
+      }),
+      true,
+    );
+    assert.equal(
+      isAsoCalendarEvent({
+        title: "ASO due",
+        eventKind: "deadline",
+        category: null,
+        scheduleKind: "deadline",
+      }),
+      true,
+    );
+    assert.equal(
+      isAsoCalendarEvent({
+        title: "Docket Control Order",
+        eventKind: "other_event",
+        category: null,
+        scheduleKind: "deadline",
+      }),
+      true,
+    );
+    assert.equal(
+      isLitigationAttendanceEvent({
+        title: "Agreed Scheduling Order - RT",
+        eventKind: "other_event",
+        category: "Litigation",
+        scheduleKind: "deadline",
+      }),
+      false,
+    );
+    assert.equal(
+      isAsoCalendarEvent({
+        title: "3 Days Reminder - ASO",
+        eventKind: "other_event",
+        category: null,
+        scheduleKind: "deadline",
+      }),
+      false,
+    );
+  });
+
+  it("auto-completes planned ASO when DF ASO is created (future deadline)", () => {
+    const planned = deliverable({
+      id: "d-aso",
+      deliverableType: "aso",
+      workflowStatus: "backlog",
+    });
+    const event: DocketFlowScheduledEvent = {
+      id: "ev-aso-sched",
+      caseId: "c1",
+      title: "Agreed Scheduling Order",
+      date: "2026-12-15",
+      deadlineEndDate: null,
+      startDateTime: null,
+      endDateTime: null,
+      category: "Litigation",
+      eventKind: "other_event",
+      scheduleKind: "deadline",
+      included: true,
+      completed: false,
+      calendarOrigin: "docketflow",
+      createdAt: "2026-11-12T15:00:00.000Z",
+    };
+    const record = {
+      shared: { id: "c1", caseNumber: "100", clientName: "Client", attorneyId: "atty", paralegalId: "para" },
+      tracker: {
+        caseStage: "Lit",
+        result: { settlementDate: null, disburseDate: null },
+        disbursements: [],
+        closedAt: null,
+        detectedStageSignals: [],
+      },
+    } as unknown as CaseRecord;
+
+    const { autoCompletes, candidates } = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-11-10",
+      records: [record],
+      deliverables: [planned],
+      commitments: [],
+      eventsByCaseId: { c1: [event] },
+    });
+
+    assert.equal(autoCompletes.length, 1);
+    assert.equal(autoCompletes[0]?.kind, "aso_scheduled");
+    assert.equal(autoCompletes[0]?.deliverableId, "d-aso");
+    assert.equal(candidates.some((c) => c.kind === "aso_scheduled"), false);
+  });
+
+  it("offers ASO completed confirm when DF ASO deadline falls in the week", () => {
+    const event: DocketFlowScheduledEvent = {
+      id: "ev-aso-done",
+      caseId: "c1",
+      title: "ASO - Case 1363",
+      date: "2026-11-12",
+      deadlineEndDate: null,
+      startDateTime: null,
+      endDateTime: null,
+      category: "Litigation",
+      eventKind: "other_event",
+      scheduleKind: "deadline",
+      included: true,
+      completed: false,
+      calendarOrigin: "docketflow",
+      createdAt: "2026-10-01T15:00:00.000Z",
+    };
+    const record = {
+      shared: { id: "c1", caseNumber: "1363", clientName: "Client", attorneyId: "atty", paralegalId: "para" },
+      tracker: {
+        caseStage: "Lit",
+        result: { settlementDate: null, disburseDate: null },
+        disbursements: [],
+        closedAt: null,
+        detectedStageSignals: [],
+      },
+    } as unknown as CaseRecord;
+
+    const attorney = buildAutoProgress({
+      role: "attorney",
+      personId: "atty",
+      weekStart: "2026-11-10",
+      records: [record],
+      deliverables: [],
+      commitments: [],
+      eventsByCaseId: { c1: [event] },
+    });
+    const asoAtty = attorney.candidates.find((c) => c.kind === "aso_completed");
+    assert.ok(asoAtty);
+    assert.equal(asoAtty?.requiresVerification, true);
+    assert.equal(asoAtty?.deliverableType, "aso");
+
+    const para = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-11-10",
+      records: [record],
+      deliverables: [],
+      commitments: [],
+      eventsByCaseId: { c1: [event] },
+    });
+    assert.ok(para.candidates.some((c) => c.kind === "aso_completed"));
+    assert.equal(para.candidates.some((c) => c.kind === "aso_scheduled"), false);
+  });
+
+  it("still offers attorney attendance confirm when only Schedule Lit used the same docket id", () => {
+    const event: DocketFlowScheduledEvent = {
+      id: "ev-attend",
+      caseId: "c1",
+      title: "ACT Manager's Depo - RT",
+      date: "2026-11-12",
+      deadlineEndDate: null,
+      startDateTime: null,
+      endDateTime: null,
+      category: "Litigation",
+      eventKind: "deposition",
+      scheduleKind: "meeting",
+      included: true,
+      completed: false,
+      calendarOrigin: "docketflow",
+      createdAt: "2026-10-01T15:00:00.000Z",
+    };
+    const scheduledDone = deliverable({
+      id: "d-sched",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "done",
+      docketEventId: "ev-attend",
+      completedAt: "2026-10-02T18:00:00.000Z",
+    });
+    const record = {
+      shared: { id: "c1", caseNumber: "1320", clientName: "Client", attorneyId: "atty", paralegalId: "para" },
+      tracker: {
+        caseStage: "Lit",
+        result: { settlementDate: null, disburseDate: null },
+        disbursements: [],
+        closedAt: null,
+        detectedStageSignals: [],
+      },
+    } as unknown as CaseRecord;
+
+    const { candidates } = buildAutoProgress({
+      role: "attorney",
+      personId: "atty",
+      weekStart: "2026-11-10",
+      records: [record],
+      deliverables: [scheduledDone],
+      commitments: [],
+      eventsByCaseId: { c1: [event] },
+    });
+
+    const lit = candidates.find((c) => c.kind === "lit_completed" && c.docketEventId === "ev-attend");
     assert.ok(lit);
     assert.equal(lit?.requiresVerification, true);
   });

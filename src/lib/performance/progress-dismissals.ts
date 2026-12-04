@@ -24,7 +24,13 @@ export type ProgressDismissalSets = {
 export function docketDismissalAliases(docketEventId: string | null | undefined): string[] {
   const id = docketEventId?.trim();
   if (!id) return [];
-  return [`docket:${id}`, `lit-scheduled:${id}`, `lit-completed:${id}`];
+  return [
+    `docket:${id}`,
+    `lit-scheduled:${id}`,
+    `lit-completed:${id}`,
+    `aso-scheduled:${id}`,
+    `aso-completed:${id}`,
+  ];
 }
 
 export async function listProgressDismissalsForPerson(personId: string): Promise<ProgressDismissalSets> {

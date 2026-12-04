@@ -146,6 +146,69 @@ describe("buildAttorneyBoardBuckets", () => {
     assert.equal(buckets.committed.some((r) => r.id === "docket:ev-real"), true);
   });
 
+  it("keeps DF attendance on board when only Schedule Lit was completed for that docket id", () => {
+    const weekStart = "2026-11-16";
+    const lastWeekStart = "2026-11-09";
+    const personId = "atty";
+    const scheduledDone: PerformanceDeliverable = {
+      ...doneLit({
+        id: "d-sched",
+        completedAt: "2026-11-10T18:00:00.000Z",
+        docketEventId: "ev-attend",
+      }),
+      deliverableType: "lit_event_scheduled",
+      attorneyUserId: personId,
+    };
+    const buckets = buildAttorneyBoardBuckets({
+      weekStart,
+      lastWeekStart,
+      personId,
+      deliverables: [scheduledDone],
+      commitments: [],
+      records: [record({ id: "c1", caseNumber: "100", attorneyId: personId })],
+      eventsByCaseId: {
+        c1: [event({ id: "ev-attend", date: "2026-11-18", title: "ACT Manager's Depo - RT", caseId: "c1" })],
+      },
+    });
+
+    assert.equal(buckets.committed.some((r) => r.id === "docket:ev-attend"), true);
+  });
+
+  it("puts this-week confirmed attendance lit on Committed", () => {
+    const weekStart = "2026-11-16";
+    const lastWeekStart = "2026-11-09";
+    const personId = "atty";
+    const hearingDone = doneLit({
+      id: "d-hearing",
+      completedAt: "2026-11-18T18:00:00.000Z",
+      docketEventId: "ev-hearing",
+      deliverableType: "hearing",
+      documentLabel: "Hearing on Mtn to Enforce Settlement - RT",
+    });
+    const buckets = buildAttorneyBoardBuckets({
+      weekStart,
+      lastWeekStart,
+      personId,
+      deliverables: [hearingDone],
+      commitments: [],
+      records: [record({ id: "c1", caseNumber: "978", attorneyId: personId })],
+      eventsByCaseId: {
+        c1: [
+          event({
+            id: "ev-hearing",
+            date: "2026-11-18",
+            title: "Hearing on Mtn to Enforce Settlement - RT",
+            caseId: "c1",
+            eventKind: "hearing",
+          }),
+        ],
+      },
+    });
+
+    assert.equal(buckets.committed.some((r) => r.id === "d-hearing"), true);
+    assert.equal(buckets.committed.some((r) => r.id === "docket:ev-hearing"), false);
+  });
+
   it("includes shared deliverables on the attorney board alongside attorney-only rows", () => {
     const weekStart = "2026-11-16";
     const lastWeekStart = "2026-11-09";

@@ -12,6 +12,8 @@ import { type CaseRecord, type DocketFlowScheduledEvent, type StageSuggestion } 
 export type AutoProgressKind =
   | "lit_completed"
   | "lit_scheduled"
+  | "aso_scheduled"
+  | "aso_completed"
   | "settlement"
   | "disbursement"
   | "demand_sent"
@@ -112,7 +114,7 @@ function evidenceFromCaseTracker(caseId: string, excerpt: string): Pick<
 export type AutoCompleteAction = {
   deliverableId: string;
   completedAt: string;
-  kind: "settlement" | "disbursement" | "lit_scheduled";
+  kind: "settlement" | "disbursement" | "lit_scheduled" | "aso_scheduled";
   caseNumber: string;
   label: string;
   /** When set, stamp the DF event onto the deliverable before completing. */
@@ -159,13 +161,19 @@ const LIT_MAIN_EVENT_TITLE_RE =
 export function isLitigationAttendanceEvent(
   event: Pick<DocketFlowScheduledEvent, "title" | "eventKind" | "category" | "scheduleKind">,
 ) {
-  // DocketFlow deadlines / date-range tasks are never the attendance event.
-  if (event.scheduleKind === "deadline") return false;
-
   const title = (event.title ?? "").trim();
   const kind = (event.eventKind ?? "").trim().toLowerCase();
   const category = (event.category ?? "").trim().toLowerCase();
   const hay = `${title} ${kind} ${category}`;
+
+  // DocketFlow often stores real depos/hearings as schedule_kind=deadline. Keep those when
+  // the title itself is clearly the appearance; still drop true deadline/reminder rows.
+  if (event.scheduleKind === "deadline") {
+    if (!LIT_MAIN_EVENT_TITLE_RE.test(title)) return false;
+    if (/\b(deadline|reminder|notice|due date|motion|file|filing|exchange|expert)\b/i.test(title)) {
+      return false;
+    }
+  }
 
   if (!/\b(depo(?:sition)?|mediat(?:ion)?|hearing|trial|arbitration)\b/i.test(hay)) return false;
   if (/\b(deadline|reminder|notice|task)\b/.test(kind)) return false;
@@ -193,6 +201,26 @@ export function isLitigationCalendarEvent(
   event: Pick<DocketFlowScheduledEvent, "title" | "eventKind" | "category" | "scheduleKind">,
 ) {
   return isLitigationAttendanceEvent(event);
+}
+
+const ASO_TITLE_RE =
+  /\b(aso|a\.s\.o\.|agreed\s+scheduling(\s+order)?|scheduling\s+order|docket\s+control\s+order|\bdco\b)\b/i;
+
+/**
+ * DocketFlow calendar rows for Agreed Scheduling Orders / DCOs.
+ * Separate from attendance lit — these are filing/deadline work items.
+ */
+export function isAsoCalendarEvent(
+  event: Pick<DocketFlowScheduledEvent, "title" | "eventKind" | "category" | "scheduleKind">,
+) {
+  const title = (event.title ?? "").trim();
+  const kind = (event.eventKind ?? "").trim();
+  const category = (event.category ?? "").trim();
+  const hay = `${title} ${kind} ${category}`;
+  if (!ASO_TITLE_RE.test(hay)) return false;
+  if (/\breminder\b/i.test(title) || /\breminder\b/i.test(kind)) return false;
+  if (/\bannounce\s+ready\b/i.test(title)) return false;
+  return true;
 }
 
 function inWeek(day: string | null | undefined, weekStart: string) {
@@ -311,7 +339,16 @@ export function buildAutoProgress(input: {
       .flatMap((d) => {
         const keys: Array<string | null> = [
           d.id,
-          d.docketEventId ? `docket:${d.docketEventId}` : null,
+          // Schedule-lit completions keep docket keys for paralegal create credit only.
+          d.docketEventId && d.deliverableType === "lit_event_scheduled"
+            ? `docket:${d.docketEventId}`
+            : null,
+          // Attendance completions suppress attorney lit_completed for the same DF event.
+          d.docketEventId && LIT_COMPLETED_TYPES.includes(d.deliverableType)
+            ? `docket:${d.docketEventId}`
+            : null,
+          // ASO completions suppress both scheduled + completed signals for that DF id.
+          d.docketEventId && d.deliverableType === "aso" ? `aso:${d.docketEventId}` : null,
           `${d.deliverableType}:${d.caseNumber}`,
         ];
         if (d.deliverableType === "settlement" || d.deliverableType === "disbursement") {
@@ -326,6 +363,16 @@ export function buildAutoProgress(input: {
         return keys;
       })
       .filter(Boolean) as string[],
+  );
+  const attendanceDoneDocketIds = new Set(
+    input.deliverables
+      .filter(
+        (d) =>
+          d.workflowStatus === "done" &&
+          d.docketEventId &&
+          LIT_COMPLETED_TYPES.includes(d.deliverableType),
+      )
+      .map((d) => d.docketEventId as string),
   );
   // Cancelled rows with a docket id mean the calendar signal was dismissed.
   const dismissedDocketIds = new Set(
@@ -355,7 +402,8 @@ export function buildAutoProgress(input: {
         if (titleLooksLikeHold(event.title)) continue;
         const eventDay = asYmdPrefix(event.date) || asYmdPrefix(event.startDateTime) || "";
         if (!inSignalWindow(eventDay, input.weekStart, signalSince)) continue;
-        if (doneKeys.has(`docket:${event.id}`) || dismissedDocketIds.has(event.id)) continue;
+        // Schedule Lit completions on this DF id must not block attendance confirm.
+        if (attendanceDoneDocketIds.has(event.id) || dismissedDocketIds.has(event.id)) continue;
         const type = classifyLitDeliverableType(event.title, event.eventKind);
         const matched = matchDeliverable({
           open,
@@ -545,6 +593,110 @@ export function buildAutoProgress(input: {
           }),
         });
       }
+    }
+
+    // ASO / DCO from DocketFlow — completed by event date (both roles); scheduled by
+    // createdAt for paralegals when the deadline is still in the future.
+    for (const event of events) {
+      if (!isAsoCalendarEvent(event)) continue;
+      if (!event.included || event.calendarOrigin === "google_ics_mirror") continue;
+      if (titleLooksLikeHold(event.title)) continue;
+      if (doneKeys.has(`aso:${event.id}`) || dismissedDocketIds.has(event.id)) continue;
+
+      const eventDay = asYmdPrefix(event.date) || asYmdPrefix(event.startDateTime) || "";
+      const createdDay = asYmdPrefix(event.createdAt) || "";
+      const dueThisWindow = inSignalWindow(eventDay, input.weekStart, signalSince);
+      const createdThisWindow = Boolean(
+        createdDay && inSignalWindow(createdDay, input.weekStart, signalSince),
+      );
+
+      if (dueThisWindow) {
+        const matched = matchDeliverable({
+          open,
+          caseId: record.shared.id,
+          caseNumber: record.shared.caseNumber,
+          types: ["aso"],
+          personId: input.personId,
+          role: input.role,
+          docketEventId: event.id,
+          excludeIds: doneKeys,
+        });
+        candidates.push({
+          id: `aso-completed:${event.id}`,
+          kind: "aso_completed",
+          deliverableType: "aso",
+          caseId: record.shared.id,
+          caseNumber: record.shared.caseNumber,
+          clientName: record.shared.clientName,
+          label: event.title || "ASO",
+          signalDate: eventDay,
+          requiresVerification: true,
+          timing: "completed",
+          deliverableId: matched?.id ?? null,
+          docketEventId: event.id,
+          stageSuggestionId: null,
+          attorneyUserId: record.shared.attorneyId,
+          assigneeUserId: record.shared.paralegalId,
+          reason: matched
+            ? "DocketFlow ASO deadline matches a planned ASO — confirm it was completed."
+            : "DocketFlow ASO deadline this week — confirm to count (or add manually).",
+          ...evidenceFromDocket({
+            caseId: record.shared.id,
+            event,
+            createdOrEventDay: eventDay,
+          }),
+        });
+        continue;
+      }
+
+      if (input.role !== "paralegal" || !createdThisWindow) continue;
+
+      const matched = matchDeliverable({
+        open,
+        caseId: record.shared.id,
+        caseNumber: record.shared.caseNumber,
+        types: ["aso"],
+        personId: input.personId,
+        role: "paralegal",
+        docketEventId: event.id,
+        excludeIds: doneKeys,
+      });
+      if (matched) {
+        autoCompletes.push({
+          deliverableId: matched.id,
+          completedAt: `${createdDay}T18:00:00.000Z`,
+          kind: "aso_scheduled",
+          caseNumber: record.shared.caseNumber,
+          label: event.title || "ASO scheduled",
+          docketEventId: event.id,
+        });
+        doneKeys.add(matched.id);
+        doneKeys.add(`aso:${event.id}`);
+        continue;
+      }
+      candidates.push({
+        id: `aso-scheduled:${event.id}`,
+        kind: "aso_scheduled",
+        deliverableType: "aso",
+        caseId: record.shared.id,
+        caseNumber: record.shared.caseNumber,
+        clientName: record.shared.clientName,
+        label: event.title || "ASO scheduled",
+        signalDate: createdDay,
+        requiresVerification: true,
+        timing: "completed",
+        deliverableId: null,
+        docketEventId: event.id,
+        stageSuggestionId: null,
+        attorneyUserId: record.shared.attorneyId,
+        assigneeUserId: record.shared.paralegalId,
+        reason: "DocketFlow ASO created — confirm to count as scheduled.",
+        ...evidenceFromDocket({
+          caseId: record.shared.id,
+          event,
+          createdOrEventDay: createdDay,
+        }),
+      });
     }
 
     // Demand / lawsuit signals from open/recent stage suggestions on this case.
