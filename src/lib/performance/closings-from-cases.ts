@@ -8,9 +8,11 @@ import { type CaseRecord } from "@/lib/types";
 export type { ClosingCaseRef, PairClosingDetails } from "@/lib/performance/closings-types";
 
 /**
- * Closings from Case Tracker financial dates, attributed by *current* case
- * attorney/paralegal assignment. Financial rows do not store historical staffing;
- * reassignments can mis-attribute older events — surfaced in the UI.
+ * Closings from Case Tracker financial dates.
+ *
+ * Prefer the week seat that matches current attorney + paralegal. When that exact
+ * pair is not on the board (common when staffing differs from the seat chart),
+ * fall back to the attorney's non-vacant week seat so settlements still count.
  */
 export function buildPairClosingsFromCases(input: {
   weekStart: string;
@@ -29,23 +31,43 @@ export function buildPairClosingsFromCases(input: {
     detailsMap.set(pair.id, { pairId: pair.id, settlements: [], disbursements: [] });
   }
 
-  function matchPair(attorneyId: string, paralegalId: string): PerformanceWeekPair | null {
-    return (
+  function matchPair(
+    attorneyId: string,
+    paralegalId: string,
+  ): { pair: PerformanceWeekPair; note: string } | null {
+    const exact =
       input.weekPairs.find(
         (pair) =>
           !pair.isVacant &&
           pair.attorneyContactId === attorneyId &&
           pair.paralegalContactId === paralegalId,
-      ) ?? null
+      ) ?? null;
+    if (exact) {
+      return { pair: exact, note: "Attributed by current case assignment" };
+    }
+
+    const attorneySeats = input.weekPairs.filter(
+      (pair) => !pair.isVacant && pair.attorneyContactId === attorneyId,
     );
+    if (attorneySeats.length === 0) return null;
+
+    // Prefer a single seat for that attorney; if they hold multiple seats, use the
+    // first non-vacant so the closing still appears on the team board.
+    const seat = attorneySeats[0]!;
+    const seatParalegal = seat.paralegalLabel?.trim() || "week-seat paralegal";
+    return {
+      pair: seat,
+      note: `Attributed to attorney week seat (${seatParalegal}; case paralegal differs)`,
+    };
   }
 
   for (const record of input.records) {
     const attorneyId = record.shared.attorneyId;
     const paralegalId = record.shared.paralegalId;
     if (!attorneyId || !paralegalId) continue;
-    const pair = matchPair(attorneyId, paralegalId);
-    if (!pair) continue;
+    const matched = matchPair(attorneyId, paralegalId);
+    if (!matched) continue;
+    const { pair, note } = matched;
     const bucket = byPairId[pair.id];
     const details = detailsMap.get(pair.id);
     if (!bucket || !details) continue;
@@ -76,7 +98,7 @@ export function buildPairClosingsFromCases(input: {
         clientName,
         date: settlementDate,
         credit,
-        note: "Attributed by current case assignment",
+        note,
       });
     }
 
@@ -92,7 +114,7 @@ export function buildPairClosingsFromCases(input: {
         clientName: d.partyLabel || clientName,
         date: d.disburseDate,
         credit,
-        note: "Attributed by current case assignment",
+        note,
       });
       disburseHit = true;
     }
@@ -111,7 +133,7 @@ export function buildPairClosingsFromCases(input: {
           clientName,
           date: day,
           credit: defaultCredit,
-          note: "Attributed by current case assignment",
+          note,
         });
       }
     }

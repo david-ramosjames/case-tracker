@@ -118,7 +118,8 @@ function ClosingsDrilldown({
         <div>
           <div className="text-sm font-semibold text-navy-950">{title}</div>
           <p className="text-xs text-muted-foreground">
-            Attributed by current case assignment. Reassignments can mis-attribute older events.
+            Matched to the week seat by attorney (and paralegal when that pair exists). Notes on each
+            row explain attorney-seat fallback when the case paralegal differs.
           </p>
         </div>
         <Button type="button" variant="ghost" size="sm" onClick={onClose}>
@@ -433,7 +434,7 @@ export function TeamView({
                           {clickable && !row.isVacant ? (
                             <button
                               type="button"
-                              className="mx-auto block rounded px-1 hover:bg-white/80 hover:underline"
+                              className="mx-auto block rounded px-1 font-semibold hover:bg-white/80 hover:underline"
                               onClick={() =>
                                 setDrilldown({
                                   pairId: row.pairId,
@@ -442,18 +443,10 @@ export function TeamView({
                                 })
                               }
                             >
-                              <div className="font-semibold">{formatMetricValue(actual)}</div>
-                              {metric.goal != null ? (
-                                <div className="text-[10px] font-normal opacity-70">/{metric.goal}</div>
-                              ) : null}
+                              {formatMetricValue(actual)}
                             </button>
                           ) : (
-                            <>
-                              <div className="font-semibold">{formatMetricValue(actual)}</div>
-                              {metric.goal != null && !row.isVacant ? (
-                                <div className="text-[10px] font-normal opacity-70">/{metric.goal}</div>
-                              ) : null}
-                            </>
+                            <div className="font-semibold">{formatMetricValue(actual)}</div>
                           )}
                         </TableCell>
                       );
