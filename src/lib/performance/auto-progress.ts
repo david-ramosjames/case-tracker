@@ -297,9 +297,13 @@ export function buildAutoProgress(input: {
   commitments: PerformanceCommitment[];
   /** Docket events for assigned cases (include createdAt when available). */
   eventsByCaseId: Record<string, DocketFlowScheduledEvent[]>;
+  /** Durable UI dismissals (performance_progress_dismissals). */
+  dismissedCandidateIds?: Set<string> | null;
+  dismissedDocketEventIds?: Set<string> | null;
 }): { candidates: AutoProgressCandidate[]; autoCompletes: AutoCompleteAction[] } {
   const signalSince = asYmdPrefix(input.signalSince) || input.weekStart;
   const open = openPlannedItems(input.deliverables);
+  const dismissedCandidateIds = input.dismissedCandidateIds ?? new Set<string>();
   const doneKeys = new Set(
     input.deliverables
       .filter((d) => d.workflowStatus === "done")
@@ -328,6 +332,7 @@ export function buildAutoProgress(input: {
       .filter((d) => d.workflowStatus === "cancelled" && d.docketEventId)
       .map((d) => d.docketEventId as string),
   );
+  for (const id of input.dismissedDocketEventIds ?? []) dismissedDocketIds.add(id);
 
   const candidates: AutoProgressCandidate[] = [];
   const autoCompletes: AutoCompleteAction[] = [];
@@ -746,5 +751,8 @@ export function buildAutoProgress(input: {
     }
   }
 
-  return { candidates, autoCompletes };
+  return {
+    candidates: candidates.filter((c) => !dismissedCandidateIds.has(c.id)),
+    autoCompletes,
+  };
 }

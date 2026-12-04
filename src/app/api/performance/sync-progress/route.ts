@@ -13,6 +13,7 @@ import {
   listCommitmentsSince,
   listDeliverablesForPerson,
 } from "@/lib/performance/deliverables";
+import { listProgressDismissalsForPerson } from "@/lib/performance/progress-dismissals";
 import { asYmdPrefix, shiftWeekStart, weekEndFromStart, weekStartMondayCt } from "@/lib/performance/weeks";
 
 /** Keep unconfirmed Weekly goal progress on the main board across recent weeks. */
@@ -57,13 +58,17 @@ export async function POST(request: Request) {
       role === "attorney" ? r.shared.attorneyId === personId : r.shared.paralegalId === personId,
     );
 
-    const [deliverables, commitments] = await Promise.all([
+    const [deliverables, commitments, progressDismissals] = await Promise.all([
       listDeliverablesForPerson({
         contactId: personId,
         asAttorney: role === "attorney",
         completedSince: signalSince,
       }),
       listCommitmentsSince(signalSince),
+      listProgressDismissalsForPerson(personId).catch(() => ({
+        candidateIds: new Set<string>(),
+        docketEventIds: new Set<string>(),
+      })),
     ]);
 
     const weekEnd = weekEndFromStart(weekStart);
@@ -104,6 +109,8 @@ export async function POST(request: Request) {
       deliverables,
       commitments,
       eventsByCaseId,
+      dismissedCandidateIds: progressDismissals.candidateIds,
+      dismissedDocketEventIds: progressDismissals.docketEventIds,
     });
 
     const applied: Array<{ deliverableId: string; kind: string; caseNumber: string }> = [];

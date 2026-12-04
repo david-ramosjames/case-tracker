@@ -7,16 +7,16 @@ import {
   createDeliverable,
   DuplicateDeliverableError,
 } from "@/lib/performance/deliverables";
+import { recordProgressDismissal } from "@/lib/performance/progress-dismissals";
 import { dismissStageSuggestionById } from "@/lib/supabase/stage-suggestions";
 import { getUsers } from "@/lib/supabase/services";
 import { type PerformanceDeliverableType } from "@/lib/performance/types";
 import { errorMessage } from "@/lib/utils";
 
 /**
- * Dismiss a weekly-goal confirmation candidate (not completed / won't count).
- * - Stage-signal items: dismiss the underlying stage suggestion.
- * - Docket calendar items: create+cancel a stub tied to that event (does not cancel an
- *   existing planned item if one already owns the docket id).
+ * Dismiss a weekly-goal / board signal from the UI (source rows kept).
+ * Always records a durable performance_progress_dismissals row for the person.
+ * Stage suggestions / docket stubs are still updated when present so other surfaces stay consistent.
  */
 export async function POST(request: Request) {
   try {
@@ -28,6 +28,8 @@ export async function POST(request: Request) {
 
     const body = (await request.json()) as {
       candidateId?: string;
+      personId?: string;
+      role?: "attorney" | "paralegal";
       caseId?: string;
       caseNumber?: string;
       clientName?: string | null;
@@ -39,6 +41,8 @@ export async function POST(request: Request) {
       attorneyUserId?: string | null;
       assigneeUserId?: string | null;
       reason?: string | null;
+      /** When true, only hide from progress UI — do not dismiss the Slack suggestion row. */
+      earlySignal?: boolean;
     };
 
     if (!body.candidateId) {
@@ -48,9 +52,25 @@ export async function POST(request: Request) {
     const users = await getUsers();
     const contact = findContactForSession(users, sessionUser);
     const actorUserId = contact?.id ?? sessionUser.id;
+    const personId = body.personId?.trim() || contact?.id || sessionUser.id;
     const dismissReason = body.reason?.trim() || "Dismissed from weekly goal progress";
 
-    if (body.stageSuggestionId) {
+    await recordProgressDismissal({
+      personId,
+      candidateId: body.candidateId,
+      role: body.role ?? null,
+      caseId: body.caseId ?? null,
+      caseNumber: body.caseNumber ?? null,
+      clientName: body.clientName ?? null,
+      deliverableType: body.deliverableType ?? null,
+      docketEventId: body.docketEventId ?? null,
+      stageSuggestionId: body.stageSuggestionId ?? null,
+      reason: dismissReason,
+      dismissedBy: actorUserId,
+    });
+
+    // Early signals: keep the Slack suggestion available elsewhere; progress UI uses the dismissal table.
+    if (body.stageSuggestionId && !body.earlySignal) {
       await dismissStageSuggestionById(body.stageSuggestionId, sessionUser.name);
     }
 
@@ -77,13 +97,12 @@ export async function POST(request: Request) {
           actorUserId,
         });
       } catch (error) {
-        // An open planned item already owns this docket id — leave it; client stores a
-        // local dismiss so this week's confirmation card stays hidden.
+        // Open planned item already owns this docket id — dismissal table is enough to hide the signal.
         if (!(error instanceof DuplicateDeliverableError)) throw error;
       }
     }
 
-    return NextResponse.json({ ok: true, candidateId: body.candidateId });
+    return NextResponse.json({ ok: true, candidateId: body.candidateId, personId });
   } catch (error) {
     return NextResponse.json({ error: errorMessage(error) }, { status: 400 });
   }

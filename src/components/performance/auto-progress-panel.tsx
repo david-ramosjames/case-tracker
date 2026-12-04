@@ -21,20 +21,9 @@ type Props = {
   onApplied?: (applied: Array<{ kind: string; caseNumber: string }>) => void;
 };
 
-/** Person-scoped so dismissals stick when signals from prior weeks stay on the main board. */
+/** Local backup only — server performance_progress_dismissals is the source of truth. */
 function dismissStorageKey(personId: string) {
   return `perf-progress-dismissed:${personId}`;
-}
-
-/** Early-signal hides must not suppress a later Confirm row for the same suggestion. */
-function earlyDismissId(candidateId: string) {
-  return `${candidateId}:early`;
-}
-
-function isLocallyDismissed(candidate: AutoProgressCandidate, dismissed: Set<string>) {
-  if (isConfirmableAutoProgress(candidate)) return dismissed.has(candidate.id);
-  if (candidate.timing === "upcoming") return dismissed.has(earlyDismissId(candidate.id));
-  return dismissed.has(candidate.id);
 }
 
 function readDismissedIds(personId: string): Set<string> {
@@ -85,8 +74,9 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
         applied?: Array<{ kind: string; caseNumber: string }>;
       };
       if (!res.ok) throw new Error(body.error ?? "Sync failed");
+      // Server already filters durable dismissals; localStorage is only a same-tab backup.
       const dismissed = readDismissedIds(personId);
-      setNeedsConfirm((body.needsConfirm ?? []).filter((c) => !isLocallyDismissed(c, dismissed)));
+      setNeedsConfirm((body.needsConfirm ?? []).filter((c) => !dismissed.has(c.id)));
       const nextApplied = body.applied ?? [];
       setApplied(nextApplied);
       if (nextApplied.length > 0) {
@@ -163,49 +153,46 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
     const earlySignal =
       !isConfirmableAutoProgress(candidate) && candidate.timing === "upcoming";
     const confirmText = earlySignal
-      ? "Dismiss this early signal? It only hides the heads-up for now. The deliverable will still be flagged here when it’s complete."
-      : "Dismiss this item? It won’t count toward this week. Use this when it isn’t done and won’t be completed.";
+      ? "Remove this early signal from the list? It won’t show again after refresh. Source data stays in the database."
+      : "Remove this item from the list? It won’t count toward this week and won’t show again after refresh. Source data stays in the database.";
     if (!window.confirm(confirmText)) {
       return;
     }
     setBusyId(candidate.id);
     setError(null);
     try {
-      // Early signals: local hide only — keep the Slack suggestion so a later
-      // completed signal can still surface for Confirm.
-      if (!earlySignal) {
-        const res = await fetch("/api/performance/dismiss-progress", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            candidateId: candidate.id,
-            caseId: candidate.caseId,
-            caseNumber: candidate.caseNumber,
-            clientName: candidate.clientName,
-            deliverableType: candidate.deliverableType,
-            deliverableId: candidate.deliverableId,
-            docketEventId: candidate.docketEventId,
-            stageSuggestionId: candidate.stageSuggestionId,
-            eventTitle: candidate.label,
-            attorneyUserId: candidate.attorneyUserId,
-            assigneeUserId: candidate.assigneeUserId,
-            reason: "Dismissed from weekly goal progress — not completed",
-          }),
-        });
-        const body = (await res.json()) as { error?: string };
-        if (!res.ok) throw new Error(body.error ?? "Dismiss failed");
-      }
+      const res = await fetch("/api/performance/dismiss-progress", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          candidateId: candidate.id,
+          personId,
+          role,
+          caseId: candidate.caseId,
+          caseNumber: candidate.caseNumber,
+          clientName: candidate.clientName,
+          deliverableType: candidate.deliverableType,
+          deliverableId: candidate.deliverableId,
+          docketEventId: candidate.docketEventId,
+          stageSuggestionId: candidate.stageSuggestionId,
+          eventTitle: candidate.label,
+          attorneyUserId: candidate.attorneyUserId,
+          assigneeUserId: candidate.assigneeUserId,
+          earlySignal,
+          reason: earlySignal
+            ? "Dismissed early signal from weekly goal progress"
+            : "Dismissed from weekly goal progress — not completed",
+        }),
+      });
+      const body = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(body.error ?? "Dismiss failed");
 
       const dismissed = readDismissedIds(personId);
-      dismissed.add(earlySignal ? earlyDismissId(candidate.id) : candidate.id);
+      dismissed.add(candidate.id);
       writeDismissedIds(personId, dismissed);
 
       setNeedsConfirm((prev) => prev.filter((c) => c.id !== candidate.id));
-      setMessage(
-        earlySignal
-          ? `Hid early signal on ${candidate.caseNumber}. It will be flagged again when complete.`
-          : `Dismissed ${candidate.label} on ${candidate.caseNumber}.`,
-      );
+      setMessage(`Removed ${candidate.label} on ${candidate.caseNumber} from the list.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Dismiss failed");
     } finally {
@@ -222,8 +209,8 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
           <CardTitle>Weekly goal progress</CardTitle>
           <CardDescription>
             Confirm rows are status / completion signals ready to count. Early signal rows are Slack
-            notes that something may be coming (not a case status change yet) — Dismiss when done
-            watching them. Unconfirmed items from recent weeks stay here until Confirm or Dismiss.
+            notes that something may be coming (not a case status change yet) — Dismiss removes them
+            from this list. Unconfirmed items from recent weeks stay here until Confirm or Dismiss.
           </CardDescription>
         </div>
         <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => void sync()}>
@@ -265,12 +252,10 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
           return (
             <div
               key={candidate.id}
-              className={`flex flex-col gap-3 border-b py-3 last:border-b-0 sm:flex-row sm:items-start sm:justify-between ${
-                isHold ? "rounded-md bg-amber-50/90 px-2" : ""
-              }`}
+              className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-slate-200 px-3 py-2"
             >
               <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-1.5 font-medium">
+                <div className="flex flex-wrap items-center gap-2">
                   {canConfirm ? (
                     <Badge variant="success">Confirm</Badge>
                   ) : upcoming ? (
@@ -283,38 +268,31 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
                       HOLD
                     </Badge>
                   ) : null}
-                  <span>
-                    {candidate.caseNumber} — {candidate.label}
-                  </span>
+                  <p className="font-medium text-navy-950">
+                    {candidate.caseNumber}
+                    {candidate.clientName ? ` — ${candidate.clientName}` : ""}
+                  </p>
                 </div>
-                <div className="text-xs text-muted-foreground">
-                  {candidate.clientName} · {candidate.signalDate}
-                </div>
-                {evidenceText || candidate.evidenceUrl ? (
-                  <p className="text-sm leading-6 text-muted-foreground">
+                <p className="text-sm text-navy-900">{candidate.label}</p>
+                <p className="text-xs text-muted-foreground">
+                  {candidate.signalDate}
+                  {candidate.evidenceSource ? ` · ${candidate.evidenceSource}` : ""}
+                </p>
+                {evidenceText ? (
+                  <p className="text-xs text-muted-foreground">
                     {evidenceText}
                     {candidate.evidenceUrl ? (
                       <>
-                        {evidenceText ? " " : null}
-                        {candidate.evidenceUrl.startsWith("/") ? (
-                          <Link
-                            href={candidate.evidenceUrl}
-                            className="inline-flex items-center gap-0.5 whitespace-nowrap font-medium text-pink-600 hover:underline"
-                          >
-                            {evidenceLinkLabel(candidate)}
-                            <ExternalLink className="h-3 w-3" aria-hidden />
-                          </Link>
-                        ) : (
-                          <a
-                            href={candidate.evidenceUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-0.5 whitespace-nowrap font-medium text-pink-600 hover:underline"
-                          >
-                            {evidenceLinkLabel(candidate)}
-                            <ExternalLink className="h-3 w-3" aria-hidden />
-                          </a>
-                        )}
+                        {" "}
+                        <Link
+                          href={candidate.evidenceUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-0.5 font-medium text-pink-700 hover:underline"
+                        >
+                          {evidenceLinkLabel(candidate)}
+                          <ExternalLink className="h-3 w-3" aria-hidden />
+                        </Link>
                       </>
                     ) : null}
                   </p>
@@ -326,7 +304,6 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
               <div className="flex shrink-0 flex-wrap gap-2">
                 {canConfirm ? (
                   <Button size="sm" disabled={busy} onClick={() => void confirm(candidate)}>
-                    {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                     Confirm complete
                   </Button>
                 ) : null}

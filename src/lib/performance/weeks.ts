@@ -157,3 +157,40 @@ export function isPastMondaySnapshotCheckpoint(date: Date = new Date()) {
   if (dow !== 1) return dow === 0 ? false : true;
   return p.hour > 9 || (p.hour === 9 && p.minute >= 30);
 }
+
+/** Instant for `ymd` at hour:minute wall time in America/Chicago. */
+export function chicagoWallTimeToUtcDate(ymd: string, hour: number, minute = 0): Date {
+  const [y, m, d] = ymd.split("-").map(Number);
+  // Start near CST (UTC-6), then refine against Intl Chicago parts.
+  let ms = Date.UTC(y, m - 1, d, hour + 6, minute, 0, 0);
+  for (let i = 0; i < 6; i++) {
+    const p = chicagoDateParts(new Date(ms));
+    const dayDeltaMs = Date.UTC(y, m - 1, d) - Date.UTC(p.year, p.month - 1, p.day);
+    const wantMin = hour * 60 + minute;
+    const gotMin = p.hour * 60 + p.minute;
+    const adjust = dayDeltaMs + (wantMin - gotMin) * 60_000;
+    if (adjust === 0) break;
+    ms += adjust;
+  }
+  return new Date(ms);
+}
+
+/**
+ * Most recent Monday 12:00 America/Chicago that is ≤ `date`.
+ * Before that Monday noon, returns the previous Monday noon.
+ */
+export function lastMondayNoonCt(date: Date = new Date()): Date {
+  const mondayYmd = weekStartMondayCt(date);
+  const noon = chicagoWallTimeToUtcDate(mondayYmd, 12, 0);
+  if (date.getTime() >= noon.getTime()) return noon;
+  return chicagoWallTimeToUtcDate(shiftWeekStart(mondayYmd, -1), 12, 0);
+}
+
+/** True when `createdAt` is at/after the last Monday noon CT cutoff. */
+export function isCreatedSinceLastMondayNoon(createdAt: unknown, now: Date = new Date()): boolean {
+  const text = asDateText(createdAt);
+  if (!text) return false;
+  const ms = Date.parse(text);
+  if (!Number.isFinite(ms)) return false;
+  return ms >= lastMondayNoonCt(now).getTime();
+}

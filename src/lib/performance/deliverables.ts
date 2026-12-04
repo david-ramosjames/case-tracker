@@ -569,6 +569,8 @@ export async function listDeliverablesForPerson(input: {
   const client = await createPerformanceClient();
   const column = input.asAttorney ? "attorney_user_id" : "assignee_user_id";
   let query = client.from("performance_deliverables").select("*").eq(column, input.contactId);
+  // Hide durable UI-dismiss markers (cancelled stubs with ui-dismiss: identity keys).
+  query = query.not("identity_key", "like", "ui-dismiss:%");
   if (input.completedSince) {
     query = query.or(
       `workflow_status.in.(backlog,committed),and(workflow_status.eq.done,completed_at.gte.${input.completedSince}T00:00:00)`,

@@ -311,6 +311,49 @@ describe("auto-progress", () => {
     assert.equal(candidates.filter((c) => c.kind === "lit_scheduled").length, 0);
   });
 
+  it("hides candidates that were durably dismissed", () => {
+    const event: DocketFlowScheduledEvent = {
+      id: "ev-dismissed",
+      caseId: "c1",
+      title: "Mediation",
+      date: "2026-12-05",
+      deadlineEndDate: null,
+      startDateTime: null,
+      endDateTime: null,
+      category: null,
+      eventKind: "mediation",
+      scheduleKind: "meeting",
+      included: true,
+      completed: false,
+      calendarOrigin: "docketflow",
+      createdAt: "2026-11-13T12:00:00.000Z",
+    };
+    const record = {
+      shared: { id: "c1", caseNumber: "100", clientName: "Client", attorneyId: "atty", paralegalId: "para" },
+      tracker: {
+        caseStage: "Lit",
+        result: { settlementDate: null, disburseDate: null },
+        disbursements: [],
+        closedAt: null,
+        detectedStageSignals: [],
+      },
+    } as unknown as CaseRecord;
+
+    const { candidates } = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-11-10",
+      records: [record],
+      deliverables: [],
+      commitments: [],
+      eventsByCaseId: { c1: [event] },
+      dismissedCandidateIds: new Set(["lit-scheduled:ev-dismissed"]),
+      dismissedDocketEventIds: new Set(["ev-dismissed"]),
+    });
+
+    assert.equal(candidates.filter((c) => c.kind === "lit_scheduled").length, 0);
+  });
+
   it("does not auto-complete the same Schedule Lit item for multiple DF creates", () => {
     const planned = deliverable({
       id: "d-sched",

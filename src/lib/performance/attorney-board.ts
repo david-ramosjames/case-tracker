@@ -257,6 +257,8 @@ export function buildAttorneyBoardBuckets(input: {
   eventsByCaseId: Record<string, DocketFlowScheduledEvent[]>;
   /** When set and after weekStart, open "any week" commitments are not pulled into that past week. */
   currentWeekStart?: string | null;
+  /** Durable UI dismissals for DocketFlow synthetic rows. */
+  dismissedDocketEventIds?: Set<string> | null;
 }): AttorneyBoardBuckets {
   const weekPlus1 = shiftWeekStart(input.weekStart, 1);
   const weekPlus2 = shiftWeekStart(input.weekStart, 2);
@@ -276,6 +278,7 @@ export function buildAttorneyBoardBuckets(input: {
       .filter((d) => d.workflowStatus === "cancelled" && d.docketEventId)
       .map((d) => d.docketEventId as string),
   );
+  for (const id of input.dismissedDocketEventIds ?? []) dismissedDocketIds.add(id);
 
   // Verified completed lit events + closing metrics (confirmation / Case Tracker sync).
   for (const d of input.deliverables) {
@@ -491,12 +494,15 @@ export function buildParalegalBoardBuckets(input: {
   eventsByCaseId: Record<string, DocketFlowScheduledEvent[]>;
   /** When set and after weekStart, open "any week" commitments are not pulled into that past week. */
   currentWeekStart?: string | null;
+  /** Durable UI dismissals for DocketFlow synthetic rows. */
+  dismissedDocketEventIds?: Set<string> | null;
 }): AttorneyBoardBuckets {
   const dismissedDocketIds = new Set(
     input.deliverables
       .filter((d) => d.workflowStatus === "cancelled" && d.docketEventId)
       .map((d) => d.docketEventId as string),
   );
+  for (const id of input.dismissedDocketEventIds ?? []) dismissedDocketIds.add(id);
   const doneDocketIds = new Set(
     input.deliverables
       .filter((d) => d.workflowStatus === "done" && d.docketEventId)

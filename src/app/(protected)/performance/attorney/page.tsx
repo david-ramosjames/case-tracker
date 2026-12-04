@@ -7,11 +7,11 @@ import {
   buildAttorneyBoardBuckets,
   type AttorneyBoardBuckets,
 } from "@/lib/performance/attorney-board";
-import { listAttorneyPlanLines } from "@/lib/performance/attorney-plans";
 import {
   listCommitmentsSince,
   listDeliverablesForPerson,
 } from "@/lib/performance/deliverables";
+import { listProgressDismissalsForPerson } from "@/lib/performance/progress-dismissals";
 import { historicActualsByWeekForPerson } from "@/lib/performance/person-historic-actuals";
 import { buildPersonScorecardBundle } from "@/lib/performance/person-scorecard";
 import { hasContactRole } from "@/lib/contacts/roles";
@@ -53,10 +53,7 @@ export default async function PerformanceAttorneysPage({
 
   const historyPairsPromise = listWeekPairsInRange(trendSince, lastWeekStart).catch(() => []);
 
-  const [lines, deliverables, commitments, targets, historyPairs] = await Promise.all([
-    selectedAttorney
-      ? listAttorneyPlanLines({ attorneyContactId: selectedAttorney.id, weekStart })
-      : Promise.resolve([]),
+  const [deliverables, commitments, targets, historyPairs] = await Promise.all([
     selectedAttorney
       ? listDeliverablesForPerson({
           contactId: selectedAttorney.id,
@@ -74,13 +71,19 @@ export default async function PerformanceAttorneysPage({
     : [];
   const window = attorneyBoardDateWindow(weekStart, lastWeekStart);
 
-  const [historyMetrics, events] = await Promise.all([
+  const [historyMetrics, events, progressDismissals] = await Promise.all([
     listWeekPairMetricsForPairs(historyPairs.map((p) => p.id)).catch(() => []),
     listDocketFlowCaseEventsForCases({
       caseIds: attorneyRecords.map((r) => r.shared.id),
       dateFrom: window.dateFrom,
       dateTo: window.dateTo,
     }).catch(() => []),
+    selectedAttorney
+      ? listProgressDismissalsForPerson(selectedAttorney.id).catch(() => ({
+          candidateIds: new Set<string>(),
+          docketEventIds: new Set<string>(),
+        }))
+      : Promise.resolve({ candidateIds: new Set<string>(), docketEventIds: new Set<string>() }),
   ]);
 
   const historicActualsByWeek = selectedAttorney
@@ -138,9 +141,10 @@ export default async function PerformanceAttorneysPage({
         records: attorneyRecords,
         eventsByCaseId,
         currentWeekStart,
+        dismissedDocketEventIds: progressDismissals.docketEventIds,
       });
     } catch {
-      // Keep Output tab up even if calendar/settlement board assembly fails.
+      // Keep the board up even if calendar/settlement board assembly fails.
       boardBuckets = { finished: [], committed: [], backlog: [] };
     }
   }
@@ -150,7 +154,6 @@ export default async function PerformanceAttorneysPage({
       key={selectedAttorney?.id ?? "none"}
       initialDeliverables={deliverables}
       initialCommitments={commitments}
-      initialLines={lines}
       weekStart={weekStart}
       lastWeekStart={lastWeekStart}
       currentWeekStart={currentWeekStart}
@@ -160,7 +163,6 @@ export default async function PerformanceAttorneysPage({
       caseOptions={caseOptions}
       nameById={nameById}
       viewerContactId={contact?.id ?? null}
-      confirmRows={[]}
       scorecard={scorecard}
       boardBuckets={boardBuckets}
     />

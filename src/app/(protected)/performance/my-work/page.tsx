@@ -11,6 +11,7 @@ import {
   listCommitmentsSince,
   listDeliverablesForPerson,
 } from "@/lib/performance/deliverables";
+import { listProgressDismissalsForPerson } from "@/lib/performance/progress-dismissals";
 import { historicActualsByWeekForPerson } from "@/lib/performance/person-historic-actuals";
 import { buildPersonScorecardBundle } from "@/lib/performance/person-scorecard";
 import { hasContactRole } from "@/lib/contacts/roles";
@@ -70,13 +71,19 @@ export default async function PerformanceParalegalsPage({
     : [];
   const createdWindow = paralegalFinishedDocketCreatedWindow(lastWeekStart, weekStart);
 
-  const [historyMetrics, events] = await Promise.all([
+  const [historyMetrics, events, progressDismissals] = await Promise.all([
     listWeekPairMetricsForPairs(historyPairs.map((p) => p.id)).catch(() => []),
     listDocketFlowCaseEventsForCases({
       caseIds: paralegalRecords.map((r) => r.shared.id),
       createdFrom: createdWindow.createdFrom,
       createdToExclusive: createdWindow.createdToExclusive,
     }).catch(() => []),
+    selectedPerson
+      ? listProgressDismissalsForPerson(selectedPerson.id).catch(() => ({
+          candidateIds: new Set<string>(),
+          docketEventIds: new Set<string>(),
+        }))
+      : Promise.resolve({ candidateIds: new Set<string>(), docketEventIds: new Set<string>() }),
   ]);
 
   const historicActualsByWeek = selectedPerson
@@ -134,6 +141,7 @@ export default async function PerformanceParalegalsPage({
         records: paralegalRecords,
         eventsByCaseId,
         currentWeekStart,
+        dismissedDocketEventIds: progressDismissals.docketEventIds,
       });
     } catch {
       boardBuckets = null;
