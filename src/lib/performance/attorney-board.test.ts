@@ -28,7 +28,7 @@ function record(partial: {
       },
       disbursements: [],
     },
-  } as CaseRecord;
+  } as unknown as CaseRecord;
 }
 
 function event(partial: Partial<DocketFlowScheduledEvent> & Pick<DocketFlowScheduledEvent, "id" | "date" | "title">): DocketFlowScheduledEvent {

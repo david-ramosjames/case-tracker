@@ -4,26 +4,31 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Award,
+  BookOpen,
+  Flame,
   Home,
-  Sparkles,
-  Users,
-  HeartHandshake,
   LogOut,
   Menu,
+  Settings2,
+  Trophy,
+  Users,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { PlaceholderArt } from "@/components/trophy/placeholder-art";
 import { TROPHY_ART, TROPHY_NAV, type TrophyViewId } from "@/lib/trophy/catalog";
+import { canManageTrophyAwards } from "@/lib/trophy/access";
 import { type SessionUser } from "@/lib/auth/types";
 import { cn } from "@/lib/utils";
 
 const ICONS: Record<TrophyViewId, typeof Home> = {
   home: Home,
-  collection: Sparkles,
-  achievements: Award,
+  champions: Trophy,
+  streaks: Flame,
+  trophies: Award,
+  records: BookOpen,
   team: Users,
-  values: HeartHandshake,
+  admin: Settings2,
 };
 
 function viewHref(id: TrophyViewId) {
@@ -31,10 +36,12 @@ function viewHref(id: TrophyViewId) {
 }
 
 function viewFromPath(pathname: string): TrophyViewId {
-  if (pathname.startsWith("/trophy/collection")) return "collection";
-  if (pathname.startsWith("/trophy/achievements")) return "achievements";
+  if (pathname.startsWith("/trophy/champions")) return "champions";
+  if (pathname.startsWith("/trophy/streaks")) return "streaks";
+  if (pathname.startsWith("/trophy/trophies")) return "trophies";
+  if (pathname.startsWith("/trophy/records")) return "records";
   if (pathname.startsWith("/trophy/team")) return "team";
-  if (pathname.startsWith("/trophy/values")) return "values";
+  if (pathname.startsWith("/trophy/admin")) return "admin";
   return "home";
 }
 
@@ -48,6 +55,11 @@ export function TrophyShell({
   const pathname = usePathname();
   const active = viewFromPath(pathname);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const nav = useMemo(
+    () =>
+      TROPHY_NAV.filter((item) => !item.adminOnly || canManageTrophyAwards(sessionUser.role)),
+    [sessionUser.role],
+  );
 
   return (
     <div className="trophy-app min-h-screen bg-[#eef2ff] text-navy-950">
@@ -64,12 +76,12 @@ export function TrophyShell({
               </div>
             </div>
             <p className="mt-5 text-[11px] font-semibold uppercase tracking-[0.18em] text-pink-300">
-              Rewards
+              Trophy room
             </p>
           </div>
 
           <nav className="flex flex-1 flex-col gap-1 px-3" aria-label="Trophy room">
-            {TROPHY_NAV.map((item) => {
+            {nav.map((item) => {
               const Icon = ICONS[item.id];
               const selected = active === item.id;
               return (
@@ -120,7 +132,7 @@ export function TrophyShell({
               {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold">RJL Rewards</p>
+              <p className="truncate text-sm font-bold">RJL Trophy Room</p>
               <p className="truncate text-xs text-navy-800/60">{sessionUser.name}</p>
             </div>
           </header>
@@ -128,7 +140,7 @@ export function TrophyShell({
           {mobileOpen ? (
             <div className="border-b border-[#d9e0f5] bg-[#0b1230] px-3 py-3 lg:hidden">
               <nav className="flex flex-col gap-1" aria-label="Trophy room mobile">
-                {TROPHY_NAV.map((item) => {
+                {nav.map((item) => {
                   const Icon = ICONS[item.id];
                   const selected = active === item.id;
                   return (

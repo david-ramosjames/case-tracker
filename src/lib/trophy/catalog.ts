@@ -4,206 +4,844 @@ export const TROPHY_ART = {
   skyline: "/trophy/skyline-austin.svg",
   heroBanner: "/trophy/hero-banner.svg",
   mascot: "/trophy/mascot-armadillo.svg",
+  stickers: {
+    budLight: "/trophy/sticker-bud-light.svg",
+    fiveStar: "/trophy/sticker-five-star.svg",
+    texas: "/trophy/sticker-texas.svg",
+    capitol: "/trophy/sticker-capitol.svg",
+    handshake: "/trophy/sticker-handshake.svg",
+    folder: "/trophy/sticker-folder.svg",
+    bridge: "/trophy/sticker-bridge.svg",
+    star: "/trophy/sticker-star.svg",
+    boot: "/trophy/sticker-boot.svg",
+    longhorn: "/trophy/sticker-longhorn.svg",
+  },
 } as const;
 
-export type TrophyViewId = "home" | "collection" | "achievements" | "team" | "values";
+export type TrophyViewId =
+  | "home"
+  | "champions"
+  | "streaks"
+  | "trophies"
+  | "records"
+  | "team"
+  | "admin";
 
-export const TROPHY_NAV: Array<{ id: TrophyViewId; label: string }> = [
+export const TROPHY_NAV: Array<{ id: TrophyViewId; label: string; adminOnly?: boolean }> = [
   { id: "home", label: "Home" },
-  { id: "collection", label: "My Collection" },
-  { id: "achievements", label: "Achievements" },
+  { id: "champions", label: "Champions" },
+  { id: "streaks", label: "Streaks" },
+  { id: "trophies", label: "Trophies" },
+  { id: "records", label: "Record book" },
   { id: "team", label: "Team" },
-  { id: "values", label: "Core Values" },
+  { id: "admin", label: "Admin awards", adminOnly: true },
 ];
 
-export type StickerStatus = "unlocked" | "locked" | "coming_soon";
+export type AwardScope =
+  | "individual"
+  | "paralegal"
+  | "attorney"
+  | "legal_assistant"
+  | "intake"
+  | "team";
 
-export type TrophySticker = {
+/** How the award shows on the wall. */
+export type AwardKind = "champion" | "streak" | "unlock" | "record";
+
+export type AwardAvailability = "ready" | "needs_review_feed" | "needs_spotlight_rule";
+
+export type AwardDef = {
   id: string;
   title: string;
-  src: string;
-  status: StickerStatus;
-  hint?: string;
+  scope: AwardScope;
+  kind: AwardKind;
+  /** Optional sticker art path. */
+  art?: string;
+  availability?: AwardAvailability;
+  /** Unlock threshold copy, e.g. "10 demands / month". */
+  thresholdLabel?: string;
 };
 
-export type TrophyMetric = {
-  id: string;
-  label: string;
-  current: number;
-  target: number;
-  unit?: "count" | "percent" | "currency" | "rating";
-};
+export type DemoRole = "paralegal" | "attorney" | "legal_assistant" | "intake";
 
-export type TrophyCollection = {
-  id: string;
-  title: string;
-  level: number;
-  xp: number;
-  xpToNext: number;
-  metrics: TrophyMetric[];
-};
-
-export type ActiveStreak = {
-  id: string;
-  collection: string;
-  weeks: number;
-};
-
-export type LevelGoal = {
-  id: string;
-  label: string;
-  done: boolean;
-  /** Optional progress for multi-step goals, e.g. 2 of 3 achievements. */
-  progressLabel?: string;
-};
-
-/** Demo progress until award automation wires to Case Tracker / Quo / Intake. */
-export const DEMO_PLAYER = {
-  level: 7,
-  title: "RJL All-Star",
-  xp: 2450,
-  xpToNext: 3000,
-  nextLevel: 8,
-  nextTitle: "Team Leader",
-  goals: [
-    { id: "xp", label: "Earn 500 more XP", done: false },
-    {
-      id: "achievements",
-      label: "Complete 3 achievements",
-      done: false,
-      progressLabel: "2 / 3",
-    },
-    { id: "streak", label: "Maintain a 2-week streak in any collection", done: false },
-  ] satisfies LevelGoal[],
-};
-
-export const DEMO_COLLECTIONS: TrophyCollection[] = [
+/**
+ * Full award catalog from the firm trophy-room brief.
+ * Visibility rules:
+ * - champion / record → always on the wall
+ * - streak → only while active (demo marks some active)
+ * - unlock ("N or more" / ≥) → gray until earned for the open period
+ */
+export const AWARD_CATALOG: AwardDef[] = [
+  // —— Individual ——
   {
-    id: "communication",
-    title: "Communication",
-    level: 6,
-    xp: 420,
-    xpToNext: 500,
-    metrics: [
-      { id: "calls", label: "Calls Answered", current: 420, target: 500 },
-      { id: "texts", label: "Texts Sent", current: 1180, target: 1500 },
-      { id: "available", label: "Available Days Without Unanswered Calls", current: 18, target: 20 },
-    ],
-  },
-  {
-    id: "case-performance",
-    title: "Case Performance",
-    level: 7,
-    xp: 720,
-    xpToNext: 900,
-    metrics: [
-      { id: "signed", label: "Signed Cases", current: 12, target: 20 },
-      { id: "scores", label: "Scores", current: 92, target: 100, unit: "percent" },
-      { id: "production", label: "Production Counts", current: 38, target: 50 },
-      { id: "fees", label: "Fees", current: 180_000, target: 200_000, unit: "currency" },
-    ],
-  },
-  {
-    id: "client-experience",
-    title: "Client Experience",
-    level: 5,
-    xp: 310,
-    xpToNext: 450,
-    metrics: [
-      { id: "contact", label: "Client Contact", current: 96, target: 100, unit: "percent" },
-      { id: "sentiment", label: "Client Sentiment", current: 4.8, target: 5, unit: "rating" },
-      { id: "needs", label: "Needs-Response Clear", current: 1, target: 1 },
-    ],
-  },
-  {
-    id: "special",
-    title: "Special Recognition",
-    level: 3,
-    xp: 80,
-    xpToNext: 200,
-    metrics: [],
-  },
-];
-
-export const DEMO_LOCKED_AWARDS = [
-  {
-    id: "bud-light",
+    id: "ind-bud-light",
     title: "Bud Light Spotlight",
-    hint: "Coming Soon",
-    src: "/trophy/sticker-bud-light.svg",
+    scope: "individual",
+    kind: "champion",
+    art: TROPHY_ART.stickers.budLight,
   },
   {
-    id: "five-star",
-    title: "Five-Star Review Awards",
-    hint: "Coming Soon",
-    src: "/trophy/sticker-five-star.svg",
+    id: "ind-highest-score-personal",
+    title: "Highest weekly score ever (personal)",
+    scope: "individual",
+    kind: "record",
+    art: TROPHY_ART.stickers.star,
   },
-] as const;
+  {
+    id: "ind-highest-score-anyone",
+    title: "Highest weekly score ever (anyone)",
+    scope: "individual",
+    kind: "record",
+    art: TROPHY_ART.stickers.star,
+  },
+  {
+    id: "ind-streak-over-100",
+    title: "Streak of weeks over 100%",
+    scope: "individual",
+    kind: "streak",
+  },
+  {
+    id: "ind-perfect-month",
+    title: "Perfect month (all weeks over 100%)",
+    scope: "individual",
+    kind: "unlock",
+    thresholdLabel: "All weeks in the month ≥ 100%",
+    art: TROPHY_ART.stickers.longhorn,
+  },
+  {
+    id: "ind-perfect-quarter",
+    title: "Perfect quarter (all weeks over 100%)",
+    scope: "individual",
+    kind: "unlock",
+    thresholdLabel: "All weeks in the quarter ≥ 100%",
+  },
+  {
+    id: "ind-last-week-score-champ",
+    title: "Last week’s champion — highest weekly score",
+    scope: "individual",
+    kind: "champion",
+  },
 
-export const DEMO_STICKERS: TrophySticker[] = [
-  { id: "texas", title: "Texas", src: "/trophy/sticker-texas.svg", status: "unlocked" },
-  { id: "capitol", title: "Capitol", src: "/trophy/sticker-capitol.svg", status: "unlocked" },
-  { id: "handshake", title: "Handshake", src: "/trophy/sticker-handshake.svg", status: "unlocked" },
-  { id: "folder", title: "RJL Folder", src: "/trophy/sticker-folder.svg", status: "unlocked" },
-  { id: "bridge", title: "Bridge", src: "/trophy/sticker-bridge.svg", status: "unlocked" },
-  { id: "star", title: "Star", src: "/trophy/sticker-star.svg", status: "unlocked" },
+  // —— Paralegal ——
   {
-    id: "bud-light",
-    title: "Bud Light Spotlight",
-    src: "/trophy/sticker-bud-light.svg",
-    status: "coming_soon",
-    hint: "Needs award rule",
+    id: "para-record-demands-personal",
+    title: "Most demands in a week (personal)",
+    scope: "paralegal",
+    kind: "record",
   },
   {
-    id: "longhorn",
-    title: "Longhorn",
-    src: "/trophy/sticker-longhorn.svg",
-    status: "locked",
-    hint: "Unlock with a perfect month",
+    id: "para-record-demands-anyone",
+    title: "Most demands in a week (anyone)",
+    scope: "paralegal",
+    kind: "record",
   },
   {
-    id: "five-star",
-    title: "Five Star",
-    src: "/trophy/sticker-five-star.svg",
-    status: "coming_soon",
-    hint: "Needs review feed",
+    id: "para-record-lawsuits",
+    title: "Most lawsuits sent in a week",
+    scope: "paralegal",
+    kind: "record",
+  },
+  {
+    id: "para-record-discovery",
+    title: "Most discovery responses sent in a week",
+    scope: "paralegal",
+    kind: "record",
+  },
+  {
+    id: "para-record-lit-scheduled",
+    title: "Most lit events scheduled in a week",
+    scope: "paralegal",
+    kind: "record",
+  },
+  {
+    id: "para-streak-demands",
+    title: "Streak of weeks with a demand",
+    scope: "paralegal",
+    kind: "streak",
+  },
+  {
+    id: "para-streak-lawsuits",
+    title: "Streak of weeks with a lawsuit",
+    scope: "paralegal",
+    kind: "streak",
+  },
+  {
+    id: "para-streak-discovery-2",
+    title: "Streak of weeks with 2 discovery responses",
+    scope: "paralegal",
+    kind: "streak",
+  },
+  {
+    id: "para-streak-lit-3",
+    title: "Streak of weeks with 3 lit events scheduled",
+    scope: "paralegal",
+    kind: "streak",
+  },
+  {
+    id: "para-streak-5star",
+    title: "Streak of weeks with a 5-star review",
+    scope: "paralegal",
+    kind: "streak",
+    art: TROPHY_ART.stickers.fiveStar,
+  },
+  {
+    id: "para-unlock-demands-10",
+    title: "10 or more demands in a month",
+    scope: "paralegal",
+    kind: "unlock",
+    thresholdLabel: "10 or more / month",
+  },
+  {
+    id: "para-unlock-demands-15",
+    title: "15 or more demands in a month",
+    scope: "paralegal",
+    kind: "unlock",
+    thresholdLabel: "15 or more / month",
+  },
+  {
+    id: "para-unlock-lawsuits-10",
+    title: "10 or more lawsuits in a month",
+    scope: "paralegal",
+    kind: "unlock",
+    thresholdLabel: "10 or more / month",
+  },
+  {
+    id: "para-unlock-5star-5",
+    title: "5 or more five-star reviews in a month",
+    scope: "paralegal",
+    kind: "unlock",
+    thresholdLabel: "5 or more / month",
+    art: TROPHY_ART.stickers.fiveStar,
+  },
+  {
+    id: "para-unlock-5star-10",
+    title: "10 or more five-star reviews in a month",
+    scope: "paralegal",
+    kind: "unlock",
+    thresholdLabel: "10 or more / month",
+    art: TROPHY_ART.stickers.fiveStar,
+  },
+  {
+    id: "para-unlock-lit-15",
+    title: "15 or more lit events scheduled in a month",
+    scope: "paralegal",
+    kind: "unlock",
+    thresholdLabel: "15 or more / month",
+  },
+  {
+    id: "para-unlock-lit-25",
+    title: "25 or more lit events scheduled in a month",
+    scope: "paralegal",
+    kind: "unlock",
+    thresholdLabel: "25 or more / month",
+  },
+  {
+    id: "para-clean-contact",
+    title: "No clients over 30 days since contact",
+    scope: "paralegal",
+    kind: "unlock",
+    thresholdLabel: "Current board is clean",
+  },
+  {
+    id: "para-clean-sentiment",
+    title: "No negative sentiment clients",
+    scope: "paralegal",
+    kind: "unlock",
+    thresholdLabel: "Current board is clean",
+  },
+  {
+    id: "para-streak-contact",
+    title: "Streak of weeks with no clients over 30 days",
+    scope: "paralegal",
+    kind: "streak",
+  },
+  {
+    id: "para-streak-sentiment",
+    title: "Streak of weeks with no negative sentiment clients",
+    scope: "paralegal",
+    kind: "streak",
+  },
+  {
+    id: "para-last-week-score",
+    title: "Last week champion — highest score",
+    scope: "paralegal",
+    kind: "champion",
+  },
+  {
+    id: "para-last-week-lit",
+    title: "Last week lit events champion — most scheduled",
+    scope: "paralegal",
+    kind: "champion",
+  },
+  {
+    id: "para-current-contact",
+    title: "Current week — no clients over 30 days",
+    scope: "paralegal",
+    kind: "streak",
+  },
+  {
+    id: "para-current-sentiment",
+    title: "Current week — no negative client sentiment",
+    scope: "paralegal",
+    kind: "streak",
+  },
+  {
+    id: "para-needs-response",
+    title: "No clients needing a response",
+    scope: "paralegal",
+    kind: "streak",
+  },
+
+  // —— Attorney ——
+  {
+    id: "att-streak-settlement",
+    title: "Streak of weeks with a settlement",
+    scope: "attorney",
+    kind: "streak",
+  },
+  {
+    id: "att-streak-disbursement",
+    title: "Streak of weeks with a disbursement",
+    scope: "attorney",
+    kind: "streak",
+  },
+  {
+    id: "att-streak-5star",
+    title: "Streak of weeks with a 5-star review",
+    scope: "attorney",
+    kind: "streak",
+    art: TROPHY_ART.stickers.fiveStar,
+  },
+  {
+    id: "att-record-lit-completed-personal",
+    title: "Most lit events completed in a week (personal)",
+    scope: "attorney",
+    kind: "record",
+  },
+  {
+    id: "att-record-lit-completed-anyone",
+    title: "Most lit events completed in a week (anyone)",
+    scope: "attorney",
+    kind: "record",
+  },
+  {
+    id: "att-record-settlements",
+    title: "Most settlements in a week",
+    scope: "attorney",
+    kind: "record",
+  },
+  {
+    id: "att-record-disbursements",
+    title: "Most disbursements in a week",
+    scope: "attorney",
+    kind: "record",
+  },
+  {
+    id: "att-unlock-settlements-5",
+    title: "5 or more settlements in a month",
+    scope: "attorney",
+    kind: "unlock",
+    thresholdLabel: "5 or more / month",
+  },
+  {
+    id: "att-unlock-settlements-10",
+    title: "10 or more settlements in a month",
+    scope: "attorney",
+    kind: "unlock",
+    thresholdLabel: "10 or more / month",
+  },
+  {
+    id: "att-unlock-disbursements-5",
+    title: "5 or more disbursements in a month",
+    scope: "attorney",
+    kind: "unlock",
+    thresholdLabel: "5 or more / month",
+  },
+  {
+    id: "att-unlock-disbursements-10",
+    title: "10 or more disbursements in a month",
+    scope: "attorney",
+    kind: "unlock",
+    thresholdLabel: "10 or more / month",
+  },
+  {
+    id: "att-unlock-5star-5",
+    title: "5 or more five-star reviews in a month",
+    scope: "attorney",
+    kind: "unlock",
+    thresholdLabel: "5 or more / month",
+    art: TROPHY_ART.stickers.fiveStar,
+  },
+  {
+    id: "att-unlock-5star-10",
+    title: "10 or more five-star reviews in a month",
+    scope: "attorney",
+    kind: "unlock",
+    thresholdLabel: "10 or more / month",
+    art: TROPHY_ART.stickers.fiveStar,
+  },
+  {
+    id: "att-streak-contact",
+    title: "Streak of weeks with no clients over 30 days",
+    scope: "attorney",
+    kind: "streak",
+  },
+  {
+    id: "att-streak-sentiment",
+    title: "Streak of weeks with no negative sentiment clients",
+    scope: "attorney",
+    kind: "streak",
+  },
+  {
+    id: "att-current-contact",
+    title: "Current week — no clients over 30 days",
+    scope: "attorney",
+    kind: "streak",
+  },
+  {
+    id: "att-current-sentiment",
+    title: "Current week — no negative client sentiment",
+    scope: "attorney",
+    kind: "streak",
+  },
+  {
+    id: "att-needs-response",
+    title: "No clients needing a response",
+    scope: "attorney",
+    kind: "streak",
+  },
+  {
+    id: "att-unlock-lit-completed-3",
+    title: "3 or more lit events completed in a week",
+    scope: "attorney",
+    kind: "unlock",
+    thresholdLabel: "3 or more / week",
+  },
+  {
+    id: "att-unlock-lit-completed-5",
+    title: "5 or more lit events completed in a week",
+    scope: "attorney",
+    kind: "unlock",
+    thresholdLabel: "5 or more / week",
+  },
+  {
+    id: "att-streak-lit-completed-3",
+    title: "Streak of weeks with at least 3 lit events completed",
+    scope: "attorney",
+    kind: "streak",
+  },
+  {
+    id: "att-unlock-lit-completed-15",
+    title: "15 or more lit events completed in a month",
+    scope: "attorney",
+    kind: "unlock",
+    thresholdLabel: "15 or more / month",
+  },
+  {
+    id: "att-unlock-lit-completed-25",
+    title: "25 or more lit events completed in a month",
+    scope: "attorney",
+    kind: "unlock",
+    thresholdLabel: "25 or more / month",
+  },
+  {
+    id: "att-streak-lit-scheduled-4",
+    title: "Streak of weeks with at least 4 lit events scheduled",
+    scope: "attorney",
+    kind: "streak",
+  },
+  {
+    id: "att-unlock-lit-scheduled-15",
+    title: "15 or more lit events scheduled in a month",
+    scope: "attorney",
+    kind: "unlock",
+    thresholdLabel: "15 or more / month",
+  },
+  {
+    id: "att-unlock-lit-scheduled-30",
+    title: "30 or more lit events scheduled in a month",
+    scope: "attorney",
+    kind: "unlock",
+    thresholdLabel: "30 or more / month",
+  },
+
+  // —— Legal assistant ——
+  {
+    id: "la-record-calls-personal",
+    title: "Most calls answered in a week (personal)",
+    scope: "legal_assistant",
+    kind: "record",
+  },
+  {
+    id: "la-record-calls-anyone",
+    title: "Most calls answered in a week (anyone)",
+    scope: "legal_assistant",
+    kind: "record",
+  },
+  {
+    id: "la-champ-calls",
+    title: "Last week champion — most calls answered",
+    scope: "legal_assistant",
+    kind: "champion",
+  },
+  {
+    id: "la-record-texts-personal",
+    title: "Most texts sent in a week (personal)",
+    scope: "legal_assistant",
+    kind: "record",
+  },
+  {
+    id: "la-record-texts-anyone",
+    title: "Most texts sent in a week (anyone)",
+    scope: "legal_assistant",
+    kind: "record",
+  },
+  {
+    id: "la-champ-texts",
+    title: "Last week champion — most texts sent",
+    scope: "legal_assistant",
+    kind: "champion",
+  },
+  {
+    id: "la-clean-available",
+    title: "No days with >5 available but unanswered calls",
+    scope: "legal_assistant",
+    kind: "unlock",
+    thresholdLabel: "Clean week on available-missed",
+  },
+  {
+    id: "la-streak-available",
+    title: "Streak of weeks with no days >5 available unanswered",
+    scope: "legal_assistant",
+    kind: "streak",
+  },
+  {
+    id: "la-current-contact",
+    title: "Current week — no clients over 30 days",
+    scope: "legal_assistant",
+    kind: "streak",
+  },
+  {
+    id: "la-needs-response",
+    title: "No clients needing a response",
+    scope: "legal_assistant",
+    kind: "streak",
+  },
+  {
+    id: "la-streak-5star",
+    title: "Streak of weeks with a 5-star review",
+    scope: "legal_assistant",
+    kind: "streak",
+    art: TROPHY_ART.stickers.fiveStar,
+  },
+  {
+    id: "la-unlock-5star-5",
+    title: "5 or more five-star reviews in a month",
+    scope: "legal_assistant",
+    kind: "unlock",
+    thresholdLabel: "5 or more / month",
+    art: TROPHY_ART.stickers.fiveStar,
+  },
+  {
+    id: "la-unlock-5star-10",
+    title: "10 or more five-star reviews in a month",
+    scope: "legal_assistant",
+    kind: "unlock",
+    thresholdLabel: "10 or more / month",
+    art: TROPHY_ART.stickers.fiveStar,
+  },
+  {
+    id: "la-signed-last-week",
+    title: "Signed case in the last week",
+    scope: "legal_assistant",
+    kind: "champion",
+  },
+  {
+    id: "la-streak-signed",
+    title: "Streak of weeks with a signed case",
+    scope: "legal_assistant",
+    kind: "streak",
+  },
+
+  // —— Intake ——
+  {
+    id: "int-record-signed-personal",
+    title: "Most signed cases in a week (personal)",
+    scope: "intake",
+    kind: "record",
+  },
+  {
+    id: "int-record-signed-anyone",
+    title: "Most signed cases in a week (anyone)",
+    scope: "intake",
+    kind: "record",
+  },
+  {
+    id: "int-unlock-signed-10-week",
+    title: "10 or more signed cases in a week",
+    scope: "intake",
+    kind: "unlock",
+    thresholdLabel: "10 or more / week",
+  },
+  {
+    id: "int-unlock-signed-5-week",
+    title: "5 or more signed cases in a week",
+    scope: "intake",
+    kind: "unlock",
+    thresholdLabel: "5 or more / week",
+  },
+  {
+    id: "int-streak-signed-5",
+    title: "Streak of weeks with 5 or more signed cases",
+    scope: "intake",
+    kind: "streak",
+  },
+  {
+    id: "int-unlock-signed-20-month",
+    title: "20 or more cases signed in a month",
+    scope: "intake",
+    kind: "unlock",
+    thresholdLabel: "20 or more / month",
+  },
+  {
+    id: "int-unlock-signed-30-month",
+    title: "30 or more cases signed in a month",
+    scope: "intake",
+    kind: "unlock",
+    thresholdLabel: "30 or more / month",
+  },
+
+  // —— Team ——
+  {
+    id: "team-fees-goal",
+    title: "Quarterly disbursed attorney fees goal achieved",
+    scope: "team",
+    kind: "unlock",
+    thresholdLabel: "Beat the quarter fee goal",
+  },
+  {
+    id: "team-record-fees-quarter",
+    title: "Most disbursed attorney fees in a quarter",
+    scope: "team",
+    kind: "record",
+  },
+  {
+    id: "team-streak-fees",
+    title: "Streak of quarters beating fees goals",
+    scope: "team",
+    kind: "streak",
+  },
+  {
+    id: "team-record-signed-month",
+    title: "Most cases signed in a month",
+    scope: "team",
+    kind: "record",
+  },
+  {
+    id: "team-unlock-signed-40",
+    title: "40 or more cases signed in a month",
+    scope: "team",
+    kind: "unlock",
+    thresholdLabel: "40 or more / month",
+  },
+  {
+    id: "team-unlock-signed-50",
+    title: "50 or more cases signed in a month",
+    scope: "team",
+    kind: "unlock",
+    thresholdLabel: "50 or more / month",
+  },
+  {
+    id: "team-record-lit-completed-week",
+    title: "Most completed lit events in a week",
+    scope: "team",
+    kind: "record",
+  },
+  {
+    id: "team-record-settlements-week",
+    title: "Most settlements in a week",
+    scope: "team",
+    kind: "record",
+  },
+  {
+    id: "team-record-disbursements-week",
+    title: "Most disbursements in a week",
+    scope: "team",
+    kind: "record",
+  },
+  {
+    id: "team-streak-lit-12",
+    title: "Streak of completed lit events > 12",
+    scope: "team",
+    kind: "streak",
+  },
+  {
+    id: "team-streak-settlements-4",
+    title: "Streak of settlements ≥ 4",
+    scope: "team",
+    kind: "streak",
+  },
+  {
+    id: "team-streak-disbursements-4",
+    title: "Streak of disbursements ≥ 4",
+    scope: "team",
+    kind: "streak",
+  },
+  {
+    id: "team-unlock-lit-50",
+    title: "50 or more lit events completed in a month",
+    scope: "team",
+    kind: "unlock",
+    thresholdLabel: "50 or more / month",
+  },
+  {
+    id: "team-unlock-settlements-20",
+    title: "20 or more settlements in a month",
+    scope: "team",
+    kind: "unlock",
+    thresholdLabel: "20 or more / month",
+  },
+  {
+    id: "team-unlock-disbursements-20",
+    title: "20 or more disbursements in a month",
+    scope: "team",
+    kind: "unlock",
+    thresholdLabel: "20 or more / month",
+  },
+  {
+    id: "team-unlock-lawsuits-25",
+    title: "25 or more lawsuits in a month",
+    scope: "team",
+    kind: "unlock",
+    thresholdLabel: "25 or more / month",
+  },
+  {
+    id: "team-unlock-demands-25",
+    title: "25 or more demands in a month",
+    scope: "team",
+    kind: "unlock",
+    thresholdLabel: "25 or more / month",
+  },
+  {
+    id: "team-unlock-discovery-50",
+    title: "50 or more discovery responses in a month",
+    scope: "team",
+    kind: "unlock",
+    thresholdLabel: "50 or more / month",
+  },
+  {
+    id: "team-unlock-lit-scheduled-75",
+    title: "75 or more lit events scheduled in a month",
+    scope: "team",
+    kind: "unlock",
+    thresholdLabel: "75 or more / month",
+  },
+  {
+    id: "team-unlock-5star-5-week",
+    title: "5 or more five-star reviews in a week",
+    scope: "team",
+    kind: "unlock",
+    thresholdLabel: "5 or more / week",
+    art: TROPHY_ART.stickers.fiveStar,
+  },
+  {
+    id: "team-unlock-5star-10-week",
+    title: "10 or more five-star reviews in a week",
+    scope: "team",
+    kind: "unlock",
+    thresholdLabel: "10 or more / week",
+    art: TROPHY_ART.stickers.fiveStar,
+  },
+  {
+    id: "team-streak-5star",
+    title: "Streak of weeks with at least 1 five-star review",
+    scope: "team",
+    kind: "streak",
+    art: TROPHY_ART.stickers.fiveStar,
   },
 ];
 
-export const DEMO_STREAKS: ActiveStreak[] = [
-  { id: "comm", collection: "Communication", weeks: 4 },
-  { id: "client", collection: "Client Experience", weeks: 3 },
-];
+export type AwardRuntimeState = {
+  /** For unlocks: earned this period. For streaks: currently active. */
+  earned: boolean;
+  /** Progress toward unlock, or streak length. */
+  detail: string;
+  /** Holder for champions / records. */
+  holder?: string;
+  value?: string;
+};
 
-export const DEMO_TEAM_TROPHIES = [
-  { id: "fees-q", title: "Quarterly fees goal", status: "unlocked" as const, detail: "Q4 goal reached" },
-  { id: "signed-40", title: "More than 40 cases signed", status: "unlocked" as const, detail: "46 this month" },
-  { id: "signed-50", title: "More than 50 cases signed", status: "locked" as const, detail: "46 of 50" },
-  { id: "settlements", title: "Settlements streak ≥ 4", status: "unlocked" as const, detail: "4 weeks active" },
-];
-
-export function formatTrophyMetric(metric: TrophyMetric) {
-  if (metric.unit === "currency") {
-    const fmt = (n: number) =>
-      new Intl.NumberFormat("en-US", {
-        style: "currency",
-        currency: "USD",
-        notation: n >= 1000 ? "compact" : "standard",
-        maximumFractionDigits: 0,
-      }).format(n);
-    return `${fmt(metric.current)} / ${fmt(metric.target)}`;
-  }
-  if (metric.unit === "percent") return `${Math.round(metric.current)} / ${Math.round(metric.target)}`;
-  if (metric.unit === "rating") return `${metric.current.toFixed(1)} / ${metric.target.toFixed(1)}`;
-  return `${metric.current} / ${metric.target}`;
+export function awardState(
+  award: AwardDef,
+  states?: Record<string, AwardRuntimeState>,
+): AwardRuntimeState {
+  if (states?.[award.id]) return states[award.id]!;
+  const blocked =
+    award.availability === "needs_review_feed"
+      ? "Waiting on 5-star review feed"
+      : award.availability === "needs_spotlight_rule"
+        ? "Needs Bud Light Spotlight rule"
+        : null;
+  if (blocked) return { earned: false, detail: blocked };
+  return { earned: false, detail: "Not earned yet" };
 }
 
-export function metricProgress(metric: TrophyMetric) {
-  if (!metric.target) return 0;
-  return Math.min(100, Math.round((metric.current / metric.target) * 100));
+export function awardsForRole(role: DemoRole) {
+  return AWARD_CATALOG.filter((a) => a.scope === "individual" || a.scope === role || a.scope === "team");
+}
+
+export function awardsByKind(awards: AwardDef[], kind: AwardKind) {
+  return awards.filter((a) => a.kind === kind);
+}
+
+/** Streaks only appear while active, unless blocked/unavailable. */
+export function visibleStreaks(awards: AwardDef[]) {
+  return awards.filter((a) => {
+    if (a.kind !== "streak") return false;
+    if (a.availability && a.availability !== "ready") return true; // show as blocked tile
+    return awardState(a).earned;
+  });
+}
+
+export function scopeLabel(scope: AwardScope) {
+  switch (scope) {
+    case "individual":
+      return "Individual";
+    case "paralegal":
+      return "Paralegal";
+    case "attorney":
+      return "Attorney";
+    case "legal_assistant":
+      return "Legal assistant";
+    case "intake":
+      return "Intake";
+    case "team":
+      return "Team";
+  }
 }
 
 export function firstName(fullName: string) {
   const part = fullName.trim().split(/\s+/)[0];
   return part || "there";
+}
+
+export function personalRecords(role: DemoRole) {
+  return awardsForRole(role).filter(
+    (a) => a.kind === "record" && (a.id.includes("personal") || a.title.includes("(personal)")),
+  );
+}
+
+export function anyoneRecords(role: DemoRole) {
+  return awardsForRole(role).filter(
+    (a) =>
+      a.kind === "record" &&
+      a.scope !== "team" &&
+      (a.id.includes("anyone") ||
+        a.title.includes("(anyone)") ||
+        (!a.id.includes("personal") && !a.title.includes("(personal)"))),
+  );
+}
+
+export function teamRecords() {
+  return AWARD_CATALOG.filter((a) => a.scope === "team" && a.kind === "record");
 }

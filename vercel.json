@@ -111,6 +111,14 @@
     {
       "path": "/api/cron/slack-reminder-cleanup",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/trophy-quo-facts",
+      "schedule": "30 1 * * *"
+    },
+    {
+      "path": "/api/cron/trophy-quo-facts",
+      "schedule": "30 2 * * *"
     }
   ],
   "functions": {
@@ -136,6 +144,9 @@
       "maxDuration": 800
     },
     "src/app/api/cron/slack-reminder-cleanup/route.ts": {
+      "maxDuration": 800
+    },
+    "src/app/api/cron/trophy-quo-facts/route.ts": {
       "maxDuration": 800
     },
     "src/app/api/admin/slack-topic-sync-all/route.ts": {

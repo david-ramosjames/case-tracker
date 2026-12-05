@@ -7,8 +7,6 @@ function party(
   partial: Partial<CaseDisbursement> & Pick<CaseDisbursement, "id" | "partyLabel">,
 ): CaseDisbursement {
   return {
-    id: partial.id,
-    partyLabel: partial.partyLabel,
     disburseDate: null,
     settlementDate: null,
     weight: 0.5,

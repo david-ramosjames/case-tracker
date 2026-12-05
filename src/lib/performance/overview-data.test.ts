@@ -148,7 +148,7 @@ describe("collectSettledUndisbursed", () => {
         record({
           caseNumber: "782",
           clientName: "Nathaniel Vasquez",
-          caseStage: "Treatment",
+          caseStage: "Onboarding",
           settlementDate: "2024-04-29",
           disbursements: [
             party({
