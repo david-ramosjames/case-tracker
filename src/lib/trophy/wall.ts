@@ -633,9 +633,6 @@ function wireFiveStarAwards(
     }, 0);
 
   const firmLastWeek = (input.fiveStarByWeek.get(input.lastWeekStart) ?? []).length;
-  const firmMonth = weeks
-    .filter((week) => week.startsWith(monthPrefix) && week < input.currentWeekStart)
-    .reduce((sum, week) => sum + (input.fiveStarByWeek.get(week) ?? []).length, 0);
 
   if (input.roles.includes("paralegal")) {
     setState(states, "para-streak-5star", {
@@ -800,7 +797,7 @@ function wireIntakeFacts(
 ) {
   const mine = input.intakeFacts.filter((row) => row.contactId === input.personId);
   const bestMine = [...mine].sort((a, b) => b.signedCases - a.signedCases)[0];
-  let bestAnyone = [...input.intakeFacts].sort((a, b) => b.signedCases - a.signedCases)[0];
+  const bestAnyone = [...input.intakeFacts].sort((a, b) => b.signedCases - a.signedCases)[0];
   const nameOf = (id: string) => input.people.find((p) => p.id === id)?.name ?? "Staff";
   setState(states, "int-record-signed-personal", {
     earned: Boolean(bestMine),
