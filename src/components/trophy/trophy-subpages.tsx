@@ -1,10 +1,10 @@
 "use client";
 
 import { Suspense } from "react";
-import { AwardTile, SectionHeading } from "@/components/trophy/award-tile";
+import { AwardTile, SectionHeading, UnlockTierRow } from "@/components/trophy/award-tile";
 import { TrophyPeopleSwitcher } from "@/components/trophy/people-switcher";
-import { awardState, awardsByKind } from "@/lib/trophy/catalog";
-import { wallSections, wallVisibleStreaks } from "@/lib/trophy/wall-view";
+import { awardState, awardsByKind, unlockTierRows } from "@/lib/trophy/catalog";
+import { wallSections, wallVisibleStreaks, wallInactiveStreaks } from "@/lib/trophy/wall-view";
 import { type TrophyWall } from "@/lib/trophy/wall";
 
 function PageFrame({
@@ -41,7 +41,7 @@ export function TrophyChampionsPage({ wall }: { wall: TrophyWall }) {
   return (
     <PageFrame
       title="Last week champions"
-      subtitle={`${wall.lastWeekLabel}. Weekly champions stay on the wall until the next week closes.`}
+      subtitle={`${wall.lastWeekLabel}. Weekly champions stay on the wall until the next week closes. One person can hold overlapping titles once.`}
       wall={wall}
     >
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -58,14 +58,26 @@ export function TrophyStreaksPage({ wall }: { wall: TrophyWall }) {
   return (
     <PageFrame
       title="Active streaks"
-      subtitle="A broken streak leaves this wall. Longest streaks stay in the record book."
+      subtitle="A broken streak leaves this wall. Client care trophies live on My trophies as today celebrations."
       wall={wall}
     >
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {sections.streaks.map((award) => (
+        {sections.streakRows.map((award) => (
           <AwardTile key={award.id} award={award} states={wall.states} />
         ))}
       </div>
+      {sections.inactiveStreaks.length ? (
+        <details className="mt-4 rounded-[18px] border border-dashed border-[#c9d2ef] bg-[#f7f9ff] px-4 py-3">
+          <summary className="cursor-pointer text-sm font-bold text-navy-900">How to start a streak</summary>
+          <ul className="mt-3 space-y-2 text-sm text-navy-800/70">
+            {sections.inactiveStreaks.map((award) => (
+              <li key={award.id}>
+                <span className="font-semibold text-navy-950">{award.title}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
     </PageFrame>
   );
 }
@@ -74,15 +86,39 @@ export function TrophyUnlocksPage({ wall }: { wall: TrophyWall }) {
   const sections = wallSections(wall);
   return (
     <PageFrame
-      title="Personal trophies"
-      subtitle="Gray trophies unlock when the week or month crosses the line."
+      title="Collection"
+      subtitle="Tiered unlocks sit together. When a new month starts, current slots reset and prior wins stay in history."
       wall={wall}
     >
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {sections.unlocks.map((award) => (
-          <AwardTile key={award.id} award={award} states={wall.states} />
+      <div className="grid gap-3 xl:grid-cols-2">
+        {sections.unlockRows.map((row) => (
+          <UnlockTierRow
+            key={row.group ?? row.awards.map((award) => award.id).join("-")}
+            title={row.title}
+            awards={row.awards}
+            states={wall.states}
+          />
         ))}
       </div>
+      {sections.collectionWins.length ? (
+        <section className="mt-6">
+          <SectionHeading title="Collection history" />
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {sections.collectionWins.map((win) => (
+              <div
+                key={`${win.awardId}-${win.periodLabel}`}
+                className="rounded-[20px] border border-pink-100 bg-white px-4 py-3"
+              >
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-navy-800/45">
+                  {win.periodLabel}
+                </p>
+                <p className="mt-1 text-sm font-extrabold text-navy-950">{win.title}</p>
+                <p className="mt-1 text-sm font-semibold tabular-nums text-pink-600">{win.value}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </PageFrame>
   );
 }
@@ -92,13 +128,22 @@ export function TrophyRecordsPage({ wall }: { wall: TrophyWall }) {
   return (
     <PageFrame
       title="Record book"
-      subtitle="Personal bests, anyone’s best, and firm bests. Records always stay visible."
+      subtitle="My best beside best by anyone. Team totals belong in Team trophies."
       wall={wall}
     >
-      <div className="grid gap-5 xl:grid-cols-3">
-        <RecordList title="Personal record book" awards={sections.personalRecords} states={wall.states} />
-        <RecordList title="Individual record book" awards={sections.anyoneRecords} states={wall.states} />
-        <RecordList title="Team record book" awards={sections.teamRecords} states={wall.states} />
+      <div className="space-y-3">
+        {sections.recordPairs.map((pair) => (
+          <div
+            key={pair.key}
+            className="grid gap-3 rounded-[24px] bg-white p-4 shadow-[0_12px_30px_rgba(17,28,68,0.08)] md:grid-cols-[minmax(0,1.1fr)_1fr_1fr]"
+          >
+            <div className="flex items-center">
+              <h3 className="text-sm font-extrabold text-navy-950">{pair.label}</h3>
+            </div>
+            <RecordCell label="My best" award={pair.mine} states={wall.states} />
+            <RecordCell label="Best by anyone" award={pair.anyone} states={wall.states} />
+          </div>
+        ))}
       </div>
     </PageFrame>
   );
@@ -106,21 +151,27 @@ export function TrophyRecordsPage({ wall }: { wall: TrophyWall }) {
 
 export function TrophyTeamPage({ wall }: { wall: TrophyWall }) {
   const teamAwards = wallSections(wall).teamAwards;
-  const unlocks = awardsByKind(teamAwards, "unlock");
+  const unlockRows = unlockTierRows(awardsByKind(teamAwards, "unlock"));
   const streaks = wallVisibleStreaks(teamAwards, wall.states);
+  const inactive = wallInactiveStreaks(teamAwards, wall.states);
   const records = awardsByKind(teamAwards, "record");
 
   return (
     <PageFrame
       title="Team trophies"
-      subtitle="Firm-wide unlocks, goal streaks, and record book lines."
+      subtitle="Firm-wide unlocks, goal streaks, and team record book lines."
       wall={wall}
     >
       <section>
         <SectionHeading title="Unlocks" note="Gray until the period crosses the line" />
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {unlocks.map((award) => (
-            <AwardTile key={award.id} award={award} states={wall.states} />
+        <div className="grid gap-3 xl:grid-cols-2">
+          {unlockRows.map((row) => (
+            <UnlockTierRow
+              key={row.group ?? row.awards.map((award) => award.id).join("-")}
+              title={row.title}
+              awards={row.awards}
+              states={wall.states}
+            />
           ))}
         </div>
       </section>
@@ -131,6 +182,18 @@ export function TrophyTeamPage({ wall }: { wall: TrophyWall }) {
             <AwardTile key={award.id} award={award} states={wall.states} />
           ))}
         </div>
+        {inactive.length ? (
+          <details className="mt-4 rounded-[18px] border border-dashed border-[#c9d2ef] bg-[#f7f9ff] px-4 py-3">
+            <summary className="cursor-pointer text-sm font-bold text-navy-900">How to start a streak</summary>
+            <ul className="mt-3 space-y-2 text-sm text-navy-800/70">
+              {inactive.map((award) => (
+                <li key={award.id}>
+                  <span className="font-semibold text-navy-950">{award.title}</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
       </section>
       <section className="mt-6">
         <SectionHeading title="Team record book" />
@@ -144,33 +207,32 @@ export function TrophyTeamPage({ wall }: { wall: TrophyWall }) {
   );
 }
 
-function RecordList({
-  title,
-  awards,
+function RecordCell({
+  label,
+  award,
   states,
 }: {
-  title: string;
-  awards: ReturnType<typeof wallSections>["personalRecords"];
+  label: string;
+  award: ReturnType<typeof wallSections>["recordPairs"][number]["mine"];
   states: TrophyWall["states"];
 }) {
+  if (!award) {
+    return (
+      <div className="rounded-[16px] border border-dashed border-[#d5dcf3] bg-[#f7f9ff] px-3 py-3">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-navy-800/45">{label}</p>
+        <p className="mt-1 text-sm text-navy-800/50">—</p>
+      </div>
+    );
+  }
+  const state = awardState(award, states);
   return (
-    <section className="rounded-[24px] bg-white p-5 shadow-[0_12px_30px_rgba(17,28,68,0.08)]">
-      <h2 className="text-base font-extrabold text-navy-950">{title}</h2>
-      <ul className="mt-3 space-y-3">
-        {awards.map((award) => {
-          const state = awardState(award, states);
-          return (
-            <li key={award.id} className="border-t border-[#e7eaf5] pt-3 first:border-t-0 first:pt-0">
-              <p className="text-sm font-bold text-navy-950">{award.title}</p>
-              <p className="mt-1 text-sm tabular-nums text-navy-800/70">
-                {state.value ? <span className="mr-2 font-extrabold text-pink-600">{state.value}</span> : null}
-                {state.holder ? `${state.holder} · ` : ""}
-                {state.detail}
-              </p>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
+    <div className="rounded-[16px] border border-[#e7eaf5] bg-[#fbfcff] px-3 py-3">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-navy-800/45">{label}</p>
+      <p className="mt-1 text-sm tabular-nums text-navy-900">
+        {state.value ? <span className="mr-2 font-extrabold text-pink-600">{state.value}</span> : null}
+        {state.holder ? `${state.holder} · ` : ""}
+        {state.detail}
+      </p>
+    </div>
   );
 }

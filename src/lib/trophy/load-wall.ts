@@ -123,6 +123,7 @@ export async function loadTrophyWall(input: {
         primaryRole: "paralegal",
       },
       people: [],
+      collectionWins: [],
       currentWeekStart,
       lastWeekStart,
       lastWeekLabel: lastWeekStart,

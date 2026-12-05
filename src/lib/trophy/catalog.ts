@@ -28,12 +28,12 @@ export type TrophyViewId =
   | "admin";
 
 export const TROPHY_NAV: Array<{ id: TrophyViewId; label: string; adminOnly?: boolean }> = [
-  { id: "home", label: "Home" },
+  { id: "home", label: "My trophies" },
   { id: "champions", label: "Champions" },
   { id: "streaks", label: "Streaks" },
-  { id: "trophies", label: "Trophies" },
+  { id: "trophies", label: "Collection" },
   { id: "records", label: "Record book" },
-  { id: "team", label: "Team" },
+  { id: "team", label: "Team trophies" },
   { id: "admin", label: "Admin awards", adminOnly: true },
 ];
 
@@ -46,7 +46,7 @@ export type AwardScope =
   | "team";
 
 /** How the award shows on the wall. */
-export type AwardKind = "champion" | "streak" | "unlock" | "record";
+export type AwardKind = "champion" | "streak" | "unlock" | "record" | "care";
 
 export type AwardAvailability = "ready" | "needs_review_feed" | "needs_spotlight_rule";
 
@@ -60,6 +60,14 @@ export type AwardDef = {
   availability?: AwardAvailability;
   /** Unlock threshold copy, e.g. "10 demands / month". */
   thresholdLabel?: string;
+  /** Group related unlock tiers onto one collection row. */
+  tierGroup?: string;
+  /** Short tier chip, e.g. "10". */
+  tierLabel?: string;
+  /** Progress noun, e.g. "demands". */
+  metricNoun?: string;
+  /** Numeric unlock target for ≥ scoring. */
+  unlockTarget?: number;
 };
 
 export type DemoRole = "paralegal" | "attorney" | "legal_assistant" | "intake";
@@ -70,6 +78,7 @@ export type DemoRole = "paralegal" | "attorney" | "legal_assistant" | "intake";
  * - champion / record → always on the wall
  * - streak → only while active (demo marks some active)
  * - unlock ("N or more" / ≥) → gray until earned for the open period
+ * - care → celebrate today (board hygiene / queue clear), not a streak
  */
 export const AWARD_CATALOG: AwardDef[] = [
   // —— Individual ——
@@ -190,6 +199,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "paralegal",
     kind: "unlock",
     thresholdLabel: "10 or more / month",
+    tierGroup: "para-demands-month",
+    tierLabel: "10",
+    metricNoun: "demands",
+    unlockTarget: 10,
   },
   {
     id: "para-unlock-demands-15",
@@ -197,6 +210,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "paralegal",
     kind: "unlock",
     thresholdLabel: "15 or more / month",
+    tierGroup: "para-demands-month",
+    tierLabel: "15",
+    metricNoun: "demands",
+    unlockTarget: 15,
   },
   {
     id: "para-unlock-lawsuits-10",
@@ -204,6 +221,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "paralegal",
     kind: "unlock",
     thresholdLabel: "10 or more / month",
+    tierGroup: "para-lawsuits-month",
+    tierLabel: "10",
+    metricNoun: "lawsuits",
+    unlockTarget: 10,
   },
   {
     id: "para-unlock-5star-5",
@@ -212,6 +233,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     kind: "unlock",
     thresholdLabel: "5 or more / month",
     art: TROPHY_ART.stickers.fiveStar,
+    tierGroup: "para-5star-month",
+    tierLabel: "5",
+    metricNoun: "five-star reviews",
+    unlockTarget: 5,
   },
   {
     id: "para-unlock-5star-10",
@@ -220,6 +245,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     kind: "unlock",
     thresholdLabel: "10 or more / month",
     art: TROPHY_ART.stickers.fiveStar,
+    tierGroup: "para-5star-month",
+    tierLabel: "10",
+    metricNoun: "five-star reviews",
+    unlockTarget: 10,
   },
   {
     id: "para-unlock-lit-15",
@@ -227,6 +256,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "paralegal",
     kind: "unlock",
     thresholdLabel: "15 or more / month",
+    tierGroup: "para-lit-month",
+    tierLabel: "15",
+    metricNoun: "lit events scheduled",
+    unlockTarget: 15,
   },
   {
     id: "para-unlock-lit-25",
@@ -234,20 +267,24 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "paralegal",
     kind: "unlock",
     thresholdLabel: "25 or more / month",
+    tierGroup: "para-lit-month",
+    tierLabel: "25",
+    metricNoun: "lit events scheduled",
+    unlockTarget: 25,
   },
   {
     id: "para-clean-contact",
     title: "No clients over 30 days since contact",
     scope: "paralegal",
-    kind: "unlock",
-    thresholdLabel: "Current board is clean",
+    kind: "care",
+    thresholdLabel: "Celebrate today when the board is clean",
   },
   {
     id: "para-clean-sentiment",
     title: "No negative sentiment clients",
     scope: "paralegal",
-    kind: "unlock",
-    thresholdLabel: "Current board is clean",
+    kind: "care",
+    thresholdLabel: "Celebrate today when the board is clean",
   },
   {
     id: "para-streak-contact",
@@ -277,19 +314,19 @@ export const AWARD_CATALOG: AwardDef[] = [
     id: "para-current-contact",
     title: "Current week — no clients over 30 days",
     scope: "paralegal",
-    kind: "streak",
+    kind: "care",
   },
   {
     id: "para-current-sentiment",
     title: "Current week — no negative client sentiment",
     scope: "paralegal",
-    kind: "streak",
+    kind: "care",
   },
   {
     id: "para-needs-response",
     title: "No clients needing a response",
     scope: "paralegal",
-    kind: "streak",
+    kind: "care",
   },
 
   // —— Attorney ——
@@ -342,6 +379,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "attorney",
     kind: "unlock",
     thresholdLabel: "5 or more / month",
+    tierGroup: "att-settlements-month",
+    tierLabel: "5",
+    metricNoun: "settlements",
+    unlockTarget: 5,
   },
   {
     id: "att-unlock-settlements-10",
@@ -349,6 +390,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "attorney",
     kind: "unlock",
     thresholdLabel: "10 or more / month",
+    tierGroup: "att-settlements-month",
+    tierLabel: "10",
+    metricNoun: "settlements",
+    unlockTarget: 10,
   },
   {
     id: "att-unlock-disbursements-5",
@@ -356,6 +401,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "attorney",
     kind: "unlock",
     thresholdLabel: "5 or more / month",
+    tierGroup: "att-disbursements-month",
+    tierLabel: "5",
+    metricNoun: "disbursements",
+    unlockTarget: 5,
   },
   {
     id: "att-unlock-disbursements-10",
@@ -363,6 +412,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "attorney",
     kind: "unlock",
     thresholdLabel: "10 or more / month",
+    tierGroup: "att-disbursements-month",
+    tierLabel: "10",
+    metricNoun: "disbursements",
+    unlockTarget: 10,
   },
   {
     id: "att-unlock-5star-5",
@@ -371,6 +424,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     kind: "unlock",
     thresholdLabel: "5 or more / month",
     art: TROPHY_ART.stickers.fiveStar,
+    tierGroup: "att-5star-month",
+    tierLabel: "5",
+    metricNoun: "five-star reviews",
+    unlockTarget: 5,
   },
   {
     id: "att-unlock-5star-10",
@@ -379,6 +436,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     kind: "unlock",
     thresholdLabel: "10 or more / month",
     art: TROPHY_ART.stickers.fiveStar,
+    tierGroup: "att-5star-month",
+    tierLabel: "10",
+    metricNoun: "five-star reviews",
+    unlockTarget: 10,
   },
   {
     id: "att-streak-contact",
@@ -396,19 +457,19 @@ export const AWARD_CATALOG: AwardDef[] = [
     id: "att-current-contact",
     title: "Current week — no clients over 30 days",
     scope: "attorney",
-    kind: "streak",
+    kind: "care",
   },
   {
     id: "att-current-sentiment",
     title: "Current week — no negative client sentiment",
     scope: "attorney",
-    kind: "streak",
+    kind: "care",
   },
   {
     id: "att-needs-response",
     title: "No clients needing a response",
     scope: "attorney",
-    kind: "streak",
+    kind: "care",
   },
   {
     id: "att-unlock-lit-completed-3",
@@ -416,6 +477,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "attorney",
     kind: "unlock",
     thresholdLabel: "3 or more / week",
+    tierGroup: "att-lit-completed-week",
+    tierLabel: "3",
+    metricNoun: "lit events completed",
+    unlockTarget: 3,
   },
   {
     id: "att-unlock-lit-completed-5",
@@ -423,6 +488,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "attorney",
     kind: "unlock",
     thresholdLabel: "5 or more / week",
+    tierGroup: "att-lit-completed-week",
+    tierLabel: "5",
+    metricNoun: "lit events completed",
+    unlockTarget: 5,
   },
   {
     id: "att-streak-lit-completed-3",
@@ -436,6 +505,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "attorney",
     kind: "unlock",
     thresholdLabel: "15 or more / month",
+    tierGroup: "att-lit-completed-month",
+    tierLabel: "15",
+    metricNoun: "lit events completed",
+    unlockTarget: 15,
   },
   {
     id: "att-unlock-lit-completed-25",
@@ -443,6 +516,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "attorney",
     kind: "unlock",
     thresholdLabel: "25 or more / month",
+    tierGroup: "att-lit-completed-month",
+    tierLabel: "25",
+    metricNoun: "lit events completed",
+    unlockTarget: 25,
   },
   {
     id: "att-streak-lit-scheduled-4",
@@ -456,6 +533,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "attorney",
     kind: "unlock",
     thresholdLabel: "15 or more / month",
+    tierGroup: "att-lit-scheduled-month",
+    tierLabel: "15",
+    metricNoun: "lit events scheduled",
+    unlockTarget: 15,
   },
   {
     id: "att-unlock-lit-scheduled-30",
@@ -463,6 +544,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "attorney",
     kind: "unlock",
     thresholdLabel: "30 or more / month",
+    tierGroup: "att-lit-scheduled-month",
+    tierLabel: "30",
+    metricNoun: "lit events scheduled",
+    unlockTarget: 30,
   },
 
   // —— Legal assistant ——
@@ -519,13 +604,13 @@ export const AWARD_CATALOG: AwardDef[] = [
     id: "la-current-contact",
     title: "Current week — no clients over 30 days",
     scope: "legal_assistant",
-    kind: "streak",
+    kind: "care",
   },
   {
     id: "la-needs-response",
     title: "No clients needing a response",
     scope: "legal_assistant",
-    kind: "streak",
+    kind: "care",
   },
   {
     id: "la-streak-5star",
@@ -541,6 +626,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     kind: "unlock",
     thresholdLabel: "5 or more / month",
     art: TROPHY_ART.stickers.fiveStar,
+    tierGroup: "la-5star-month",
+    tierLabel: "5",
+    metricNoun: "five-star reviews",
+    unlockTarget: 5,
   },
   {
     id: "la-unlock-5star-10",
@@ -549,6 +638,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     kind: "unlock",
     thresholdLabel: "10 or more / month",
     art: TROPHY_ART.stickers.fiveStar,
+    tierGroup: "la-5star-month",
+    tierLabel: "10",
+    metricNoun: "five-star reviews",
+    unlockTarget: 10,
   },
   {
     id: "la-signed-last-week",
@@ -582,6 +675,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "intake",
     kind: "unlock",
     thresholdLabel: "10 or more / week",
+    tierGroup: "int-signed-week",
+    tierLabel: "10",
+    metricNoun: "signed cases",
+    unlockTarget: 10,
   },
   {
     id: "int-unlock-signed-5-week",
@@ -589,6 +686,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "intake",
     kind: "unlock",
     thresholdLabel: "5 or more / week",
+    tierGroup: "int-signed-week",
+    tierLabel: "5",
+    metricNoun: "signed cases",
+    unlockTarget: 5,
   },
   {
     id: "int-streak-signed-5",
@@ -602,6 +703,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "intake",
     kind: "unlock",
     thresholdLabel: "20 or more / month",
+    tierGroup: "int-signed-month",
+    tierLabel: "20",
+    metricNoun: "signed cases",
+    unlockTarget: 20,
   },
   {
     id: "int-unlock-signed-30-month",
@@ -609,6 +714,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "intake",
     kind: "unlock",
     thresholdLabel: "30 or more / month",
+    tierGroup: "int-signed-month",
+    tierLabel: "30",
+    metricNoun: "signed cases",
+    unlockTarget: 30,
   },
 
   // —— Team ——
@@ -643,6 +752,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "team",
     kind: "unlock",
     thresholdLabel: "40 or more / month",
+    tierGroup: "team-signed-month",
+    tierLabel: "40",
+    metricNoun: "signed cases",
+    unlockTarget: 40,
   },
   {
     id: "team-unlock-signed-50",
@@ -650,6 +763,10 @@ export const AWARD_CATALOG: AwardDef[] = [
     scope: "team",
     kind: "unlock",
     thresholdLabel: "50 or more / month",
+    tierGroup: "team-signed-month",
+    tierLabel: "50",
+    metricNoun: "signed cases",
+    unlockTarget: 50,
   },
   {
     id: "team-record-lit-completed-week",
@@ -762,13 +879,25 @@ export const AWARD_CATALOG: AwardDef[] = [
 ];
 
 export type AwardRuntimeState = {
-  /** For unlocks: earned this period. For streaks: currently active. */
+  /** For unlocks: earned this period. For streaks: currently active. For care: true today. */
   earned: boolean;
   /** Progress toward unlock, or streak length. */
   detail: string;
   /** Holder for champions / records. */
   holder?: string;
   value?: string;
+  /** Optional progress counters for unlocks. */
+  current?: number;
+  target?: number;
+  /** Extra champion badges when one person holds overlapping titles. */
+  badges?: string[];
+};
+
+export type TrophyCollectionWin = {
+  awardId: string;
+  title: string;
+  periodLabel: string;
+  value: string;
 };
 
 export function awardState(
@@ -790,6 +919,25 @@ export function awardsForRole(role: DemoRole) {
   return AWARD_CATALOG.filter((a) => a.scope === "individual" || a.scope === role || a.scope === "team");
 }
 
+export function awardsForRoles(roles: DemoRole[]) {
+  const ids = new Set<string>();
+  const out: AwardDef[] = [];
+  for (const award of AWARD_CATALOG) {
+    if (award.scope === "team" || award.scope === "individual") {
+      if (!ids.has(award.id)) {
+        ids.add(award.id);
+        out.push(award);
+      }
+      continue;
+    }
+    if (roles.includes(award.scope as DemoRole) && !ids.has(award.id)) {
+      ids.add(award.id);
+      out.push(award);
+    }
+  }
+  return out;
+}
+
 export function awardsByKind(awards: AwardDef[], kind: AwardKind) {
   return awards.filter((a) => a.kind === kind);
 }
@@ -801,6 +949,35 @@ export function visibleStreaks(awards: AwardDef[]) {
     if (a.availability && a.availability !== "ready") return true; // show as blocked tile
     return awardState(a).earned;
   });
+}
+
+export function unlockTierRows(awards: AwardDef[]) {
+  const unlocks = awards.filter((award) => award.kind === "unlock");
+  const groups = new Map<string, AwardDef[]>();
+  const singles: AwardDef[] = [];
+  for (const award of unlocks) {
+    if (!award.tierGroup) {
+      singles.push(award);
+      continue;
+    }
+    const list = groups.get(award.tierGroup) ?? [];
+    list.push(award);
+    groups.set(award.tierGroup, list);
+  }
+  const rows: Array<{ group: string | null; title: string; awards: AwardDef[] }> = [];
+  for (const [group, list] of groups) {
+    const sorted = [...list].sort((a, b) => (a.unlockTarget ?? 0) - (b.unlockTarget ?? 0));
+    const noun = sorted[0]?.metricNoun ?? "trophies";
+    rows.push({
+      group,
+      title: `${noun[0]!.toUpperCase()}${noun.slice(1)}`,
+      awards: sorted,
+    });
+  }
+  for (const award of singles) {
+    rows.push({ group: null, title: award.title, awards: [award] });
+  }
+  return rows;
 }
 
 export function scopeLabel(scope: AwardScope) {

@@ -19,6 +19,7 @@ import {
   type AwardAvailability,
   type AwardRuntimeState,
   type DemoRole,
+  type TrophyCollectionWin,
 } from "@/lib/trophy/catalog";
 import {
   bestWeek,
@@ -47,6 +48,8 @@ export type TrophyWall = {
   viewerId: string;
   person: TrophyPerson;
   people: TrophyPerson[];
+  /** Prior-period unlock wins kept after the current month/week resets. */
+  collectionWins: TrophyCollectionWin[];
   currentWeekStart: string;
   lastWeekStart: string;
   lastWeekLabel: string;
@@ -172,12 +175,72 @@ function setState(
 }
 
 /** Milestone trophies use "N or more" (≥ target). */
-function unlockState(current: number, target: number, extra?: string): AwardRuntimeState {
+function unlockState(
+  current: number,
+  target: number,
+  opts?: { noun?: string; period?: string; extra?: string },
+): AwardRuntimeState {
   const earned = current >= target;
+  const period = opts?.period ?? "this month";
+  const noun = opts?.noun;
   if (earned) {
-    return { earned: true, detail: extra ?? `${current} this period` };
+    return {
+      earned: true,
+      detail: opts?.extra ?? (noun ? `${current} ${noun} ${period}` : `${current} ${period}`),
+      current,
+      target,
+    };
   }
-  return { earned: false, detail: `${current} of ${target}` };
+  const more = Math.max(0, target - current);
+  return {
+    earned: false,
+    detail: noun
+      ? `${current} ${noun} ${period} · ${more} more to unlock`
+      : `${current} of ${target} · ${more} more to unlock`,
+    current,
+    target,
+  };
+}
+
+function monthLabel(year: number, month1to12: number) {
+  return new Date(Date.UTC(year, month1to12 - 1, 1)).toLocaleString("en-US", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+function collectionWinsForMetric(input: {
+  bags: WeekMetricBag[];
+  currentWeekStart: string;
+  year: number;
+  month: number;
+  metric: keyof WeekMetricBag;
+  awardId: string;
+  title: string;
+  target: number;
+  noun: string;
+}): TrophyCollectionWin[] {
+  const wins: TrophyCollectionWin[] = [];
+  for (let i = 1; i <= 12; i += 1) {
+    let year = input.year;
+    let month = input.month - i;
+    while (month <= 0) {
+      month += 12;
+      year -= 1;
+    }
+    const closed = closedWeeksInMonth(input.bags, year, month, input.currentWeekStart);
+    if (!closed.length) continue;
+    const total = sumMetric(closed, input.metric);
+    if (total < input.target) continue;
+    wins.push({
+      awardId: input.awardId,
+      title: input.title,
+      periodLabel: monthLabel(year, month),
+      value: `${total} ${input.noun}`,
+    });
+  }
+  return wins;
 }
 
 type Hygiene = {
@@ -261,6 +324,7 @@ export function buildTrophyWall(input: {
   const { year, month } = { year: parts.year, month: parts.month };
   const guidance: string[] = [];
   const states: Record<string, AwardRuntimeState> = {};
+  const collectionWins: TrophyCollectionWin[] = [];
 
   for (const award of AWARD_CATALOG) {
     const blocked = blockedState(award.availability);
@@ -411,11 +475,68 @@ export function buildTrophyWall(input: {
     const demandsMonth = sumMetric(monthClosed, "demand_sent");
     const lawsuitsMonth = sumMetric(monthClosed, "lawsuit_filed");
     const litMonth = sumMetric(monthClosed, "lit_event_scheduled");
-    setState(states, "para-unlock-demands-10", unlockState(demandsMonth, 10));
-    setState(states, "para-unlock-demands-15", unlockState(demandsMonth, 15));
-    setState(states, "para-unlock-lawsuits-10", unlockState(lawsuitsMonth, 10));
-    setState(states, "para-unlock-lit-15", unlockState(litMonth, 15));
-    setState(states, "para-unlock-lit-25", unlockState(litMonth, 25));
+    setState(states, "para-unlock-demands-10", unlockState(demandsMonth, 10, { noun: "demands" }));
+    setState(states, "para-unlock-demands-15", unlockState(demandsMonth, 15, { noun: "demands" }));
+    setState(states, "para-unlock-lawsuits-10", unlockState(lawsuitsMonth, 10, { noun: "lawsuits" }));
+    setState(states, "para-unlock-lit-15", unlockState(litMonth, 15, { noun: "lit events scheduled" }));
+    setState(states, "para-unlock-lit-25", unlockState(litMonth, 25, { noun: "lit events scheduled" }));
+    collectionWins.push(
+      ...collectionWinsForMetric({
+        bags: personBags,
+        currentWeekStart,
+        year,
+        month,
+        metric: "demand_sent",
+        awardId: "para-unlock-demands-10",
+        title: "10 or more demands in a month",
+        target: 10,
+        noun: "demands",
+      }),
+      ...collectionWinsForMetric({
+        bags: personBags,
+        currentWeekStart,
+        year,
+        month,
+        metric: "demand_sent",
+        awardId: "para-unlock-demands-15",
+        title: "15 or more demands in a month",
+        target: 15,
+        noun: "demands",
+      }),
+      ...collectionWinsForMetric({
+        bags: personBags,
+        currentWeekStart,
+        year,
+        month,
+        metric: "lawsuit_filed",
+        awardId: "para-unlock-lawsuits-10",
+        title: "10 or more lawsuits in a month",
+        target: 10,
+        noun: "lawsuits",
+      }),
+      ...collectionWinsForMetric({
+        bags: personBags,
+        currentWeekStart,
+        year,
+        month,
+        metric: "lit_event_scheduled",
+        awardId: "para-unlock-lit-15",
+        title: "15 or more lit events scheduled in a month",
+        target: 15,
+        noun: "lit events scheduled",
+      }),
+      ...collectionWinsForMetric({
+        bags: personBags,
+        currentWeekStart,
+        year,
+        month,
+        metric: "lit_event_scheduled",
+        awardId: "para-unlock-lit-25",
+        title: "25 or more lit events scheduled in a month",
+        target: 25,
+        noun: "lit events scheduled",
+      }),
+    );
 
     wireHygiene(states, input.hygiene, {
       cleanContact: "para-clean-contact",
@@ -492,18 +613,92 @@ export function buildTrophyWall(input: {
     const disbursementsMonth = sumMetric(monthClosed, "disbursement");
     const litCompletedMonth = sumMetric(monthClosed, "lit_completed_combined");
     const litScheduledMonth = sumMetric(monthClosed, "lit_event_scheduled");
-    setState(states, "att-unlock-settlements-5", unlockState(settlementsMonth, 5));
-    setState(states, "att-unlock-settlements-10", unlockState(settlementsMonth, 10));
-    setState(states, "att-unlock-disbursements-5", unlockState(disbursementsMonth, 5));
-    setState(states, "att-unlock-disbursements-10", unlockState(disbursementsMonth, 10));
-    setState(states, "att-unlock-lit-completed-15", unlockState(litCompletedMonth, 15));
-    setState(states, "att-unlock-lit-completed-25", unlockState(litCompletedMonth, 25));
-    setState(states, "att-unlock-lit-scheduled-15", unlockState(litScheduledMonth, 15));
-    setState(states, "att-unlock-lit-scheduled-30", unlockState(litScheduledMonth, 30));
+    setState(states, "att-unlock-settlements-5", unlockState(settlementsMonth, 5, { noun: "settlements" }));
+    setState(states, "att-unlock-settlements-10", unlockState(settlementsMonth, 10, { noun: "settlements" }));
+    setState(states, "att-unlock-disbursements-5", unlockState(disbursementsMonth, 5, { noun: "disbursements" }));
+    setState(states, "att-unlock-disbursements-10", unlockState(disbursementsMonth, 10, { noun: "disbursements" }));
+    setState(
+      states,
+      "att-unlock-lit-completed-15",
+      unlockState(litCompletedMonth, 15, { noun: "lit events completed" }),
+    );
+    setState(
+      states,
+      "att-unlock-lit-completed-25",
+      unlockState(litCompletedMonth, 25, { noun: "lit events completed" }),
+    );
+    setState(
+      states,
+      "att-unlock-lit-scheduled-15",
+      unlockState(litScheduledMonth, 15, { noun: "lit events scheduled" }),
+    );
+    setState(
+      states,
+      "att-unlock-lit-scheduled-30",
+      unlockState(litScheduledMonth, 30, { noun: "lit events scheduled" }),
+    );
+    collectionWins.push(
+      ...collectionWinsForMetric({
+        bags: personBags,
+        currentWeekStart,
+        year,
+        month,
+        metric: "settlement",
+        awardId: "att-unlock-settlements-5",
+        title: "5 or more settlements in a month",
+        target: 5,
+        noun: "settlements",
+      }),
+      ...collectionWinsForMetric({
+        bags: personBags,
+        currentWeekStart,
+        year,
+        month,
+        metric: "settlement",
+        awardId: "att-unlock-settlements-10",
+        title: "10 or more settlements in a month",
+        target: 10,
+        noun: "settlements",
+      }),
+      ...collectionWinsForMetric({
+        bags: personBags,
+        currentWeekStart,
+        year,
+        month,
+        metric: "disbursement",
+        awardId: "att-unlock-disbursements-5",
+        title: "5 or more disbursements in a month",
+        target: 5,
+        noun: "disbursements",
+      }),
+      ...collectionWinsForMetric({
+        bags: personBags,
+        currentWeekStart,
+        year,
+        month,
+        metric: "disbursement",
+        awardId: "att-unlock-disbursements-10",
+        title: "10 or more disbursements in a month",
+        target: 10,
+        noun: "disbursements",
+      }),
+    );
 
     const lastLit = lastBag?.lit_completed_combined ?? 0;
-    setState(states, "att-unlock-lit-completed-3", unlockState(lastLit, 3, lastLit >= 3 ? `Hit ${lastWeekLabel}` : undefined));
-    setState(states, "att-unlock-lit-completed-5", unlockState(lastLit, 5));
+    setState(
+      states,
+      "att-unlock-lit-completed-3",
+      unlockState(lastLit, 3, {
+        noun: "lit events completed",
+        period: "last week",
+        extra: lastLit >= 3 ? `Hit ${lastWeekLabel}` : undefined,
+      }),
+    );
+    setState(
+      states,
+      "att-unlock-lit-completed-5",
+      unlockState(lastLit, 5, { noun: "lit events completed", period: "last week" }),
+    );
 
     wireHygiene(states, input.hygiene, {
       cleanContact: null,
@@ -580,10 +775,26 @@ export function buildTrophyWall(input: {
     }
   }
 
+  // One person can be both firm score champion and paralegal score champion.
+  const firmScore = states["ind-last-week-score-champ"];
+  const paraScore = states["para-last-week-score"];
+  if (
+    firmScore?.holder &&
+    paraScore?.holder &&
+    firmScore.holder === paraScore.holder &&
+    firmScore.value &&
+    firmScore.value === paraScore.value
+  ) {
+    firmScore.badges = ["Firm", "Paralegal"];
+    firmScore.detail = `${lastWeekLabel} · firm + paralegal champion`;
+    paraScore.detail = "__duplicate__";
+  }
+
   return {
     viewerId: input.viewerId,
     person: input.person,
     people: input.people,
+    collectionWins,
     currentWeekStart,
     lastWeekStart,
     lastWeekLabel,
@@ -639,28 +850,36 @@ function wireFiveStarAwards(
       earned: streak > 0,
       detail: streak > 0 ? `${streak} week${streak === 1 ? "" : "s"} active` : "Not active",
     });
-    setState(states, "para-unlock-5star-5", unlockState(monthCount, 5));
-    setState(states, "para-unlock-5star-10", unlockState(monthCount, 10));
+    setState(states, "para-unlock-5star-5", unlockState(monthCount, 5, { noun: "five-star reviews" }));
+    setState(states, "para-unlock-5star-10", unlockState(monthCount, 10, { noun: "five-star reviews" }));
   }
   if (input.roles.includes("attorney")) {
     setState(states, "att-streak-5star", {
       earned: streak > 0,
       detail: streak > 0 ? `${streak} week${streak === 1 ? "" : "s"} active` : "Not active",
     });
-    setState(states, "att-unlock-5star-5", unlockState(monthCount, 5));
-    setState(states, "att-unlock-5star-10", unlockState(monthCount, 10));
+    setState(states, "att-unlock-5star-5", unlockState(monthCount, 5, { noun: "five-star reviews" }));
+    setState(states, "att-unlock-5star-10", unlockState(monthCount, 10, { noun: "five-star reviews" }));
   }
   if (input.roles.includes("legal_assistant")) {
     setState(states, "la-streak-5star", {
       earned: streak > 0,
       detail: streak > 0 ? `${streak} week${streak === 1 ? "" : "s"} active` : "Not active",
     });
-    setState(states, "la-unlock-5star-5", unlockState(monthCount, 5));
-    setState(states, "la-unlock-5star-10", unlockState(monthCount, 10));
+    setState(states, "la-unlock-5star-5", unlockState(monthCount, 5, { noun: "five-star reviews" }));
+    setState(states, "la-unlock-5star-10", unlockState(monthCount, 10, { noun: "five-star reviews" }));
   }
 
-  setState(states, "team-unlock-5star-5-week", unlockState(firmLastWeek, 5));
-  setState(states, "team-unlock-5star-10-week", unlockState(firmLastWeek, 10));
+  setState(
+    states,
+    "team-unlock-5star-5-week",
+    unlockState(firmLastWeek, 5, { noun: "five-star reviews", period: "last week" }),
+  );
+  setState(
+    states,
+    "team-unlock-5star-10-week",
+    unlockState(firmLastWeek, 10, { noun: "five-star reviews", period: "last week" }),
+  );
   let teamStreak = 0;
   for (let i = 1; ; i += 1) {
     const week = shiftWeekStart(input.currentWeekStart, -i);
@@ -812,8 +1031,8 @@ function wireIntakeFacts(
     value: bestAnyone ? String(bestAnyone.signedCases) : undefined,
   });
   const last = mine.find((row) => row.weekStart === input.lastWeekStart)?.signedCases ?? 0;
-  setState(states, "int-unlock-signed-5-week", unlockState(last, 5));
-  setState(states, "int-unlock-signed-10-week", unlockState(last, 10));
+  setState(states, "int-unlock-signed-5-week", unlockState(last, 5, { noun: "signed cases", period: "last week" }));
+  setState(states, "int-unlock-signed-10-week", unlockState(last, 10, { noun: "signed cases", period: "last week" }));
   let streak = 0;
   for (let i = 1; ; i += 1) {
     const week = shiftWeekStart(input.currentWeekStart, -i);
@@ -829,8 +1048,8 @@ function wireIntakeFacts(
   const monthCount = mine
     .filter((row) => row.weekStart.startsWith(monthPrefix) && row.weekStart < input.currentWeekStart)
     .reduce((sum, row) => sum + row.signedCases, 0);
-  setState(states, "int-unlock-signed-20-month", unlockState(monthCount, 20));
-  setState(states, "int-unlock-signed-30-month", unlockState(monthCount, 30));
+  setState(states, "int-unlock-signed-20-month", unlockState(monthCount, 20, { noun: "signed cases" }));
+  setState(states, "int-unlock-signed-30-month", unlockState(monthCount, 30, { noun: "signed cases" }));
 }
 
 function wireHygiene(
@@ -1037,8 +1256,8 @@ function wireTeam(
   });
 
   const signedThisMonth = input.signedByMonth.get(monthKey) ?? 0;
-  setState(states, "team-unlock-signed-40", unlockState(signedThisMonth, 40));
-  setState(states, "team-unlock-signed-50", unlockState(signedThisMonth, 50));
+  setState(states, "team-unlock-signed-40", unlockState(signedThisMonth, 40, { noun: "signed cases" }));
+  setState(states, "team-unlock-signed-50", unlockState(signedThisMonth, 50, { noun: "signed cases" }));
 
   const bestLit = bestWeek(firmClosed, (bag) => bag.lit_completed_combined);
   const bestSettle = bestWeek(firmClosed, (bag) => bag.settlement);
@@ -1073,13 +1292,13 @@ function wireTeam(
   const demandMonth = sumMetric(monthClosed, "demand_sent");
   const discoveryMonth = sumMetric(monthClosed, "discovery_responses");
   const litSchedMonth = sumMetric(monthClosed, "lit_event_scheduled");
-  setState(states, "team-unlock-lit-50", unlockState(litMonth, 50));
-  setState(states, "team-unlock-settlements-20", unlockState(settleMonth, 20));
-  setState(states, "team-unlock-disbursements-20", unlockState(disbMonth, 20));
-  setState(states, "team-unlock-lawsuits-25", unlockState(lawsuitMonth, 25));
-  setState(states, "team-unlock-demands-25", unlockState(demandMonth, 25));
-  setState(states, "team-unlock-discovery-50", unlockState(discoveryMonth, 50));
-  setState(states, "team-unlock-lit-scheduled-75", unlockState(litSchedMonth, 75));
+  setState(states, "team-unlock-lit-50", unlockState(litMonth, 50, { noun: "lit events completed" }));
+  setState(states, "team-unlock-settlements-20", unlockState(settleMonth, 20, { noun: "settlements" }));
+  setState(states, "team-unlock-disbursements-20", unlockState(disbMonth, 20, { noun: "disbursements" }));
+  setState(states, "team-unlock-lawsuits-25", unlockState(lawsuitMonth, 25, { noun: "lawsuits" }));
+  setState(states, "team-unlock-demands-25", unlockState(demandMonth, 25, { noun: "demands" }));
+  setState(states, "team-unlock-discovery-50", unlockState(discoveryMonth, 50, { noun: "discovery responses" }));
+  setState(states, "team-unlock-lit-scheduled-75", unlockState(litSchedMonth, 75, { noun: "lit events scheduled" }));
 }
 
 function formatMoney(value: number) {
