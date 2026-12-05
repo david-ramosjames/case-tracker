@@ -174,7 +174,7 @@ function setState(
   states[id] = state;
 }
 
-/** Milestone trophies use "N or more" (≥ target). */
+/** Milestone trophies use "N or more" (≥ target). Copy: "9 of 10 demands · 1 to go". */
 function unlockState(
   current: number,
   target: number,
@@ -186,7 +186,9 @@ function unlockState(
   if (earned) {
     return {
       earned: true,
-      detail: opts?.extra ?? (noun ? `${current} ${noun} ${period}` : `${current} ${period}`),
+      detail:
+        opts?.extra ??
+        (noun ? `${current} of ${target} ${noun} · earned ${period}` : `${current} of ${target} · earned ${period}`),
       current,
       target,
     };
@@ -195,8 +197,8 @@ function unlockState(
   return {
     earned: false,
     detail: noun
-      ? `${current} ${noun} ${period} · ${more} more to unlock`
-      : `${current} of ${target} · ${more} more to unlock`,
+      ? `${current} of ${target} ${noun} · ${more} to go`
+      : `${current} of ${target} · ${more} to go`,
     current,
     target,
   };
@@ -477,6 +479,7 @@ export function buildTrophyWall(input: {
     const litMonth = sumMetric(monthClosed, "lit_event_scheduled");
     setState(states, "para-unlock-demands-10", unlockState(demandsMonth, 10, { noun: "demands" }));
     setState(states, "para-unlock-demands-15", unlockState(demandsMonth, 15, { noun: "demands" }));
+    setState(states, "para-unlock-demands-20", unlockState(demandsMonth, 20, { noun: "demands" }));
     setState(states, "para-unlock-lawsuits-10", unlockState(lawsuitsMonth, 10, { noun: "lawsuits" }));
     setState(states, "para-unlock-lit-15", unlockState(litMonth, 15, { noun: "lit events scheduled" }));
     setState(states, "para-unlock-lit-25", unlockState(litMonth, 25, { noun: "lit events scheduled" }));
@@ -501,6 +504,17 @@ export function buildTrophyWall(input: {
         awardId: "para-unlock-demands-15",
         title: "15 or more demands in a month",
         target: 15,
+        noun: "demands",
+      }),
+      ...collectionWinsForMetric({
+        bags: personBags,
+        currentWeekStart,
+        year,
+        month,
+        metric: "demand_sent",
+        awardId: "para-unlock-demands-20",
+        title: "20 or more demands in a month",
+        target: 20,
         noun: "demands",
       }),
       ...collectionWinsForMetric({

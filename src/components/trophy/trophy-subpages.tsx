@@ -1,9 +1,11 @@
 "use client";
 
 import { Suspense } from "react";
-import { AwardTile, SectionHeading, UnlockTierRow } from "@/components/trophy/award-tile";
+import { CollectionShelf } from "@/components/trophy/collection-shelf";
+import { TrophyModeTabs } from "@/components/trophy/trophy-mode-tabs";
 import { TrophyPeopleSwitcher } from "@/components/trophy/people-switcher";
-import { awardState, awardsByKind, unlockTierRows } from "@/lib/trophy/catalog";
+import { AwardTile, SectionHeading } from "@/components/trophy/award-tile";
+import { awardState, awardsByKind } from "@/lib/trophy/catalog";
 import { wallSections, wallVisibleStreaks, wallInactiveStreaks } from "@/lib/trophy/wall-view";
 import { type TrophyWall } from "@/lib/trophy/wall";
 
@@ -20,14 +22,19 @@ function PageFrame({
 }) {
   return (
     <div className="space-y-5">
-      <header className="rounded-[28px] bg-gradient-to-br from-[#101938] to-[#1c2b5c] p-6 text-white shadow-[0_12px_30px_rgba(17,28,68,0.12)] sm:p-8">
+      <header className="rounded-[24px] bg-[#121a38] p-5 text-white shadow-[0_12px_30px_rgba(17,28,68,0.12)]">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{title}</h1>
             <p className="mt-2 max-w-2xl text-sm text-white/70 sm:text-base">{subtitle}</p>
           </div>
           <Suspense fallback={null}>
-            <TrophyPeopleSwitcher people={wall.people} selectedId={wall.person.id} />
+            <TrophyPeopleSwitcher people={wall.people} selectedId={wall.person.id} tone="dark" />
+          </Suspense>
+        </div>
+        <div className="mt-4">
+          <Suspense fallback={null}>
+            <TrophyModeTabs tone="dark" />
           </Suspense>
         </div>
       </header>
@@ -41,13 +48,23 @@ export function TrophyChampionsPage({ wall }: { wall: TrophyWall }) {
   return (
     <PageFrame
       title="Last week champions"
-      subtitle={`${wall.lastWeekLabel}. Weekly champions stay on the wall until the next week closes. One person can hold overlapping titles once.`}
+      subtitle={`${wall.lastWeekLabel}. Weekly champions stay on the wall until the next week closes.`}
       wall={wall}
     >
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {sections.champions.map((award) => (
-          <AwardTile key={award.id} award={award} states={wall.states} />
-        ))}
+      <div className="overflow-hidden rounded-[20px] border border-[#f0d48a]/70 bg-[#fffaf0]">
+        {sections.champions.map((award, index) => {
+          const state = awardState(award, wall.states);
+          return (
+            <div
+              key={award.id}
+              className={`grid gap-1 px-4 py-3 sm:grid-cols-[minmax(0,1.4fr)_1fr_auto] ${index ? "border-t border-[#f0d48a]/45" : ""}`}
+            >
+              <p className="text-sm font-extrabold text-[#1a2450]">{award.title}</p>
+              <p className="text-sm font-semibold text-navy-800/70">{state.holder ?? "Pending"}</p>
+              <p className="text-sm font-extrabold tabular-nums text-[#6b4f12]">{state.value ?? state.detail}</p>
+            </div>
+          );
+        })}
       </div>
     </PageFrame>
   );
@@ -58,22 +75,26 @@ export function TrophyStreaksPage({ wall }: { wall: TrophyWall }) {
   return (
     <PageFrame
       title="Active streaks"
-      subtitle="A broken streak leaves this wall. Client care trophies live on My trophies as today celebrations."
+      subtitle="Only runs that are still going stay here. Client care lives on My trophies."
       wall={wall}
     >
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {sections.streakRows.map((award) => (
-          <AwardTile key={award.id} award={award} states={wall.states} />
-        ))}
-      </div>
+      {sections.streakRows.length ? (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {sections.streakRows.map((award) => (
+            <AwardTile key={award.id} award={award} states={wall.states} />
+          ))}
+        </div>
+      ) : (
+        <p className="rounded-[18px] border border-dashed border-[#d7cbb3] bg-[#fbf7ef] px-4 py-5 text-sm text-[#8a7b5f]">
+          No active streaks right now.
+        </p>
+      )}
       {sections.inactiveStreaks.length ? (
-        <details className="mt-4 rounded-[18px] border border-dashed border-[#c9d2ef] bg-[#f7f9ff] px-4 py-3">
+        <details className="mt-4 rounded-[18px] border border-dashed border-[#d7cbb3] bg-[#fbf7ef] px-4 py-3">
           <summary className="cursor-pointer text-sm font-bold text-navy-900">How to start a streak</summary>
           <ul className="mt-3 space-y-2 text-sm text-navy-800/70">
             {sections.inactiveStreaks.map((award) => (
-              <li key={award.id}>
-                <span className="font-semibold text-navy-950">{award.title}</span>
-              </li>
+              <li key={award.id}>{award.title}</li>
             ))}
           </ul>
         </details>
@@ -87,38 +108,18 @@ export function TrophyUnlocksPage({ wall }: { wall: TrophyWall }) {
   return (
     <PageFrame
       title="Collection"
-      subtitle="Tiered unlocks sit together. When a new month starts, current slots reset and prior wins stay in history."
+      subtitle="Tiered shelves keep earned pieces and outline the next trophy."
       wall={wall}
     >
-      <div className="grid gap-3 xl:grid-cols-2">
-        {sections.unlockRows.map((row) => (
-          <UnlockTierRow
-            key={row.group ?? row.awards.map((award) => award.id).join("-")}
-            title={row.title}
-            awards={row.awards}
+      <div className="space-y-3">
+        {sections.shelves.map((shelf) => (
+          <CollectionShelf
+            key={shelf.group ?? shelf.all.map((award) => award.id).join("-")}
+            shelf={shelf}
             states={wall.states}
           />
         ))}
       </div>
-      {sections.collectionWins.length ? (
-        <section className="mt-6">
-          <SectionHeading title="Collection history" />
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {sections.collectionWins.map((win) => (
-              <div
-                key={`${win.awardId}-${win.periodLabel}`}
-                className="rounded-[20px] border border-pink-100 bg-white px-4 py-3"
-              >
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-navy-800/45">
-                  {win.periodLabel}
-                </p>
-                <p className="mt-1 text-sm font-extrabold text-navy-950">{win.title}</p>
-                <p className="mt-1 text-sm font-semibold tabular-nums text-pink-600">{win.value}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
     </PageFrame>
   );
 }
@@ -131,15 +132,13 @@ export function TrophyRecordsPage({ wall }: { wall: TrophyWall }) {
       subtitle="My best beside best by anyone. Team totals belong in Team trophies."
       wall={wall}
     >
-      <div className="space-y-3">
+      <div className="space-y-2">
         {sections.recordPairs.map((pair) => (
           <div
             key={pair.key}
-            className="grid gap-3 rounded-[24px] bg-white p-4 shadow-[0_12px_30px_rgba(17,28,68,0.08)] md:grid-cols-[minmax(0,1.1fr)_1fr_1fr]"
+            className="grid gap-2 rounded-[18px] border border-[#dfe6f5] bg-white px-4 py-3 md:grid-cols-[minmax(0,1.1fr)_1fr_1fr]"
           >
-            <div className="flex items-center">
-              <h3 className="text-sm font-extrabold text-navy-950">{pair.label}</h3>
-            </div>
+            <p className="text-sm font-extrabold text-navy-950">{pair.label}</p>
             <RecordCell label="My best" award={pair.mine} states={wall.states} />
             <RecordCell label="Best by anyone" award={pair.anyone} states={wall.states} />
           </div>
@@ -150,8 +149,8 @@ export function TrophyRecordsPage({ wall }: { wall: TrophyWall }) {
 }
 
 export function TrophyTeamPage({ wall }: { wall: TrophyWall }) {
-  const teamAwards = wallSections(wall).teamAwards;
-  const unlockRows = unlockTierRows(awardsByKind(teamAwards, "unlock"));
+  const sections = wallSections(wall);
+  const teamAwards = sections.teamAwards;
   const streaks = wallVisibleStreaks(teamAwards, wall.states);
   const inactive = wallInactiveStreaks(teamAwards, wall.states);
   const records = awardsByKind(teamAwards, "record");
@@ -159,37 +158,38 @@ export function TrophyTeamPage({ wall }: { wall: TrophyWall }) {
   return (
     <PageFrame
       title="Team trophies"
-      subtitle="Firm-wide unlocks, goal streaks, and team record book lines."
+      subtitle="Firm goals, team streaks, and team record book lines."
       wall={wall}
     >
-      <section>
-        <SectionHeading title="Unlocks" note="Gray until the period crosses the line" />
-        <div className="grid gap-3 xl:grid-cols-2">
-          {unlockRows.map((row) => (
-            <UnlockTierRow
-              key={row.group ?? row.awards.map((award) => award.id).join("-")}
-              title={row.title}
-              awards={row.awards}
-              states={wall.states}
-            />
-          ))}
-        </div>
+      <section className="space-y-3">
+        <SectionHeading title="Firm collections" />
+        {sections.teamShelves.map((shelf) => (
+          <CollectionShelf
+            key={shelf.group ?? shelf.all.map((award) => award.id).join("-")}
+            shelf={shelf}
+            states={wall.states}
+          />
+        ))}
       </section>
       <section className="mt-6">
-        <SectionHeading title="Active streaks" />
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {streaks.map((award) => (
-            <AwardTile key={award.id} award={award} states={wall.states} />
-          ))}
-        </div>
+        <SectionHeading title="Active team streaks" />
+        {streaks.length ? (
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {streaks.map((award) => (
+              <AwardTile key={award.id} award={award} states={wall.states} />
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-[18px] border border-dashed border-[#d7cbb3] bg-[#fbf7ef] px-4 py-5 text-sm text-[#8a7b5f]">
+            No active team streaks.
+          </p>
+        )}
         {inactive.length ? (
-          <details className="mt-4 rounded-[18px] border border-dashed border-[#c9d2ef] bg-[#f7f9ff] px-4 py-3">
+          <details className="mt-4 rounded-[18px] border border-dashed border-[#d7cbb3] bg-[#fbf7ef] px-4 py-3">
             <summary className="cursor-pointer text-sm font-bold text-navy-900">How to start a streak</summary>
             <ul className="mt-3 space-y-2 text-sm text-navy-800/70">
               {inactive.map((award) => (
-                <li key={award.id}>
-                  <span className="font-semibold text-navy-950">{award.title}</span>
-                </li>
+                <li key={award.id}>{award.title}</li>
               ))}
             </ul>
           </details>
@@ -218,18 +218,18 @@ function RecordCell({
 }) {
   if (!award) {
     return (
-      <div className="rounded-[16px] border border-dashed border-[#d5dcf3] bg-[#f7f9ff] px-3 py-3">
+      <div>
         <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-navy-800/45">{label}</p>
-        <p className="mt-1 text-sm text-navy-800/50">—</p>
+        <p className="mt-1 text-sm text-navy-800/45">—</p>
       </div>
     );
   }
   const state = awardState(award, states);
   return (
-    <div className="rounded-[16px] border border-[#e7eaf5] bg-[#fbfcff] px-3 py-3">
+    <div>
       <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-navy-800/45">{label}</p>
       <p className="mt-1 text-sm tabular-nums text-navy-900">
-        {state.value ? <span className="mr-2 font-extrabold text-pink-600">{state.value}</span> : null}
+        {state.value ? <span className="mr-2 font-extrabold text-[#6b4f12]">{state.value}</span> : null}
         {state.holder ? `${state.holder} · ` : ""}
         {state.detail}
       </p>

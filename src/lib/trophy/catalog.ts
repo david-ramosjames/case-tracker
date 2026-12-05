@@ -216,6 +216,17 @@ export const AWARD_CATALOG: AwardDef[] = [
     unlockTarget: 15,
   },
   {
+    id: "para-unlock-demands-20",
+    title: "20 or more demands in a month",
+    scope: "paralegal",
+    kind: "unlock",
+    thresholdLabel: "20 or more / month",
+    tierGroup: "para-demands-month",
+    tierLabel: "20",
+    metricNoun: "demands",
+    unlockTarget: 20,
+  },
+  {
     id: "para-unlock-lawsuits-10",
     title: "10 or more lawsuits in a month",
     scope: "paralegal",
@@ -970,7 +981,7 @@ export function unlockTierRows(awards: AwardDef[]) {
     const noun = sorted[0]?.metricNoun ?? "trophies";
     rows.push({
       group,
-      title: `${noun[0]!.toUpperCase()}${noun.slice(1)}`,
+      title: shelfTitleForNoun(noun),
       awards: sorted,
     });
   }
@@ -978,6 +989,20 @@ export function unlockTierRows(awards: AwardDef[]) {
     rows.push({ group: null, title: award.title, awards: [award] });
   }
   return rows;
+}
+
+function shelfTitleForNoun(noun: string) {
+  const map: Record<string, string> = {
+    demands: "Demands sent",
+    lawsuits: "Lawsuits sent",
+    settlements: "Settlements",
+    disbursements: "Disbursements",
+    "five-star reviews": "Five-star reviews",
+    "lit events scheduled": "Lit events scheduled",
+    "lit events completed": "Lit events completed",
+    "signed cases": "Signed cases",
+  };
+  return map[noun] ?? `${noun[0]!.toUpperCase()}${noun.slice(1)}`;
 }
 
 export function scopeLabel(scope: AwardScope) {

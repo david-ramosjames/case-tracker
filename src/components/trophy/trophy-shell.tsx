@@ -62,7 +62,7 @@ export function TrophyShell({
   );
 
   return (
-    <div className="trophy-app min-h-screen bg-[#eef2ff] text-navy-950">
+    <div className="trophy-app min-h-screen bg-[#f4efe6] text-navy-950">
       <div className="mx-auto flex min-h-screen max-w-[1440px]">
         <aside className="relative hidden w-[248px] shrink-0 flex-col bg-[#0b1230] text-white lg:flex">
           <div className="px-6 pb-4 pt-7">
@@ -122,7 +122,7 @@ export function TrophyShell({
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-[#d9e0f5] bg-[#eef2ff]/95 px-4 py-3 backdrop-blur lg:hidden">
+          <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-[#e4dcc8] bg-[#f4efe6]/95 px-4 py-3 backdrop-blur lg:hidden">
             <button
               type="button"
               className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#0b1230] text-white"

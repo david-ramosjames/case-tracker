@@ -5,6 +5,7 @@ import {
   personalRecords,
   teamRecords,
   unlockTierRows,
+  awardState,
   type AwardDef,
   type AwardRuntimeState,
   type DemoRole,
@@ -39,11 +40,7 @@ export function awardsOnWall(wall: TrophyWall) {
   return AWARD_CATALOG.filter((award) => {
     if (award.scope === "team") return true;
     if (award.scope === "individual") {
-      return (
-        roles.has("paralegal") ||
-        roles.has("attorney") ||
-        award.id === "ind-bud-light"
-      );
+      return roles.has("paralegal") || roles.has("attorney") || award.id === "ind-bud-light";
     }
     return roles.has(award.scope as DemoRole);
   });
@@ -87,7 +84,9 @@ export function recordBookPairs(wall: TrophyWall) {
     if (match) usedAnyone.add(match.id);
     pairs.push({
       key,
-      label: personal.title.replace(/\s*\(personal\)\s*$/i, "").replace(/^Highest weekly score ever$/, "Highest weekly score"),
+      label: personal.title
+        .replace(/\s*\(personal\)\s*$/i, "")
+        .replace(/^Highest weekly score ever$/, "Highest weekly score"),
       mine: personal,
       anyone: match,
     });
@@ -113,20 +112,180 @@ export function displayChampions(wall: TrophyWall) {
     .filter((award) => wall.states[award.id]?.detail !== "__duplicate__");
 }
 
+export type TrophyShelf = {
+  group: string | null;
+  title: string;
+  noun: string;
+  period: string;
+  current: number;
+  earned: AwardDef[];
+  next: AwardDef | null;
+  upcoming: AwardDef[];
+  all: AwardDef[];
+};
+
+export function compactShelves(
+  unlocks: AwardDef[],
+  states: Record<string, AwardRuntimeState>,
+): TrophyShelf[] {
+  return unlockTierRows(unlocks).map((row) => {
+    const sorted = [...row.awards].sort((a, b) => (a.unlockTarget ?? 0) - (b.unlockTarget ?? 0));
+    const earned = sorted.filter((award) => awardState(award, states).earned);
+    const locked = sorted.filter((award) => !awardState(award, states).earned);
+    const next = locked[0] ?? null;
+    const upcoming = locked.slice(1);
+    const focus = next ?? earned[earned.length - 1] ?? sorted[0]!;
+    const focusState = awardState(focus, states);
+    return {
+      group: row.group,
+      title: row.title,
+      noun: focus.metricNoun ?? "items",
+      period: focus.thresholdLabel?.includes("week") ? "this week" : "this month",
+      current: focusState.current ?? 0,
+      earned,
+      next,
+      upcoming,
+      all: sorted,
+    };
+  });
+}
+
+/** Eligible unearned tier with the highest percent complete; else starter or completed. */
+export function pickFeaturedTrophy(
+  unlocks: AwardDef[],
+  states: Record<string, AwardRuntimeState>,
+): { award: AwardDef; mode: "next" | "starter" | "complete" } | null {
+  if (!unlocks.length) return null;
+  const measurable = unlocks.filter((award) => typeof award.unlockTarget === "number" && award.unlockTarget > 0);
+  const pool = measurable.length ? measurable : unlocks;
+
+  const unearned = pool
+    .map((award) => {
+      const state = awardState(award, states);
+      const target = award.unlockTarget ?? state.target ?? 0;
+      const current = state.current ?? 0;
+      const pct = target > 0 ? current / target : 0;
+      return { award, state, target, current, pct };
+    })
+    .filter((row) => !row.state.earned);
+
+  if (unearned.length) {
+    const allZero = unearned.every((row) => row.current <= 0);
+    if (allZero) {
+      const starter = [...unearned].sort((a, b) => a.target - b.target)[0]!;
+      return { award: starter.award, mode: "starter" };
+    }
+    unearned.sort((a, b) => b.pct - a.pct || a.target - b.target || b.current - a.current);
+    return { award: unearned[0]!.award, mode: "next" };
+  }
+
+  const completed = [...pool]
+    .filter((award) => awardState(award, states).earned)
+    .sort((a, b) => (b.unlockTarget ?? 0) - (a.unlockTarget ?? 0))[0];
+  if (completed) return { award: completed, mode: "complete" };
+  return { award: pool[0]!, mode: "starter" };
+}
+
+export function strongestStreak(awards: AwardDef[], states: Record<string, AwardRuntimeState>) {
+  const active = wallVisibleStreaks(awards, states);
+  if (!active.length) return null;
+  const scored = active.map((award) => {
+    const state = awardState(award, states);
+    const weeks = Number((state.detail.match(/(\d+)\s+week/i) ?? [])[1] ?? 0);
+    return { award, state, weeks };
+  });
+  scored.sort((a, b) => b.weeks - a.weeks);
+  return scored[0] ?? null;
+}
+
+export type CareMeasureRow = {
+  key: string;
+  label: string;
+  today: AwardDef | null;
+  week: AwardDef | null;
+};
+
+export function careMeasureRows(care: AwardDef[]): CareMeasureRow[] {
+  const byId = new Map(care.map((award) => [award.id, award]));
+  const rows: CareMeasureRow[] = [];
+  const used = new Set<string>();
+
+  const pairs: Array<{
+    key: string;
+    label: string;
+    todayId: string | null;
+    weekId: string | null;
+  }> = [
+    {
+      key: "para-contact",
+      label: "Clients over 30 days",
+      todayId: "para-clean-contact",
+      weekId: "para-current-contact",
+    },
+    {
+      key: "para-sentiment",
+      label: "Negative sentiment",
+      todayId: "para-clean-sentiment",
+      weekId: "para-current-sentiment",
+    },
+    {
+      key: "att-contact",
+      label: "Clients over 30 days",
+      todayId: null,
+      weekId: "att-current-contact",
+    },
+    {
+      key: "att-sentiment",
+      label: "Negative sentiment",
+      todayId: null,
+      weekId: "att-current-sentiment",
+    },
+    {
+      key: "la-contact",
+      label: "Clients over 30 days",
+      todayId: null,
+      weekId: "la-current-contact",
+    },
+  ];
+
+  for (const pair of pairs) {
+    const today = pair.todayId ? byId.get(pair.todayId) ?? null : null;
+    const week = pair.weekId ? byId.get(pair.weekId) ?? null : null;
+    if (!today && !week) continue;
+    if (today) used.add(today.id);
+    if (week) used.add(week.id);
+    rows.push({ key: pair.key, label: pair.label, today, week });
+  }
+
+  for (const award of care) {
+    if (used.has(award.id)) continue;
+    // Live snapshot / needs-response style care stays under Today.
+    rows.push({ key: award.id, label: award.title, today: award, week: null });
+  }
+
+  return rows;
+}
+
 export function wallSections(wall: TrophyWall) {
   const source = awardsOnWall(wall);
   const roles = personShelfRoles(wall);
   const personalUnlocks = awardsByKind(source, "unlock").filter((award) => award.scope !== "team");
   const personalStreaks = source.filter((award) => award.scope !== "team" && award.kind === "streak");
   const care = awardsByKind(source, "care");
+  const streakRows = wallVisibleStreaks(personalStreaks, wall.states);
+  const shelves = compactShelves(personalUnlocks, wall.states);
 
   return {
     roles,
     champions: displayChampions(wall),
     care,
-    streakRows: wallVisibleStreaks(personalStreaks, wall.states),
+    careRows: careMeasureRows(care),
+    streakRows,
+    topStreak: strongestStreak(personalStreaks, wall.states),
     inactiveStreaks: wallInactiveStreaks(personalStreaks, wall.states),
     unlockRows: unlockTierRows(personalUnlocks),
+    shelves,
+    featured: pickFeaturedTrophy(personalUnlocks, wall.states),
     unlocks: personalUnlocks,
     recordPairs: recordBookPairs(wall),
     personalRecords: uniqueById(roles.flatMap((role) => personalRecords(role))).filter((award) =>
@@ -138,6 +297,10 @@ export function wallSections(wall: TrophyWall) {
     teamRecords: teamRecords(),
     teamAwards: source.filter((award) => award.scope === "team"),
     teamUnlocks: awardsByKind(source, "unlock").filter((award) => award.scope === "team"),
+    teamShelves: compactShelves(
+      awardsByKind(source, "unlock").filter((award) => award.scope === "team"),
+      wall.states,
+    ),
     collectionWins: wall.collectionWins,
   };
 }
