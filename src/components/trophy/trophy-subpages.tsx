@@ -161,7 +161,24 @@ export function TrophyTeamPage({ wall }: { wall: TrophyWall }) {
       subtitle="Firm goals, team streaks, and team record book lines."
       wall={wall}
     >
-      <section className="space-y-3">
+      {sections.teamSpecials.length ? (
+        <section className="space-y-2">
+          <SectionHeading title="Special firm goals" />
+          {sections.teamSpecials.map((award) => {
+            const state = awardState(award, wall.states);
+            return (
+              <div
+                key={award.id}
+                className="rounded-[20px] border border-[#e4dcc8] bg-[#fbf7ef] px-4 py-3"
+              >
+                <p className="text-sm font-extrabold text-[#1a2450]">{award.title}</p>
+                <p className="mt-1 text-sm font-semibold tabular-nums text-[#5c5344]">{state.detail}</p>
+              </div>
+            );
+          })}
+        </section>
+      ) : null}
+      <section className="mt-6 space-y-3">
         <SectionHeading title="Firm collections" />
         {sections.teamShelves.map((shelf) => (
           <CollectionShelf

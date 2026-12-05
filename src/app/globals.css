@@ -49,6 +49,21 @@ a[data-pending="true"] {
   animation: nav-progress 1s ease-in-out infinite;
 }
 
+@keyframes trophy-pop {
+  0% {
+    transform: scale(0.86);
+    filter: brightness(1);
+  }
+  55% {
+    transform: scale(1.08);
+    filter: brightness(1.08);
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
 @keyframes nav-progress {
   0% {
     transform: translateX(-100%);

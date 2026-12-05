@@ -61,36 +61,24 @@ export function TrophyHome({ wall }: { wall: TrophyWall }) {
         )}
       >
         {featured && featuredState ? (
-          <div className="rounded-[24px] border border-[#e4dcc8] bg-[#fbf7ef] p-4 shadow-[0_12px_28px_rgba(51,36,14,0.06)] sm:p-5">
-            <div className="flex flex-wrap items-start gap-4">
+          <div className="rounded-[24px] border border-[#e4dcc8] bg-[#fbf7ef] p-4 shadow-[0_12px_28px_rgba(51,36,14,0.06)]">
+            <div className="flex items-start gap-4">
               <TrophyEmblem
                 state={featured.mode === "complete" ? "earned" : featured.mode === "next" ? "next" : "locked"}
+                emblem={featured.award.emblem}
                 label={featured.award.tierLabel ? `${featured.award.tierLabel}+` : undefined}
                 size="lg"
               />
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#8a7b5f]">
-                  {featured.mode === "complete"
-                    ? "Collection complete"
-                    : featured.mode === "starter"
-                      ? "Starter trophy"
-                      : "Next trophy"}
-                </p>
-                <h2 className="mt-1 text-xl font-extrabold text-[#1a2450]">{featured.award.title}</h2>
-                <p className="mt-1 text-sm text-[#5c5344]">
-                  {featured.award.thresholdLabel ?? "Current earning period"}
+                <h2 className="text-xl font-extrabold text-[#1a2450]">{featured.copy.headline}</h2>
+                <p className="mt-1 text-sm font-semibold tabular-nums text-[#1a2450]">
+                  {featured.copy.progress}
                 </p>
                 <ProgressBar
                   current={featuredState.current ?? 0}
                   target={featured.award.unlockTarget ?? featuredState.target ?? 1}
                 />
-                <p className="mt-2 text-sm font-semibold tabular-nums text-[#1a2450]">{featuredState.detail}</p>
-                {featured.mode === "starter" ? (
-                  <p className="mt-1 text-sm text-[#5c5344]">
-                    Send your first qualifying {featured.award.metricNoun ?? "items"} this period to start
-                    filling the shelf.
-                  </p>
-                ) : null}
+                <p className="mt-2 text-sm text-[#5c5344]">{featured.copy.line}</p>
               </div>
             </div>
           </div>
@@ -157,6 +145,24 @@ export function TrophyHome({ wall }: { wall: TrophyWall }) {
         ) : null}
       </section>
 
+      {sections.specials.length ? (
+        <section className="space-y-2">
+          <SectionLabel title="Special awards" note="Period goals with real progress" />
+          {sections.specials.map((award) => {
+            const state = awardState(award, wall.states);
+            return (
+              <div
+                key={award.id}
+                className="rounded-[20px] border border-[#e4dcc8] bg-[#fbf7ef] px-4 py-3"
+              >
+                <p className="text-sm font-extrabold text-[#1a2450]">{award.title}</p>
+                <p className="mt-1 text-sm font-semibold tabular-nums text-[#5c5344]">{state.detail}</p>
+              </div>
+            );
+          })}
+        </section>
+      ) : null}
+
       <section className="space-y-3">
         <SectionLabel title="Collection shelves" note="Earned pieces stay · next tier is outlined" />
         {sections.shelves.length === 0 ? (
@@ -176,21 +182,18 @@ export function TrophyHome({ wall }: { wall: TrophyWall }) {
         <section>
           <SectionLabel title="Collection history" note="Newest periods first" />
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {[...sections.collectionWins]
-              .sort((a, b) => b.periodLabel.localeCompare(a.periodLabel))
-              .slice(0, 9)
-              .map((win) => (
-                <div
-                  key={`${win.awardId}-${win.periodLabel}`}
-                  className="rounded-[20px] border border-[#e4dcc8] bg-[#fbf7ef] px-4 py-3"
-                >
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8a7b5f]">
-                    {win.periodLabel}
-                  </p>
-                  <p className="mt-1 text-sm font-extrabold text-[#1a2450]">{win.title}</p>
-                  <p className="mt-1 text-sm font-semibold tabular-nums text-[#6b4f12]">{win.value}</p>
-                </div>
-              ))}
+            {sections.collectionWins.slice(0, 9).map((win) => (
+              <div
+                key={`${win.awardId}-${win.periodStart ?? win.periodLabel}`}
+                className="rounded-[20px] border border-[#e4dcc8] bg-[#fbf7ef] px-4 py-3"
+              >
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8a7b5f]">
+                  {win.periodLabel}
+                </p>
+                <p className="mt-1 text-sm font-extrabold text-[#1a2450]">{win.title}</p>
+                <p className="mt-1 text-sm font-semibold tabular-nums text-[#6b4f12]">{win.value}</p>
+              </div>
+            ))}
           </div>
         </section>
       ) : null}
