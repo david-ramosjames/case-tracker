@@ -619,6 +619,56 @@ describe("auto-progress", () => {
     assert.equal(rows.length, 1);
   });
 
+  it("shows Scheduled on both lists but Completed only on the attorney's list", () => {
+    // Created this week (scheduled) and happened this week (completed).
+    const event = paraLitEvent("m1", "Mediation - MT", "2026-11-19", "2026-11-17T15:00:00.000Z");
+    const run = (role: "attorney" | "paralegal", deliverables: PerformanceDeliverable[] = []) =>
+      buildAutoProgress({
+        role,
+        personId: role === "attorney" ? "atty" : "para",
+        weekStart: "2026-11-16",
+        records: [paraRecord],
+        deliverables,
+        commitments: [],
+        eventsByCaseId: { c1: [event] },
+      }).candidates;
+
+    const atty = run("attorney");
+    const para = run("paralegal");
+    assert.equal(atty.filter((c) => c.kind === "lit_scheduled").length, 1);
+    assert.equal(atty.filter((c) => c.kind === "lit_completed").length, 1);
+    assert.equal(para.filter((c) => c.kind === "lit_scheduled").length, 1);
+    assert.equal(para.filter((c) => c.kind === "lit_completed").length, 0);
+
+    // Confirming "scheduled" (shared deliverable) hides it for both; completed stays pending.
+    const scheduledDone = deliverable({
+      id: "d-sched-done",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "done",
+      docketEventId: "m1",
+      completedAt: "2026-11-17T18:00:00.000Z",
+    });
+    for (const role of ["attorney", "paralegal"] as const) {
+      const rows = run(role, [scheduledDone]);
+      assert.equal(rows.filter((c) => c.kind === "lit_scheduled").length, 0);
+    }
+    assert.equal(run("attorney", [scheduledDone]).filter((c) => c.kind === "lit_completed").length, 1);
+
+    // Confirming "completed" must not hide the scheduled credit.
+    const completedDone = deliverable({
+      id: "d-comp-done",
+      deliverableType: "mediation",
+      workflowStatus: "done",
+      docketEventId: "m1",
+      completedAt: "2026-11-19T18:00:00.000Z",
+    });
+    for (const role of ["attorney", "paralegal"] as const) {
+      const rows = run(role, [completedDone]);
+      assert.equal(rows.filter((c) => c.kind === "lit_scheduled").length, 1);
+      assert.equal(rows.filter((c) => c.kind === "lit_completed").length, 0);
+    }
+  });
+
   it("shows pre-trial conferences as dismiss-only rows for both roles", () => {
     assert.equal(
       isLitigationAttendanceEvent({

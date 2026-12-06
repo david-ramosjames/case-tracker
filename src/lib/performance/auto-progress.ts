@@ -441,12 +441,10 @@ export function buildAutoProgress(input: {
       .flatMap((d) => {
         const keys: Array<string | null> = [
           d.id,
-          // Schedule-lit completions keep docket keys for paralegal create credit only.
+          // Schedule-lit completions (event created) hide the scheduled row for that DF id.
+          // Attendance completions are tracked separately (attendanceDoneDocketIds) so a
+          // completed event never hides its "scheduled" credit, and vice versa.
           d.docketEventId && d.deliverableType === "lit_event_scheduled"
-            ? `docket:${d.docketEventId}`
-            : null,
-          // Attendance completions suppress attorney lit_completed for the same DF event.
-          d.docketEventId && LIT_COMPLETED_TYPES.includes(d.deliverableType)
             ? `docket:${d.docketEventId}`
             : null,
           // ASO completions suppress both scheduled + completed signals for that DF id.
@@ -693,7 +691,10 @@ export function buildAutoProgress(input: {
       }
     }
 
-    if (input.role === "paralegal") {
+    {
+      // "Scheduled" lit events (event created on the calendar) show on BOTH the attorney's and
+      // paralegal's lists; confirming on either stamps the same deliverable, which hides it
+      // from the other. "Completed" (event actually happened) is attorney-only — see above.
       // One DF row per day of a multi-day trial (or per alternate HOLD date) is still ONE
       // scheduling credit: group same case + title on consecutive days.
       const paralegalLitEvents = events.filter(
@@ -757,7 +758,7 @@ export function buildAutoProgress(input: {
             caseNumber: record.shared.caseNumber,
             types: ["lit_event_scheduled"],
             personId: input.personId,
-            role: "paralegal",
+            role: input.role,
             docketEventId: member.id,
             excludeIds: doneKeys,
             litEventKind: litKind,
