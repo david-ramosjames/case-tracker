@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { unauthorizedResponse, requireApiSession } from "@/lib/auth/api";
+import { findContactForSession } from "@/lib/auth/access";
 import { isDisengagementReason } from "@/lib/disengagement";
+import { getUsers } from "@/lib/supabase/services";
 import { confirmStageSuggestionById } from "@/lib/supabase/stage-suggestions";
 import { type CaseStage } from "@/lib/types";
 
@@ -16,7 +18,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       writtenNoticeSent?: boolean;
     };
 
-    let disengagement: { reason: string; noticeConfirmedAt: string; confirmedBy: string } | undefined;
+    let disengagement: { reason: string; noticeConfirmedAt: string; confirmedBy?: string } | undefined;
     if (input.writtenNoticeSent || input.disengagementReason) {
       if (!isDisengagementReason(input.disengagementReason)) {
         return NextResponse.json(
@@ -30,10 +32,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           { status: 400 },
         );
       }
+      // confirmed_by references contacts(id), not the auth user id.
+      const contact = findContactForSession(await getUsers(), sessionUser);
       disengagement = {
         reason: input.disengagementReason,
         noticeConfirmedAt: new Date().toISOString(),
-        confirmedBy: sessionUser.id,
+        confirmedBy: contact?.id ?? undefined,
       };
     }
 
@@ -46,6 +50,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({
       ok: true,
       stage: result.stage,
+      clearedSuggestionIds: result.clearedSuggestionIds,
       tracker: result.tracker,
     });
   } catch (error) {

@@ -602,6 +602,23 @@ export async function updateTrackerEntry(
 ): Promise<{ tracker: TrackerEntry; activity?: ActivityLogEntry }> {
   const client = await createTrackerClient();
 
+  // `disengagement_notice_confirmed_by` is a FK to contacts(id). Callers sometimes pass the
+  // signed-in auth user id, which would fail the whole update (case never disengages).
+  if (input.disengagementNoticeConfirmedBy) {
+    let isContact = false;
+    try {
+      const { data: contactRow } = await client
+        .from("contacts")
+        .select("id")
+        .eq("id", input.disengagementNoticeConfirmedBy)
+        .maybeSingle();
+      isContact = Boolean(contactRow);
+    } catch {
+      isContact = false;
+    }
+    if (!isContact) input = { ...input, disengagementNoticeConfirmedBy: null };
+  }
+
   const existingRecord = await getCaseById(caseId);
   const existingTracker = existingRecord?.tracker ?? null;
   const markReviewed = options.markReviewed ?? true;

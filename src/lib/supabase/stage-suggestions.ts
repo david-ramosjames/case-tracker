@@ -270,16 +270,36 @@ export async function applyConfirmedStage(
   });
 
   const admin = createSupabaseAdminClient();
+  const clearedSuggestionIds: string[] = [];
   if (admin) {
+    const confirmedAt = new Date().toISOString();
     await admin
       .from("case_tracker_stage_suggestions")
-      .update({ confirmed_at: new Date().toISOString(), suggested_stage: toDatabaseStage(stage) })
+      .update({ confirmed_at: confirmedAt, suggested_stage: toDatabaseStage(stage) })
       .eq("id", suggestion.id);
 
+    // Other open suggestions on this case for the same stage ask for the same action —
+    // confirming one clears them all (e.g. repeated Slack posts about the same disengagement).
+    const { data: siblings } = await admin
+      .from("case_tracker_stage_suggestions")
+      .update({ confirmed_at: confirmedAt })
+      .eq("case_id", caseId)
+      .eq("suggested_stage", toDatabaseStage(stage))
+      .is("confirmed_at", null)
+      .is("dismissed_at", null)
+      .neq("id", suggestion.id)
+      .select("id");
+    for (const row of siblings ?? []) clearedSuggestionIds.push(String(row.id));
+
     const activityLink = trackerActivityLink(record);
-    const description = markDisbursed
-      ? `Confirmed ${suggestion.source} signal: case stage is now ${stage} and disbursed is Yes.`
-      : `Confirmed ${suggestion.source} signal: case stage is now ${stage}.`;
+    const clearedNote =
+      clearedSuggestionIds.length > 0
+        ? ` Also cleared ${clearedSuggestionIds.length} duplicate suggestion${clearedSuggestionIds.length === 1 ? "" : "s"} for the same stage.`
+        : "";
+    const description =
+      (markDisbursed
+        ? `Confirmed ${suggestion.source} signal: case stage is now ${stage} and disbursed is Yes.`
+        : `Confirmed ${suggestion.source} signal: case stage is now ${stage}.`) + clearedNote;
     await admin.from("case_tracker_activity").insert({
       case_id: activityLink.caseId,
       tracker_entry_id: activityLink.trackerEntryId,
@@ -289,7 +309,7 @@ export async function applyConfirmedStage(
     });
   }
 
-  return { tracker, stage, suggestionId: suggestion.id };
+  return { tracker, stage, suggestionId: suggestion.id, clearedSuggestionIds };
 }
 
 export async function getDailyPulseLastTs(): Promise<string | null> {

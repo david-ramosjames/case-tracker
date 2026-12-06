@@ -112,10 +112,12 @@ export function StageSuggestionsPanel({
             : {},
         ),
       });
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json()) as { error?: string; clearedSuggestionIds?: string[] };
       if (!response.ok) throw new Error(payload.error ?? "Unable to confirm stage suggestion.");
 
-      setItems((current) => current.filter((item) => item.signal.id !== suggestionId));
+      // Confirming one clears duplicate suggestions for the same case + stage.
+      const cleared = new Set([suggestionId, ...(payload.clearedSuggestionIds ?? [])]);
+      setItems((current) => current.filter((item) => !cleared.has(item.signal.id)));
       router.refresh();
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Unable to confirm stage suggestion.");
