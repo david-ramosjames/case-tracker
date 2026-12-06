@@ -140,12 +140,17 @@ export function parseWeekParam(raw: string | string[] | undefined): string | nul
   return value;
 }
 
-/** Board / identify week: requested Monday when not after the current week. */
+/**
+ * Board / identify week: requested Monday when not after the current week
+ * (or `weeksAhead` weeks past it, for pages that allow planning ahead).
+ */
 export function resolveBoardWeekStart(
   requested: string | null | undefined,
   currentWeekStart: string = weekStartMondayCt(),
+  weeksAhead = 0,
 ) {
-  if (requested && requested <= currentWeekStart) return requested;
+  const latest = weeksAhead > 0 ? shiftWeekStart(currentWeekStart, weeksAhead) : currentWeekStart;
+  if (requested && requested <= latest) return requested;
   return currentWeekStart;
 }
 

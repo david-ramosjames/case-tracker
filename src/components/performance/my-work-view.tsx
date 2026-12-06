@@ -140,9 +140,13 @@ function destinationFromRequestedDate(
   return "backlog";
 }
 
-function requestedDatePlacementNote(requestedYmd: string, weekStart: string): string {
+function requestedDatePlacementNote(
+  requestedYmd: string,
+  weekStart: string,
+  isFutureWeek = false,
+): string {
   if (isDateInWeek(requestedYmd, weekStart)) {
-    return "Committed for current week";
+    return isFutureWeek ? "Committed for next week" : "Committed for current week";
   }
   if (requestedYmd > weekEndFromStart(weekStart)) {
     return "In progress for future weeks";
@@ -290,7 +294,10 @@ export function MyWorkView({
   /** Board Committed table only — does not navigate the page / remount scorecard. */
   const [committedViewWeek, setCommittedViewWeek] = useState(weekStart);
   const isCommittedCurrentWeek = committedViewWeek >= weekCap;
-  const isIdentifyCurrentWeek = weekStart >= weekCap;
+  const isIdentifyCurrentWeek = weekStart === weekCap;
+  /** Identify lets people look one week ahead to plan before the week arrives. */
+  const isIdentifyFutureWeek = weekStart > weekCap;
+  const latestIdentifyWeek = shiftWeekStart(weekCap, 1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [coverOthers, setCoverOthers] = useState(false);
@@ -336,7 +343,7 @@ export function MyWorkView({
         <div className="text-sm font-semibold text-navy-950">{formatWeekRangeLabel(weekStart)}</div>
         <div className="text-xs text-muted-foreground">
           Week of {weekStart}
-          {isIdentifyCurrentWeek ? " · Current week" : ""}
+          {isIdentifyCurrentWeek ? " · Current week" : isIdentifyFutureWeek ? " · Next week" : ""}
         </div>
       </div>
       <Button
@@ -344,7 +351,7 @@ export function MyWorkView({
         variant="outline"
         size="sm"
         aria-label="Next week"
-        disabled={isIdentifyCurrentWeek}
+        disabled={weekStart >= latestIdentifyWeek}
         onClick={() => goWeek(shiftWeekStart(weekStart, 1))}
       >
         →
@@ -469,6 +476,18 @@ export function MyWorkView({
           return false;
         }
         if (inWeek(d.identifiedAt, weekStart)) return true;
+        // Next week (planning ahead): items added during the current week show up here when
+        // they are expected / committed in that week, so the table isn't blank.
+        if (isIdentifyFutureWeek) {
+          if (d.workflowStatus === "done" || d.workflowStatus === "cancelled") return false;
+          return (
+            inWeek(expectedCompletionYmd(d), weekStart) ||
+            commitments.some(
+              (c) =>
+                c.deliverableId === d.id && c.weekStart === weekStart && c.outcome !== "cancelled",
+            )
+          );
+        }
         // Current week: also show open prior-week entries so Origin New/Carryover is useful.
         if (!isIdentifyCurrentWeek) return false;
         if (d.workflowStatus !== "backlog" && d.workflowStatus !== "committed") return false;
@@ -481,7 +500,7 @@ export function MyWorkView({
         if (aNew !== bNew) return aNew - bNew;
         return (b.identifiedAt ?? "").localeCompare(a.identifiedAt ?? "");
       });
-  }, [boardDeliverables, weekStart, isIdentifyCurrentWeek]);
+  }, [boardDeliverables, commitments, weekStart, isIdentifyCurrentWeek, isIdentifyFutureWeek]);
 
   async function refresh() {
     if (!selectedPerson) return;
@@ -1507,7 +1526,7 @@ export function MyWorkView({
           />
           {form.requestedCompletionDate ? (
             <p className="text-xs text-muted-foreground">
-              ({requestedDatePlacementNote(form.requestedCompletionDate, weekStart)})
+              ({requestedDatePlacementNote(form.requestedCompletionDate, weekStart, isIdentifyFutureWeek)})
             </p>
           ) : (
             <p className="text-xs text-muted-foreground">Required — chooses this week vs in progress.</p>
@@ -1534,7 +1553,9 @@ export function MyWorkView({
             ) : null}
             {form.requestedCompletionDate
               ? destinationFromRequestedDate(form.requestedCompletionDate, weekStart) === "this_week"
-                ? "Add to this week"
+                ? isIdentifyFutureWeek
+                  ? "Add to next week"
+                  : "Add to this week"
                 : "Add to in progress"
               : "Add"}
           </Button>
@@ -1607,10 +1628,16 @@ export function MyWorkView({
           <Card>
             <CardHeader>
               <CardTitle>
-                {isIdentifyCurrentWeek ? "Entries this week" : `Entries for week of ${weekStart}`}
+                {isIdentifyCurrentWeek
+                  ? "Entries this week"
+                  : isIdentifyFutureWeek
+                    ? `Entries for next week (${weekStart})`
+                    : `Entries for week of ${weekStart}`}
               </CardTitle>
               <CardDescription>
-                Items identified during the week of {weekStart}
+                {isIdentifyFutureWeek
+                  ? `Planning ahead: items added with an expected date in the week of ${weekStart} show here as you enter them`
+                  : `Items identified during the week of ${weekStart}`}
                 {isIdentifyCurrentWeek ? ", plus open carryover from earlier weeks" : ""}. Origin marks{" "}
                 <span className="font-medium text-navy-900">New</span> (created since Monday noon) vs{" "}
                 <span className="font-medium text-navy-900">Carryover</span>. Committed and In progress lists

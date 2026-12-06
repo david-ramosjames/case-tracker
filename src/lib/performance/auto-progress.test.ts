@@ -669,6 +669,39 @@ describe("auto-progress", () => {
     }
   });
 
+  it("does not treat 'Complete mediation' deadlines as lit events", () => {
+    const deadline: DocketFlowScheduledEvent = {
+      id: "cm1",
+      caseId: "c1",
+      title: "Complete mediation",
+      date: "2026-11-13",
+      deadlineEndDate: null,
+      startDateTime: null,
+      endDateTime: null,
+      category: null,
+      eventKind: "mediation_completion",
+      scheduleKind: "deadline",
+      included: true,
+      completed: false,
+      calendarOrigin: "docketflow",
+      createdAt: "2026-11-01T15:00:00.000Z",
+    };
+    assert.equal(isLitigationAttendanceEvent(deadline), false);
+    for (const role of ["attorney", "paralegal"] as const) {
+      const { candidates } = buildAutoProgress({
+        role,
+        personId: role === "attorney" ? "atty" : "para",
+        weekStart: "2026-11-09",
+        signalSince: "2026-11-09",
+        records: [paraRecord],
+        deliverables: [],
+        commitments: [],
+        eventsByCaseId: { c1: [deadline] },
+      });
+      assert.equal(candidates.filter((c) => c.kind === "lit_completed" || c.kind === "lit_scheduled").length, 0);
+    }
+  });
+
   it("shows pre-trial conferences as dismiss-only rows for both roles", () => {
     assert.equal(
       isLitigationAttendanceEvent({

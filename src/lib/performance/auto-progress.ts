@@ -251,6 +251,10 @@ export function isLitigationAttendanceEvent(
   // Pre-trial conferences are not litigation appearances (no scheduled / completed credit).
   if (titleLooksLikePretrial(title)) return false;
 
+  // "Complete mediation" / mediation_completion rows are deadlines to finish a mediation,
+  // not the mediation itself — never a scheduled or completed event.
+  if (/^\s*complete\b/i.test(title) || /_completion$/.test(kind)) return false;
+
   // DocketFlow often stores real depos/hearings as schedule_kind=deadline. Keep those when
   // the title itself is clearly the appearance; still drop true deadline/reminder rows.
   if (event.scheduleKind === "deadline") {

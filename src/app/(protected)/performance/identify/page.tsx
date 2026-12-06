@@ -30,7 +30,12 @@ export default async function PerformanceIdentifyPage({
   const { records, users } = await loadViewerCaseBundle();
   const contact = findContactForSession(users, sessionUser);
   const currentWeekStart = weekStartMondayCt();
-  const weekStart = resolveBoardWeekStart(parseWeekParam(params.week), currentWeekStart);
+  const weekStart = resolveBoardWeekStart(
+    parseWeekParam(params.week),
+    currentWeekStart,
+    // Let people click forward one week to plan ahead, even before it has entries.
+    1,
+  );
   const lastWeekStart = shiftWeekStart(weekStart, -1);
   const canBrowsePeople = canBrowseIdentifyPeople(sessionUser.role);
 
