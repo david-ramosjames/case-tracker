@@ -1,5 +1,6 @@
 import {
   classifyLitDeliverableType,
+  groupLitEventsPerEvent,
   isLitigationAttendanceEvent,
 } from "@/lib/performance/auto-progress";
 import { titleLooksLikeHold } from "@/lib/performance/hold-events";
@@ -354,58 +355,54 @@ export function buildAttorneyBoardBuckets(input: {
       }
     }
 
-    for (const event of input.eventsByCaseId[record.shared.id] ?? []) {
-      // Attendance events only — ignore DF deadlines/notices/motions around a trial.
-      if (!isLitigationAttendanceEvent(event)) continue;
-      if (!event.included || event.calendarOrigin === "google_ics_mirror") continue;
-      const day = eventDay(event);
-      if (!day) continue;
+    // Attendance events only — ignore DF deadlines/notices/motions around a trial.
+    const attendanceEvents = (input.eventsByCaseId[record.shared.id] ?? []).filter(
+      (e) =>
+        isLitigationAttendanceEvent(e) && e.included && e.calendarOrigin !== "google_ics_mirror",
+    );
+    // One board item per event (multi-day trials / alternate HOLD dates collapse to one).
+    const seenGroupBuckets = new Set<number>();
+    const eventGroups = groupLitEventsPerEvent(attendanceEvents);
+    for (const [groupIndex, group] of eventGroups.entries()) {
+      // Already verified/completed or removed from the board — skip the whole event.
+      if (
+        group.some((e) => doneAttendanceDocketIds.has(e.id) || dismissedDocketIds.has(e.id))
+      ) {
+        continue;
+      }
+      for (const event of group) {
+        if (seenGroupBuckets.has(groupIndex)) break;
+        const day = eventDay(event);
+        if (!day) continue;
 
-      // Already verified/completed or removed from the board — skip calendar buckets.
-      if (doneAttendanceDocketIds.has(event.id) || dismissedDocketIds.has(event.id)) continue;
-
-      const isHold = titleLooksLikeHold(event.title);
-      // HOLD calendar placeholders are upcoming work only — never ask to confirm them.
-      if (isHold) {
-        if (
+        const isHold = titleLooksLikeHold(event.title);
+        const upcomingWindow =
           !historic &&
           (isDateInWeek(day, input.weekStart) ||
             isDateInWeek(day, weekPlus1) ||
-            isDateInWeek(day, weekPlus2))
-        ) {
-          backlog.push(
-            fromDocketEvent({
-              event,
-              record,
-              workflowStatus: "backlog",
-              completedAt: null,
-            }),
-          );
+            isDateInWeek(day, weekPlus2));
+        // HOLD calendar placeholders are upcoming work only — never ask to confirm them.
+        if (isHold) {
+          if (upcomingWindow) {
+            backlog.push(
+              fromDocketEvent({ event, record, workflowStatus: "backlog", completedAt: null }),
+            );
+            seenGroupBuckets.add(groupIndex);
+          }
+          continue;
         }
-        continue;
-      }
 
-      if (isDateInWeek(day, input.weekStart)) {
-        committed.push(
-          fromDocketEvent({
-            event,
-            record,
-            workflowStatus: "committed",
-            completedAt: null,
-          }),
-        );
-      } else if (
-        !historic &&
-        (isDateInWeek(day, weekPlus1) || isDateInWeek(day, weekPlus2))
-      ) {
-        backlog.push(
-          fromDocketEvent({
-            event,
-            record,
-            workflowStatus: "backlog",
-            completedAt: null,
-          }),
-        );
+        if (isDateInWeek(day, input.weekStart)) {
+          committed.push(
+            fromDocketEvent({ event, record, workflowStatus: "committed", completedAt: null }),
+          );
+          seenGroupBuckets.add(groupIndex);
+        } else if (!historic && (isDateInWeek(day, weekPlus1) || isDateInWeek(day, weekPlus2))) {
+          backlog.push(
+            fromDocketEvent({ event, record, workflowStatus: "backlog", completedAt: null }),
+          );
+          seenGroupBuckets.add(groupIndex);
+        }
       }
     }
 
@@ -580,13 +577,19 @@ export function buildParalegalBoardBuckets(input: {
 
   const assigned = input.records.filter((r) => r.shared.paralegalId === input.personId);
   for (const record of assigned) {
-    for (const event of input.eventsByCaseId[record.shared.id] ?? []) {
-      if (!isLitigationAttendanceEvent(event)) continue;
-      if (!event.included || event.calendarOrigin === "google_ics_mirror") continue;
-      if (doneDocketIds.has(event.id) || dismissedDocketIds.has(event.id)) continue;
-
-      const createdDay = asYmdPrefix(event.createdAt);
-      if (!createdDay || !isDateInWeek(createdDay, input.lastWeekStart)) continue;
+    const scheduledEvents = (input.eventsByCaseId[record.shared.id] ?? []).filter(
+      (e) =>
+        isLitigationAttendanceEvent(e) && e.included && e.calendarOrigin !== "google_ics_mirror",
+    );
+    // One scheduling credit per event (multi-day trial = one).
+    for (const group of groupLitEventsPerEvent(scheduledEvents)) {
+      if (group.some((e) => doneDocketIds.has(e.id) || dismissedDocketIds.has(e.id))) continue;
+      const event = group.find((e) => {
+        const day = asYmdPrefix(e.createdAt);
+        return Boolean(day) && isDateInWeek(day!, input.lastWeekStart);
+      });
+      if (!event) continue;
+      const createdDay = asYmdPrefix(event.createdAt)!;
 
       const completedAt = asDateText(event.createdAt) || `${createdDay}T18:00:00.000Z`;
       finished.push(

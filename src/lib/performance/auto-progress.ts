@@ -1,5 +1,5 @@
 import { getDocketFlowCaseUrl } from "@/lib/docketflow/links";
-import { titleLooksLikeHold } from "@/lib/performance/hold-events";
+import { titleLooksLikeHold, titleLooksLikePretrial } from "@/lib/performance/hold-events";
 import { asYmdPrefix, weekEndFromStart } from "@/lib/performance/weeks";
 import {
   type PerformanceCommitment,
@@ -160,6 +160,71 @@ export function classifyLitDeliverableType(
   return "hearing";
 }
 
+/** Normalize titles so multi-day / alternate-date DF rows with the same name group together. */
+function normalizeLitTitle(title: string | null | undefined) {
+  return (title ?? "")
+    .toLowerCase()
+    .replace(/[\s\-–—:]+/g, " ")
+    .trim();
+}
+
+function litEventDay(event: Pick<DocketFlowScheduledEvent, "date" | "startDateTime">) {
+  return asYmdPrefix(event.date) || asYmdPrefix(event.startDateTime) || "";
+}
+
+function ymdToUtcDay(ymd: string) {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return Date.UTC(y!, (m ?? 1) - 1, d ?? 1) / 86_400_000;
+}
+
+/**
+ * DocketFlow stores one calendar row per day of a multi-day trial (and one per alternate
+ * HOLD date). Group rows of the same event so it is counted once: same case + same title,
+ * on consecutive days (Fri→Mon counts as consecutive). HOLD placeholders group by title alone.
+ * Pass events for a single case.
+ */
+export function groupLitEventsPerEvent(
+  events: DocketFlowScheduledEvent[],
+): DocketFlowScheduledEvent[][] {
+  const byTitle = new Map<string, DocketFlowScheduledEvent[]>();
+  for (const event of events) {
+    const key = normalizeLitTitle(event.title);
+    const list = byTitle.get(key);
+    if (list) list.push(event);
+    else byTitle.set(key, [event]);
+  }
+
+  const groups: DocketFlowScheduledEvent[][] = [];
+  for (const list of byTitle.values()) {
+    const sorted = [...list].sort(
+      (a, b) => litEventDay(a).localeCompare(litEventDay(b)) || a.id.localeCompare(b.id),
+    );
+    if (titleLooksLikeHold(sorted[0]?.title)) {
+      groups.push(sorted);
+      continue;
+    }
+    let current: DocketFlowScheduledEvent[] = [];
+    let prevDay = "";
+    for (const event of sorted) {
+      const day = litEventDay(event);
+      let consecutive = false;
+      if (current.length > 0 && day && prevDay) {
+        const gap = ymdToUtcDay(day) - ymdToUtcDay(prevDay);
+        const prevDow = new Date(`${prevDay}T12:00:00Z`).getUTCDay();
+        consecutive = gap <= 1 || (prevDow === 5 && gap <= 3);
+      }
+      if (current.length > 0 && !consecutive) {
+        groups.push(current);
+        current = [];
+      }
+      current.push(event);
+      prevDay = day;
+    }
+    if (current.length > 0) groups.push(current);
+  }
+  return groups;
+}
+
 /** Titles that are deadlines / filings around a lit event — not the appearance itself. */
 const LIT_PERIPHERAL_TITLE_RE =
   /\b(deadline|due date|notice|motion|limine|reminder|exchange of|expert witness|file\b|filing|discovery|disclosure|subpoena|continuance|exhibit|designation|proposal for|pre-?trial order|witness list|jury charge|charge conference)\b/i;
@@ -182,6 +247,9 @@ export function isLitigationAttendanceEvent(
   const kind = (event.eventKind ?? "").trim().toLowerCase();
   const category = (event.category ?? "").trim().toLowerCase();
   const hay = `${title} ${kind} ${category}`;
+
+  // Pre-trial conferences are not litigation appearances (no scheduled / completed credit).
+  if (titleLooksLikePretrial(title)) return false;
 
   // DocketFlow often stores real depos/hearings as schedule_kind=deadline. Keep those when
   // the title itself is clearly the appearance; still drop true deadline/reminder rows.
@@ -428,16 +496,70 @@ export function buildAutoProgress(input: {
   for (const record of assigned) {
     const events = input.eventsByCaseId[record.shared.id] ?? [];
 
+    // Pre-trial conferences: never scheduled/completed credit — dismiss-only rows.
+    const pretrialEvents = events.filter(
+      (e) =>
+        e.included &&
+        e.calendarOrigin !== "google_ics_mirror" &&
+        titleLooksLikePretrial(e.title),
+    );
+    for (const group of groupLitEventsPerEvent(pretrialEvents)) {
+      if (group.some((e) => dismissedDocketIds.has(e.id) || doneKeys.has(`docket:${e.id}`))) {
+        continue;
+      }
+      const dayOf = (e: DocketFlowScheduledEvent) =>
+        input.role === "attorney" ? litEventDay(e) : asYmdPrefix(e.createdAt) || "";
+      const inWindow = group.filter((e) => inSignalWindow(dayOf(e), input.weekStart, signalSince));
+      const event = inWindow[0];
+      if (!event) continue;
+      const signalDay = dayOf(event);
+      candidates.push({
+        id: `${input.role === "attorney" ? "lit-completed" : "lit-scheduled"}:${event.id}`,
+        kind: input.role === "attorney" ? "lit_completed" : "lit_scheduled",
+        deliverableType: input.role === "attorney" ? "hearing" : "lit_event_scheduled",
+        caseId: record.shared.id,
+        caseNumber: record.shared.caseNumber,
+        clientName: record.shared.clientName,
+        label: event.title || "Pre-trial conference",
+        signalDate: signalDay,
+        requiresVerification: false,
+        timing: "upcoming",
+        deliverableId: null,
+        docketEventId: event.id,
+        stageSuggestionId: null,
+        attorneyUserId: record.shared.attorneyId,
+        assigneeUserId: record.shared.paralegalId,
+        reason: "Pre-trial conference is not a litigation event — doesn't count; dismiss only.",
+        ...evidenceFromDocket({
+          caseId: record.shared.id,
+          event,
+          createdOrEventDay: signalDay,
+        }),
+      });
+    }
+
     if (input.role === "attorney") {
-      for (const event of events) {
-        if (!isLitigationCalendarEvent(event)) continue;
-        if (!event.included || event.calendarOrigin === "google_ics_mirror") continue;
-        // HOLD placeholders stay on the board as upcoming — never confirmation signals.
-        if (titleLooksLikeHold(event.title)) continue;
-        const eventDay = asYmdPrefix(event.date) || asYmdPrefix(event.startDateTime) || "";
-        if (!inSignalWindow(eventDay, input.weekStart, signalSince)) continue;
+      const attorneyLitEvents = events.filter(
+        (e) =>
+          isLitigationCalendarEvent(e) &&
+          e.included &&
+          e.calendarOrigin !== "google_ics_mirror" &&
+          // HOLD placeholders stay on the board as upcoming — never confirmation signals.
+          !titleLooksLikeHold(e.title),
+      );
+      // One confirm per event (a multi-day trial is one event, not one per day).
+      for (const group of groupLitEventsPerEvent(attorneyLitEvents)) {
         // Schedule Lit completions on this DF id must not block attendance confirm.
-        if (attendanceDoneDocketIds.has(event.id) || dismissedDocketIds.has(event.id)) continue;
+        if (
+          group.some((e) => attendanceDoneDocketIds.has(e.id) || dismissedDocketIds.has(e.id))
+        ) {
+          continue;
+        }
+        const event = group.find((e) =>
+          inSignalWindow(litEventDay(e), input.weekStart, signalSince),
+        );
+        if (!event) continue;
+        const eventDay = litEventDay(event);
         const type = classifyLitDeliverableType(event.title, event.eventKind);
         const matched = matchDeliverable({
           open,
@@ -572,25 +694,76 @@ export function buildAutoProgress(input: {
     }
 
     if (input.role === "paralegal") {
-      for (const event of events) {
-        if (!isLitigationCalendarEvent(event)) continue;
-        if (!event.included || event.calendarOrigin === "google_ics_mirror") continue;
+      // One DF row per day of a multi-day trial (or per alternate HOLD date) is still ONE
+      // scheduling credit: group same case + title on consecutive days.
+      const paralegalLitEvents = events.filter(
+        (e) =>
+          isLitigationCalendarEvent(e) && e.included && e.calendarOrigin !== "google_ics_mirror",
+      );
+      for (const groupEvents of groupLitEventsPerEvent(paralegalLitEvents)) {
         // Scheduling credit requires DocketFlow created_at in the week (not event date).
-        const createdDay = asYmdPrefix(event.createdAt) || "";
-        if (!createdDay || !inSignalWindow(createdDay, input.weekStart, signalSince)) continue;
-        if (doneKeys.has(`docket:${event.id}`) || dismissedDocketIds.has(event.id)) continue;
-        const litKind = classifyLitEventKind(event.title, event.eventKind);
-        const matched = matchDeliverable({
-          open,
-          caseId: record.shared.id,
-          caseNumber: record.shared.caseNumber,
-          types: ["lit_event_scheduled"],
-          personId: input.personId,
-          role: "paralegal",
-          docketEventId: event.id,
-          excludeIds: doneKeys,
-          litEventKind: litKind,
+        const event = groupEvents.find((e) => {
+          const day = asYmdPrefix(e.createdAt) || "";
+          return Boolean(day) && inSignalWindow(day, input.weekStart, signalSince);
         });
+        if (!event) continue;
+        const createdDay = asYmdPrefix(event.createdAt) || "";
+        const hold = titleLooksLikeHold(event.title);
+        // Confirm / dismiss on any day of the group resolves the whole group.
+        if (
+          groupEvents.some((e) => doneKeys.has(`docket:${e.id}`) || dismissedDocketIds.has(e.id))
+        ) {
+          continue;
+        }
+        const litKind = classifyLitEventKind(event.title, event.eventKind);
+
+        if (hold) {
+          // HOLD placeholders are early signals only — never confirmable, never auto-complete.
+          const dayCount = groupEvents.length;
+          candidates.push({
+            id: `lit-scheduled:${event.id}`,
+            kind: "lit_scheduled",
+            deliverableType: "lit_event_scheduled",
+            caseId: record.shared.id,
+            caseNumber: record.shared.caseNumber,
+            clientName: record.shared.clientName,
+            label: event.title || "HOLD",
+            signalDate: createdDay,
+            requiresVerification: false,
+            timing: "upcoming",
+            deliverableId: null,
+            docketEventId: event.id,
+            stageSuggestionId: null,
+            attorneyUserId: record.shared.attorneyId,
+            assigneeUserId: record.shared.paralegalId,
+            reason:
+              dayCount > 1
+                ? `HOLD placeholder (${dayCount} alternate dates) — early signal only; counts once the real event is set.`
+                : "HOLD placeholder — early signal only; counts once the real event is set.",
+            ...evidenceFromDocket({
+              caseId: record.shared.id,
+              event,
+              createdOrEventDay: createdDay,
+            }),
+          });
+          continue;
+        }
+
+        let matched: PerformanceDeliverable | null = null;
+        for (const member of groupEvents) {
+          matched = matchDeliverable({
+            open,
+            caseId: record.shared.id,
+            caseNumber: record.shared.caseNumber,
+            types: ["lit_event_scheduled"],
+            personId: input.personId,
+            role: "paralegal",
+            docketEventId: member.id,
+            excludeIds: doneKeys,
+            litEventKind: litKind,
+          });
+          if (matched) break;
+        }
         // Matched Schedule Lit Event → auto-complete when DF event is created.
         if (matched) {
           autoCompletes.push({
@@ -602,9 +775,10 @@ export function buildAutoProgress(input: {
             docketEventId: event.id,
           });
           doneKeys.add(matched.id);
-          doneKeys.add(`docket:${event.id}`);
+          for (const member of groupEvents) doneKeys.add(`docket:${member.id}`);
           continue;
         }
+        const dayCount = groupEvents.length;
         candidates.push({
           id: `lit-scheduled:${event.id}`,
           kind: "lit_scheduled",
@@ -621,9 +795,11 @@ export function buildAutoProgress(input: {
           stageSuggestionId: null,
           attorneyUserId: record.shared.attorneyId,
           assigneeUserId: record.shared.paralegalId,
-          reason: litKind
-            ? `DocketFlow ${litKind} created — confirm to count as scheduled (no matching ${litKind} plan item).`
-            : "DocketFlow lit event created — confirm to count as scheduled.",
+          reason:
+            (litKind
+              ? `DocketFlow ${litKind} created — confirm to count as scheduled (no matching ${litKind} plan item).`
+              : "DocketFlow lit event created — confirm to count as scheduled.") +
+            (dayCount > 1 ? ` Spans ${dayCount} calendar days — counts once.` : ""),
           ...evidenceFromDocket({
             caseId: record.shared.id,
             event,

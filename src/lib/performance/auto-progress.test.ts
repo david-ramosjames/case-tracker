@@ -5,6 +5,7 @@ import {
   classifyLitDeliverableType,
   classifyLitEventKind,
   isAsoCalendarEvent,
+  isConfirmableAutoProgress,
   isLitigationAttendanceEvent,
 } from "./auto-progress";
 import { type PerformanceCommitment, type PerformanceDeliverable } from "./types";
@@ -516,6 +517,160 @@ describe("auto-progress", () => {
     assert.equal(candidates.some((c) => c.kind === "lit_completed"), false);
   });
 
+  function paraLitEvent(id: string, title: string, date: string, createdAt: string): DocketFlowScheduledEvent {
+    return {
+      id,
+      caseId: "c1",
+      title,
+      date,
+      deadlineEndDate: null,
+      startDateTime: null,
+      endDateTime: null,
+      category: null,
+      eventKind: title.toLowerCase().includes("trial") ? "trial_date" : "other_event",
+      scheduleKind: title.toLowerCase().includes("trial") ? "deadline" : "meeting",
+      included: true,
+      completed: false,
+      calendarOrigin: "docketflow",
+      createdAt,
+    };
+  }
+
+  const paraRecord = {
+    shared: { id: "c1", caseNumber: "1369", clientName: "Client", attorneyId: "atty", paralegalId: "para" },
+    tracker: {
+      caseStage: "Lit",
+      result: { settlementDate: null, disburseDate: null },
+      disbursements: [],
+      closedAt: null,
+      detectedStageSignals: [],
+    },
+  } as unknown as CaseRecord;
+
+  it("collapses multi-day trial DF rows created together into one Confirm", () => {
+    const created = "2026-11-19T15:00:00.000Z";
+    const events = [
+      paraLitEvent("t1", "Trial - MT", "2027-12-13", created),
+      paraLitEvent("t2", "Trial - MT", "2027-12-14", created),
+      paraLitEvent("t3", "Trial - MT", "2027-12-15", created),
+      paraLitEvent("t4", "Trial - MT", "2027-12-16", created),
+    ];
+    const run = (deliverables: PerformanceDeliverable[]) =>
+      buildAutoProgress({
+        role: "paralegal",
+        personId: "para",
+        weekStart: "2026-11-16",
+        records: [paraRecord],
+        deliverables,
+        commitments: [],
+        eventsByCaseId: { c1: events },
+      }).candidates.filter((c) => c.kind === "lit_scheduled");
+
+    const rows = run([]);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.requiresVerification, true);
+    assert.equal(rows[0]?.docketEventId, "t1");
+
+    // Confirming one day resolves the whole group.
+    const confirmed = deliverable({
+      id: "d-done",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "done",
+      docketEventId: "t2",
+      completedAt: "2026-11-19T18:00:00.000Z",
+    });
+    assert.equal(run([confirmed]).length, 0);
+  });
+
+  it("counts a multi-day trial once even when its day rows were created on different days", () => {
+    const events = [
+      paraLitEvent("t1", "Trial - MT", "2027-12-13", "2026-11-17T15:00:00.000Z"),
+      paraLitEvent("t2", "Trial - MT", "2027-12-14", "2026-11-19T15:00:00.000Z"),
+      paraLitEvent("t3", "Trial - MT", "2027-12-15", "2026-11-19T15:00:00.000Z"),
+    ];
+    const rows = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-11-16",
+      records: [paraRecord],
+      deliverables: [],
+      commitments: [],
+      eventsByCaseId: { c1: events },
+    }).candidates.filter((c) => c.kind === "lit_scheduled");
+    assert.equal(rows.length, 1);
+  });
+
+  it("collapses a multi-day trial to one attorney Confirm", () => {
+    const events = [
+      paraLitEvent("t1", "Trial - MT", "2026-11-19", "2026-09-01T15:00:00.000Z"),
+      paraLitEvent("t2", "Trial - MT", "2026-11-20", "2026-09-01T15:00:00.000Z"),
+      paraLitEvent("t3", "Trial - MT", "2026-11-23", "2026-09-01T15:00:00.000Z"),
+    ];
+    const rows = buildAutoProgress({
+      role: "attorney",
+      personId: "atty",
+      weekStart: "2026-11-16",
+      signalSince: "2026-11-16",
+      records: [paraRecord],
+      deliverables: [],
+      commitments: [],
+      eventsByCaseId: { c1: events },
+    }).candidates.filter((c) => c.kind === "lit_completed");
+    assert.equal(rows.length, 1);
+  });
+
+  it("shows pre-trial conferences as dismiss-only rows for both roles", () => {
+    assert.equal(
+      isLitigationAttendanceEvent({
+        title: "Pre-Trial Conference",
+        eventKind: "pretrial_conference",
+        category: null,
+        scheduleKind: "meeting",
+      }),
+      false,
+    );
+    for (const role of ["attorney", "paralegal"] as const) {
+      const event = paraLitEvent("p1", "Pre-Trial Conference", "2026-11-19", "2026-11-17T15:00:00.000Z");
+      const { candidates, autoCompletes } = buildAutoProgress({
+        role,
+        personId: role === "attorney" ? "atty" : "para",
+        weekStart: "2026-11-16",
+        records: [paraRecord],
+        deliverables: [],
+        commitments: [],
+        eventsByCaseId: { c1: [event] },
+      });
+      const rows = candidates.filter((c) => c.docketEventId === "p1");
+      assert.equal(rows.length, 1);
+      assert.equal(isConfirmableAutoProgress(rows[0]!), false);
+      assert.equal(autoCompletes.length, 0);
+    }
+  });
+
+  it("shows HOLD DF rows as one non-confirmable early signal", () => {
+    const created = "2026-12-04T15:00:00.000Z";
+    const events = [
+      paraLitEvent("h1", "HOLD-  Mediation Half day - MT", "2027-02-19", created),
+      paraLitEvent("h2", "HOLD-  Mediation Half day - MT", "2027-03-12", created),
+      paraLitEvent("h3", "HOLD-  Mediation Half day - MT", "2027-03-23", created),
+      paraLitEvent("h4", "HOLD-  Mediation Half day - MT", "2027-03-30", created),
+    ];
+    const { candidates, autoCompletes } = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-11-30",
+      records: [paraRecord],
+      deliverables: [],
+      commitments: [],
+      eventsByCaseId: { c1: events },
+    });
+    const rows = candidates.filter((c) => c.kind === "lit_scheduled");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.timing, "upcoming");
+    assert.equal(isConfirmableAutoProgress(rows[0]!), false);
+    assert.equal(autoCompletes.length, 0);
+  });
+
   it("auto-completes in-progress Schedule Lit Event when DF event is created this week", () => {
     const planned = deliverable({
       id: "d-sched",
@@ -674,7 +829,7 @@ describe("auto-progress", () => {
     assert.equal(candidates.filter((c) => c.kind === "lit_scheduled").length, 0);
   });
 
-  it("does not auto-complete the same Schedule Lit item for multiple DF creates", () => {
+  it("counts same-title DF creates on the same day once (one auto-complete, no extra Confirm rows)", () => {
     const planned = deliverable({
       id: "d-sched",
       deliverableType: "lit_event_scheduled",
@@ -719,7 +874,7 @@ describe("auto-progress", () => {
 
     assert.equal(autoCompletes.length, 1);
     assert.equal(autoCompletes[0]?.deliverableId, "d-sched");
-    assert.equal(candidates.filter((c) => c.kind === "lit_scheduled").length, 2);
+    assert.equal(candidates.filter((c) => c.kind === "lit_scheduled").length, 0);
   });
 
   it("parses DocketFlow epoch-ms createdAt for scheduling credit", () => {

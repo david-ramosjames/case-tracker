@@ -10,7 +10,7 @@ import {
   isConfirmableAutoProgress,
   type AutoProgressCandidate,
 } from "@/lib/performance/auto-progress";
-import { titleLooksLikeHold } from "@/lib/performance/hold-events";
+import { titleLooksLikeHold, titleLooksLikePretrial } from "@/lib/performance/hold-events";
 import { Badge } from "@/components/ui/badge";
 
 type Props = {
@@ -256,6 +256,7 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
           const showReasonUnderExcerpt =
             upcoming && excerpt && candidate.reason && candidate.reason !== excerpt;
           const isHold = titleLooksLikeHold(candidate.label) || titleLooksLikeHold(candidate.evidenceExcerpt);
+          const isPretrial = !canConfirm && titleLooksLikePretrial(candidate.label);
           return (
             <div
               key={candidate.id}
@@ -265,6 +266,10 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
                 <div className="flex flex-wrap items-center gap-2">
                   {canConfirm ? (
                     <Badge variant="success">Confirm</Badge>
+                  ) : isPretrial ? (
+                    <Badge variant="outline" className="border-slate-400 bg-slate-100 text-slate-900">
+                      Pre-trial · doesn’t count
+                    </Badge>
                   ) : upcoming ? (
                     <Badge variant="outline" className="border-sky-400 bg-sky-50 text-sky-950">
                       Early signal
