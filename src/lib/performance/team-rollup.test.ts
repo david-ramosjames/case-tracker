@@ -75,6 +75,7 @@ describe("firm weekly rollup", () => {
         lawsuit_filed: 7,
         discovery_responses: 10,
         lit_event_scheduled: 15,
+        trial_scheduled: 2,
         deposition: 1,
         mediation: 1,
         hearing: 0,

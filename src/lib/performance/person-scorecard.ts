@@ -1,4 +1,5 @@
 import { deliverableCredit } from "@/lib/performance/client-share";
+import { isTrialScheduledDeliverable } from "@/lib/performance/lit-event-kind";
 import {
   ATTORNEY_SECTION_WEIGHTS,
   DEFAULT_ATTORNEY_TARGETS,
@@ -33,6 +34,7 @@ export const PARALEGAL_SCORE_METRICS = [
     label: "Lit Events Scheduled",
     group: "Scheduling",
     groupWeightLabel: "1/3",
+    // Depo / mediation / hearing only — trial settings are tracked separately on firm activity.
   },
 ] as const;
 
@@ -158,7 +160,9 @@ function addParalegalActual(counts: Record<ParalegalMetricKey, number>, item: Pe
   if (type === "demand_sent") counts.demand_sent += creditFor(item);
   else if (type === "lawsuit_filed") counts.lawsuit_filed += creditFor(item);
   else if (type === "discovery_responses") counts.discovery_responses += creditFor(item);
-  else if (type === "lit_event_scheduled") counts.lit_event_scheduled += creditFor(item);
+  else if (type === "lit_event_scheduled" && !isTrialScheduledDeliverable(item)) {
+    counts.lit_event_scheduled += creditFor(item);
+  }
 }
 
 function addAttorneyActual(counts: Record<AttorneyMetricKey, number>, item: PerformanceDeliverable) {
@@ -169,8 +173,9 @@ function addAttorneyActual(counts: Record<AttorneyMetricKey, number>, item: Perf
   else if (type === "disbursement") counts.disbursement += creditFor(item);
   else if (type === "demand_sent") counts.demand_sent += creditFor(item);
   else if (type === "lawsuit_filed") counts.lawsuit_filed += creditFor(item);
-  else if (type === "lit_event_scheduled") counts.lit_event_scheduled += creditFor(item);
-  else if (type === "disengagement") counts.disengagement += creditFor(item);
+  else if (type === "lit_event_scheduled" && !isTrialScheduledDeliverable(item)) {
+    counts.lit_event_scheduled += creditFor(item);
+  } else if (type === "disengagement") counts.disengagement += creditFor(item);
 }
 
 function belongsToPerson(

@@ -6,6 +6,7 @@ import {
   type FirmWeekRollup,
   type FirmWeeklyMetricKey,
 } from "@/lib/performance/firm-metrics";
+import { isTrialScheduledDeliverable } from "@/lib/performance/lit-event-kind";
 import { goalStatus } from "@/lib/performance/pair-metrics";
 import { resolveTargetValue } from "@/lib/performance/target-resolve";
 import { type PerformanceDeliverable, type PerformanceTarget } from "@/lib/performance/types";
@@ -51,11 +52,14 @@ function countDeliverableType(
   types: string[],
   weekStart: string,
   weekEnd: string,
+  opts?: { excludeTrialScheduled?: boolean; onlyTrialScheduled?: boolean },
 ) {
   let total = 0;
   for (const item of deliverables) {
     if (item.workflowStatus !== "done" || !item.completedAt) continue;
     if (!types.includes(item.deliverableType)) continue;
+    if (opts?.excludeTrialScheduled && isTrialScheduledDeliverable(item)) continue;
+    if (opts?.onlyTrialScheduled && !isTrialScheduledDeliverable(item)) continue;
     const day = item.completedAt.slice(0, 10);
     if (day < weekStart || day > weekEnd) continue;
     total += deliverableCredit(item.deliverableType, item.clientNameSnapshot);
@@ -150,6 +154,14 @@ export function computeFirmWeekActuals(input: {
       ["lit_event_scheduled"],
       input.weekStart,
       weekEnd,
+      { excludeTrialScheduled: true },
+    ),
+    trial_scheduled: countDeliverableType(
+      input.deliverables,
+      ["lit_event_scheduled"],
+      input.weekStart,
+      weekEnd,
+      { onlyTrialScheduled: true },
     ),
     deposition: countDeliverableType(input.deliverables, ["deposition"], input.weekStart, weekEnd),
     mediation: countDeliverableType(input.deliverables, ["mediation"], input.weekStart, weekEnd),

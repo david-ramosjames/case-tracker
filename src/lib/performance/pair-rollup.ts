@@ -1,4 +1,5 @@
 import { deliverableCredit } from "@/lib/performance/client-share";
+import { isTrialScheduledDeliverable } from "@/lib/performance/lit-event-kind";
 import { pairDisplayName, pairsActiveOn } from "@/lib/performance/pairs";
 import { type PairWeekCounts, type PairWeekRow } from "@/lib/performance/pair-metrics";
 import { type PerformanceDeliverable, type PerformancePair } from "@/lib/performance/types";
@@ -30,6 +31,7 @@ function emptyCounts(): PairWeekCounts {
     lawsuit_filed: 0,
     discovery_responses: 0,
     lit_event_scheduled: 0,
+    trial_scheduled: 0,
     deposition: 0,
     mediation: 0,
     hearing: 0,
@@ -45,11 +47,14 @@ function completedInWeek(item: PerformanceDeliverable, weekStart: string, weekEn
   return day >= weekStart && day <= weekEnd;
 }
 
-function metricKeyForType(type: string): keyof PairWeekCounts | null {
+function metricKeyForDeliverable(item: PerformanceDeliverable): keyof PairWeekCounts | null {
+  const type = item.deliverableType;
   if (type === "demand_sent") return "demand_sent";
   if (type === "lawsuit_filed") return "lawsuit_filed";
   if (type === "discovery_responses") return "discovery_responses";
-  if (type === "lit_event_scheduled") return "lit_event_scheduled";
+  if (type === "lit_event_scheduled") {
+    return isTrialScheduledDeliverable(item) ? "trial_scheduled" : "lit_event_scheduled";
+  }
   if (type === "deposition") return "deposition";
   if (type === "mediation") return "mediation";
   if (type === "hearing" || type === "hearing_trial") return "hearing";
@@ -122,7 +127,7 @@ export function buildPairWeekRollup(input: {
 
   for (const item of input.deliverables) {
     if (!completedInWeek(item, input.weekStart, weekEnd)) continue;
-    const metric = metricKeyForType(item.deliverableType);
+    const metric = metricKeyForDeliverable(item);
     if (!metric) continue;
     const pair = findMatchingPair(active, item.attorneyUserId, item.assigneeUserId);
     if (!pair) continue;
@@ -186,7 +191,7 @@ export function buildWeekSeatRollup(input: {
   if (needsLive) {
     for (const item of input.deliverables) {
       if (!completedInWeek(item, input.weekStart, weekEnd)) continue;
-      const metric = metricKeyForType(item.deliverableType);
+      const metric = metricKeyForDeliverable(item);
       if (!metric) continue;
       const pair = findMatchingWeekPair(input.weekPairs, item.attorneyUserId, item.assigneeUserId);
       if (!pair) continue;

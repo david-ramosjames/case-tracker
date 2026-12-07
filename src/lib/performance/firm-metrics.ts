@@ -2,7 +2,9 @@ export const FIRM_WEEKLY_METRICS = [
   { key: "demand_sent", label: "DEMANDS", defaultTarget: 5 },
   { key: "lawsuit_filed", label: "LAWSUITS", defaultTarget: 5 },
   { key: "discovery_responses", label: "DISCOVERY", defaultTarget: 10 },
+  // Depo / mediation / hearing settings only — trial settings are trial_scheduled.
   { key: "lit_event_scheduled", label: "LIT EVENTS", defaultTarget: 15 },
+  { key: "trial_scheduled", label: "TRIALS SET", defaultTarget: 0 },
   { key: "deposition", label: "DEPOSITIONS", defaultTarget: 4 },
   { key: "mediation", label: "MEDIATIONS", defaultTarget: 4 },
   { key: "hearing", label: "HEARINGS/TRIAL", defaultTarget: 4 },
@@ -20,7 +22,13 @@ export const FIRM_METRIC_GROUPS = [
     id: "paralegals" as const,
     label: "Paralegals",
     tab: "paralegals" as const,
-    keys: ["demand_sent", "lawsuit_filed", "discovery_responses", "lit_event_scheduled"] as const,
+    keys: [
+      "demand_sent",
+      "lawsuit_filed",
+      "discovery_responses",
+      "lit_event_scheduled",
+      "trial_scheduled",
+    ] as const,
   },
   {
     id: "attorneys" as const,

@@ -23,7 +23,7 @@ export const PAIR_PARALEGAL_METRICS = [
   {
     key: "lit_event_scheduled" as const,
     label: "Events scheduled",
-    secondary: "Goal 3 · depo / mediation / hearing",
+    secondary: "Goal 3 · depo / mediation / hearing (trials tracked separately)",
     goal: DEFAULT_PARALEGAL_TARGETS.lit_event_scheduled,
   },
 ];
@@ -64,7 +64,7 @@ export type PairAttorneyMetricKey = (typeof PAIR_ATTORNEY_METRICS)[number]["key"
 export type PairClosingMetricKey = (typeof PAIR_CLOSING_METRICS)[number]["key"];
 
 export type PairWeekCounts = Record<
-  PairParalegalMetricKey | PairAttorneyMetricKey | PairClosingMetricKey,
+  PairParalegalMetricKey | PairAttorneyMetricKey | PairClosingMetricKey | "trial_scheduled",
   number
 >;
 

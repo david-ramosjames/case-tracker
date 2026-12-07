@@ -5,6 +5,7 @@ export const WEEK_PAIR_METRIC_KEYS = [
   "lawsuit_filed",
   "discovery_responses",
   "lit_event_scheduled",
+  "trial_scheduled",
   "deposition",
   "mediation",
   "hearing",
