@@ -30,12 +30,15 @@ import {
   PARALEGAL_CATEGORIES,
   isLitEventIdentifyCategory,
   litEventKindLabel,
+  performanceCategoryBubbleClass,
   type AttorneyIdentifyCategoryKey,
   type LitEventKind,
   type ParalegalCategoryKey,
 } from "@/lib/performance/deliverable-categories";
 import { titleLooksLikeHold } from "@/lib/performance/hold-events";
+import { isTrialScheduledDeliverable } from "@/lib/performance/lit-event-kind";
 import {
+  isNotCompletedBoardDismiss,
   isSyntheticBoardDeliverable,
   isVisibleOnParalegalBoard,
   type AttorneyBoardBuckets,
@@ -152,7 +155,9 @@ function requestedDatePlacementNote(
 }
 
 /** Board Category column — short name only (no type/subtype/notes). */
-function boardCategoryLabel(type: PerformanceDeliverableType) {
+function boardCategoryLabel(d: PerformanceDeliverable | PerformanceDeliverableType) {
+  if (typeof d !== "string" && isTrialScheduledDeliverable(d)) return "Trial Set";
+  const type = typeof d === "string" ? d : d.deliverableType;
   const paralegal = PARALEGAL_CATEGORIES.find((c) => c.key === type);
   if (paralegal) return paralegal.label;
   const attorney = ATTORNEY_IDENTIFY_CATEGORIES.find((c) => c.key === type);
@@ -163,39 +168,17 @@ function boardCategoryLabel(type: PerformanceDeliverableType) {
   return DELIVERABLE_TYPE_LABELS[type] ?? type;
 }
 
-/**
- * Category bubble colors (match the planning spreadsheet): Schedule Lit Event yellow,
- * Lawsuit purple, Discovery orange, Demand blue, ASO gray, Trial gray, Disbursement green,
- * Settlement rose, Completed Lit Event teal.
- */
-function boardCategoryBubbleClass(type: PerformanceDeliverableType): string {
-  switch (type) {
-    case "lit_event_scheduled":
-      return "border-yellow-500 bg-yellow-100 text-yellow-950";
-    case "lawsuit_filed":
-      return "border-purple-500 bg-purple-100 text-purple-950";
-    case "discovery_responses":
-      return "border-orange-500 bg-orange-100 text-orange-950";
-    case "demand_sent":
-      return "border-blue-500 bg-blue-100 text-blue-950";
-    case "aso":
-    case "hearing_trial":
-      return "border-slate-400 bg-slate-200 text-slate-900";
-    case "disbursement":
-      return "border-green-500 bg-green-100 text-green-950";
-    case "settlement":
-      return "border-rose-400 bg-rose-100 text-rose-950";
-    case "deposition":
-    case "mediation":
-    case "hearing":
-      return "border-teal-500 bg-teal-100 text-teal-950";
-    default:
-      return "border-slate-300 bg-white text-slate-700";
+function boardCategoryBubbleClass(d: PerformanceDeliverable | PerformanceDeliverableType): string {
+  if (typeof d !== "string" && isTrialScheduledDeliverable(d)) {
+    return performanceCategoryBubbleClass(d.deliverableType, { trialSet: true });
   }
+  const type = typeof d === "string" ? d : d.deliverableType;
+  return performanceCategoryBubbleClass(type);
 }
 
 function boardTypeLabel(d: PerformanceDeliverable): string | null {
   if (d.deliverableType === "lit_event_scheduled") {
+    if (isTrialScheduledDeliverable(d)) return "Trial";
     return litEventKindLabel(d.hearingType) ?? (d.hearingType?.trim() || null);
   }
   if (
@@ -224,6 +207,7 @@ function statusLabel(
   mode: "thisWeek" | "backlog",
   opts?: { isCurrentWeek?: boolean },
 ) {
+  if (isNotCompletedBoardDismiss(d)) return "Not completed";
   if (mode === "thisWeek" && d.workflowStatus === "done") return "Done";
   if (d.workflowStatus === "backlog") return "In progress";
   if (d.workflowStatus === "committed") {
@@ -525,6 +509,10 @@ export function MyWorkView({
       : isCommittedCurrentWeek && boardBuckets
         ? boardBuckets.committed
         : boardDeliverables.filter((d) => {
+            if (isNotCompletedBoardDismiss(d)) {
+              // Keep dismissed "not completed" rows on the event/planned week.
+              return inWeek(d.plannedDate ?? d.identifiedAt ?? d.createdAt, committedViewWeek);
+            }
             if (d.workflowStatus === "done") {
               // Done = week of completedAt only (Slack/DF trigger date), never "was committed here".
               return inWeek(d.completedAt, committedViewWeek);
@@ -935,7 +923,7 @@ export function MyWorkView({
     if (!d.docketEventId || !d.caseId) return;
     if (
       !window.confirm(
-        "Remove this DocketFlow calendar item from the board? It won’t count toward weekly goals.",
+        "Mark this DocketFlow calendar item as not completed? It won’t count toward weekly goals, but it will stay on that week’s board as Not completed.",
       )
     ) {
       return;
@@ -956,9 +944,10 @@ export function MyWorkView({
           deliverableType: d.deliverableType,
           docketEventId: d.docketEventId,
           eventTitle: d.documentLabel || d.identityLabel,
+          plannedDate: d.plannedDate,
           attorneyUserId: d.attorneyUserId,
           assigneeUserId: d.assigneeUserId,
-          reason: "Removed from board — not a counting lit event",
+          reason: "Dismissed from weekly goal progress — not completed",
         }),
       });
       const body = (await res.json()) as { error?: string };
@@ -998,7 +987,7 @@ export function MyWorkView({
   async function cancelItem(id: string) {
     if (
       !window.confirm(
-        "Remove this deliverable from the board? It won’t count toward this week (still kept in history as cancelled).",
+        "Mark this as not completed? It won’t count toward weekly goals, but it will stay on that week’s board as Not completed.",
       )
     ) {
       return;
@@ -1009,7 +998,7 @@ export function MyWorkView({
       const res = await fetch(`/api/performance/deliverables/${id}/cancel`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason: "Removed from board" }),
+        body: JSON.stringify({ reason: "Dismissed from weekly goal progress — not completed" }),
       });
       const body = (await res.json()) as { deliverable?: PerformanceDeliverable; error?: string };
       if (!res.ok) throw new Error(body.error ?? "Remove failed");
@@ -1086,7 +1075,7 @@ export function MyWorkView({
         case "attorney":
           return d.attorneyUserId ? nameById[d.attorneyUserId] ?? "" : "";
         case "category":
-          return boardCategoryLabel(d.deliverableType);
+          return boardCategoryLabel(d);
         case "type":
           return boardTypeLabel(d) ?? "";
         case "subtype":
@@ -1273,12 +1262,15 @@ export function MyWorkView({
               const startYmd = deliverableStartYmd(d);
               const ageDays = daysSinceStarted(d);
               const isDoneThisWeek = mode === "thisWeek" && d.workflowStatus === "done";
+              const isNotCompleted = isNotCompletedBoardDismiss(d);
               const canAct =
                 !isDoneThisWeek &&
+                !isNotCompleted &&
                 !isSyntheticBoardDeliverable(d.id) &&
                 (d.workflowStatus === "backlog" || d.workflowStatus === "committed");
               const isEditing = editingId === d.id;
-              const category = boardCategoryLabel(d.deliverableType);
+              const isTrialSet = isTrialScheduledDeliverable(d);
+              const category = boardCategoryLabel(d);
               const typeText = boardTypeLabel(d);
               const subtypeText = boardSubtypeLabel(d);
               const isHold = titleLooksLikeHold(d.documentLabel) || titleLooksLikeHold(d.identityLabel);
@@ -1287,7 +1279,15 @@ export function MyWorkView({
                 <TableRow
                   key={d.id || `row-${index}`}
                   className={
-                    isHold ? "bg-amber-50/90" : isDoneThisWeek ? "bg-emerald-50/40" : undefined
+                    isNotCompleted
+                      ? "bg-rose-50/70"
+                      : isHold
+                        ? "bg-amber-50/90"
+                        : isTrialSet
+                          ? "bg-slate-50/90"
+                          : isDoneThisWeek
+                            ? "bg-emerald-50/40"
+                            : undefined
                   }
                 >
                   <TableCell className="truncate" title={d.assigneeUserId ? nameById[d.assigneeUserId] : undefined}>
@@ -1311,11 +1311,20 @@ export function MyWorkView({
                       </span>
                     )}
                   </TableCell>
-                  <TableCell className="truncate" title={category}>
+                  <TableCell
+                    className="truncate"
+                    title={
+                      isNotCompleted
+                        ? d.cancelReason || d.notes || "Marked not completed — does not count"
+                        : isTrialSet
+                          ? "Trial setting — counts under Trials Set, not Lit Events"
+                          : category
+                    }
+                  >
                     <div
                       className={cn(
                         "flex items-center gap-1.5 font-medium",
-                        isDoneThisWeek && "text-muted-foreground line-through",
+                        (isDoneThisWeek || isNotCompleted) && "text-muted-foreground line-through",
                       )}
                     >
                       {isHold ? (
@@ -1327,12 +1336,17 @@ export function MyWorkView({
                         variant="outline"
                         className={cn(
                           "h-5 max-w-full justify-center truncate px-2 py-0 text-[11px] font-medium leading-none",
-                          boardCategoryBubbleClass(d.deliverableType),
+                          boardCategoryBubbleClass(d),
                           isDoneThisWeek && "opacity-60",
                         )}
                       >
                         {category}
                       </Badge>
+                      {isTrialSet ? (
+                        <span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-slate-500">
+                          ≠ Lit Events
+                        </span>
+                      ) : null}
                     </div>
                   </TableCell>
                   {showTypeCol ? (
@@ -1393,6 +1407,14 @@ export function MyWorkView({
                       >
                         <Check className="h-2.5 w-2.5" aria-hidden />
                         Done
+                      </Badge>
+                    ) : isNotCompleted ? (
+                      <Badge
+                        variant="outline"
+                        className="h-5 justify-center border-rose-400 bg-rose-100 px-1.5 py-0 text-[10px] font-medium leading-none text-rose-950"
+                        title={d.cancelReason || d.notes || "Does not count toward weekly goals"}
+                      >
+                        Not completed
                       </Badge>
                     ) : (
                       <Badge
@@ -1586,27 +1608,35 @@ export function MyWorkView({
           </select>
         </label>
         {isLitEventIdentifyCategory(form.category) ? (
-          <label className="space-y-1 text-sm">
-            <span className="font-medium">Type</span>
-            <select
-              className="w-full rounded-md border px-3 py-2"
-              value={form.litEventKind}
-              onChange={(e) =>
-                setForm((f) => ({
-                  ...f,
-                  litEventKind: e.target.value as LitEventKind | "",
-                  subType: "",
-                }))
-              }
-            >
-              <option value="">Select…</option>
-              {LIT_EVENT_KINDS.map((t) => (
-                <option key={t.key} value={t.key}>
-                  {t.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="space-y-1 text-sm">
+            <label className="block space-y-1">
+              <span className="font-medium">Type</span>
+              <select
+                className="w-full rounded-md border px-3 py-2"
+                value={form.litEventKind}
+                onChange={(e) =>
+                  setForm((f) => ({
+                    ...f,
+                    litEventKind: e.target.value as LitEventKind | "",
+                    subType: "",
+                  }))
+                }
+              >
+                <option value="">Select…</option>
+                {LIT_EVENT_KINDS.map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {form.litEventKind === "trial" ? (
+              <p className="text-xs text-slate-600">
+                Trial settings show as <span className="font-medium">Trial Set</span> on the board and
+                count under Trials Set — not Lit Events.
+              </p>
+            ) : null}
+          </div>
         ) : null}
         {isLitEventIdentifyCategory(form.category) && form.litEventKind === "deposition" ? (
           <label className="space-y-1 text-sm">

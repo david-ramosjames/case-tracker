@@ -17,6 +17,7 @@ import { listPerformanceTargets } from "@/lib/performance/targets";
 import { firmMetricsByWeek, listFirmWeekMetricsInRange } from "@/lib/performance/firm-week-metrics";
 import {
   buildFirmWeekRollupFromPairActuals,
+  computeFirmWeekActuals,
   countNewCasesInWeek,
   listRecentWeekStarts,
   shiftWeekStart,
@@ -144,9 +145,16 @@ export default async function PerformanceTeamPage({
 
   // Prefer Team-sheet firm totals when present; otherwise sum Individual/pair seats.
   // Include Closings "Other" (inactive attorneys) so firm activity still gets those credits.
+  // TRIALS SET is not on the Team sheet — always overlay live Schedule Lit trial credits.
+  const liveSelected = computeFirmWeekActuals({
+    weekStart: selectedWeek,
+    deliverables,
+    records,
+  });
   const pairActuals = sumPairRowsToFirmActuals(pairRows);
   pairActuals.settlement += closings.other.settlement;
   pairActuals.disbursement += closings.other.disbursement;
+  pairActuals.trial_scheduled = liveSelected.trial_scheduled;
   const firmWeek = buildFirmWeekRollupFromPairActuals({
     weekStart: selectedWeek,
     pairActuals,
@@ -162,9 +170,17 @@ export default async function PerformanceTeamPage({
 
   const history = weekStarts.map((ws) => {
     if (ws === selectedWeek) return firmWeek;
+    const live = computeFirmWeekActuals({
+      weekStart: ws,
+      deliverables,
+      records,
+    });
     return buildFirmWeekRollupFromPairActuals({
       weekStart: ws,
-      pairActuals: sumsByWeek.get(ws) ?? {},
+      pairActuals: {
+        ...(sumsByWeek.get(ws) ?? {}),
+        trial_scheduled: live.trial_scheduled,
+      },
       newCaseCount: countNewCasesInWeek(records, ws),
       targets,
       firmSheetActuals: firmByWeek.get(ws) ?? null,

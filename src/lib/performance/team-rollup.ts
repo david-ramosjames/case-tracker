@@ -265,8 +265,9 @@ export function buildFirmWeekRollupFromPairActuals(input: {
   newCaseCount: number;
   targets: PerformanceTarget[];
   /**
-   * When set (Team sheet backfill), these win over pair sums — including new_case.
-   * Pair/Individual seats can include past employees; firm totals should match Team sheet.
+   * When set (Team sheet backfill), present sheet cells win over pair sums — including new_case.
+   * Metrics the Team sheet never tracks (e.g. trial_scheduled) stay on pair/live actuals so
+   * board Schedule Lit trial credits still show under TRIALS SET.
    */
   firmSheetActuals?: Partial<Record<FirmWeeklyMetricKey, number>> | null;
 }): FirmWeekRollup {
@@ -274,18 +275,19 @@ export function buildFirmWeekRollupFromPairActuals(input: {
     FirmWeeklyMetricKey,
     number
   >;
+  for (const metric of FIRM_WEEKLY_METRICS) {
+    if (metric.key === "new_case") {
+      actuals.new_case = input.newCaseCount;
+    } else {
+      actuals[metric.key] = Number(input.pairActuals[metric.key]) || 0;
+    }
+  }
   const sheet = input.firmSheetActuals;
   if (sheet) {
     for (const metric of FIRM_WEEKLY_METRICS) {
+      // Only override keys the sheet actually provided — do not invent 0 for TRIALS SET.
+      if (sheet[metric.key] == null) continue;
       actuals[metric.key] = Number(sheet[metric.key]) || 0;
-    }
-  } else {
-    for (const metric of FIRM_WEEKLY_METRICS) {
-      if (metric.key === "new_case") {
-        actuals.new_case = input.newCaseCount;
-      } else {
-        actuals[metric.key] = Number(input.pairActuals[metric.key]) || 0;
-      }
     }
   }
   return cellsFromActuals({

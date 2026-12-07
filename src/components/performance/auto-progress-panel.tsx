@@ -10,8 +10,10 @@ import {
   isConfirmableAutoProgress,
   type AutoProgressCandidate,
 } from "@/lib/performance/auto-progress";
+import { performanceCategoryBubbleClass } from "@/lib/performance/deliverable-categories";
 import { titleLooksLikeHold, titleLooksLikePretrial } from "@/lib/performance/hold-events";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 
 type Props = {
   role: "attorney" | "paralegal";
@@ -48,19 +50,19 @@ function confirmTypeLabel(candidate: AutoProgressCandidate): string {
     case "lit_event_scheduled":
       return "Schedule Lit Event";
     case "deposition":
-      return "Completed · Deposition";
+      return "Completed Lit Event";
     case "mediation":
-      return "Completed · Mediation";
+      return "Completed Lit Event";
     case "hearing":
-      return "Completed · Hearing";
+      return "Completed Lit Event";
     case "hearing_trial":
-      return "Completed · Trial";
+      return "Completed Lit Event";
     case "demand_sent":
       return "Demand";
     case "lawsuit_filed":
       return "Lawsuit";
     case "discovery_responses":
-      return "Discovery responses";
+      return "Discovery Responses";
     case "aso":
       return "ASO";
     case "settlement":
@@ -72,6 +74,11 @@ function confirmTypeLabel(candidate: AutoProgressCandidate): string {
     default:
       return candidate.kind.replace(/_/g, " ");
   }
+}
+
+/** Match board Category column colors. */
+function confirmTypePillClass(candidate: AutoProgressCandidate): string {
+  return performanceCategoryBubbleClass(candidate.deliverableType);
 }
 
 /**
@@ -230,6 +237,8 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
           eventTitle: candidate.label,
           attorneyUserId: candidate.attorneyUserId,
           assigneeUserId: candidate.assigneeUserId,
+          // Schedule Lit credits the DF created/scheduled day (signalDate), never event day or click day.
+          // Example: scheduled 10/28, event 12/15, confirm 12/7 → counts in the week of 10/28.
           completedAt: `${candidate.signalDate}T18:00:00.000Z`,
           notes: candidate.reason,
         }),
@@ -255,7 +264,7 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
       !isConfirmableAutoProgress(candidate) && candidate.timing === "upcoming";
     const confirmText = earlySignal
       ? "Remove this early signal from the list? It won’t show again after refresh. Source data stays in the database."
-      : "Remove this item from the list? It won’t count toward this week and won’t show again after refresh. Source data stays in the database.";
+      : "Mark this as not completed? It won’t count toward weekly goals, but it will stay on that week’s board as Not completed.";
     if (!window.confirm(confirmText)) {
       return;
     }
@@ -277,6 +286,11 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
           docketEventId: candidate.docketEventId,
           stageSuggestionId: candidate.stageSuggestionId,
           eventTitle: candidate.label,
+          // Schedule Lit not-completed stays on the scheduled week; attendance uses event week.
+          plannedDate:
+            candidate.deliverableType === "lit_event_scheduled"
+              ? candidate.signalDate || null
+              : candidate.eventDate || candidate.signalDate || null,
           attorneyUserId: candidate.attorneyUserId,
           assigneeUserId: candidate.assigneeUserId,
           earlySignal,
@@ -293,7 +307,11 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
       writeDismissedIds(personId, dismissed);
 
       setNeedsConfirm((prev) => prev.filter((c) => c.id !== candidate.id));
-      setMessage(`Removed ${candidate.label} on ${candidate.caseNumber} from the list.`);
+      setMessage(
+        earlySignal
+          ? `Removed ${candidate.label} on ${candidate.caseNumber} from the list.`
+          : `Marked ${candidate.label} on ${candidate.caseNumber} as not completed — visible on the week board, not counted.`,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Dismiss failed");
     } finally {
@@ -310,9 +328,10 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
           <CardTitle>Weekly goal progress</CardTitle>
           <CardDescription>
             Each row shows its type (Demand, Lawsuit, Discovery, Schedule Lit, Completed Lit, …).
-            Confirm scheduled = put on the calendar; Confirm completed = the event actually took
-            place. Dates show when it was scheduled vs when the event is. Early signal rows are not
-            ready to count — Dismiss removes them. Unconfirmed items from recent weeks stay until
+            Confirm scheduled = put on the calendar (counts in the week of the Scheduled date, not
+            the Event date or when you click). Confirm completed = the event actually took place
+            (counts on the Event date). Early signal rows are not ready to count — Dismiss marks
+            them not completed on that week’s board. Unconfirmed items from recent weeks stay until
             Confirm or Dismiss.
           </CardDescription>
         </div>
@@ -360,7 +379,13 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="outline" className="border-slate-300 bg-slate-50 text-slate-900">
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "h-5 justify-center px-2 py-0 text-[11px] font-medium leading-none",
+                      confirmTypePillClass(candidate),
+                    )}
+                  >
                     {confirmTypeLabel(candidate)}
                   </Badge>
                   {canConfirm ? (

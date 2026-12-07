@@ -607,8 +607,9 @@ export function TeamView({
                 <div>
                   <CardTitle className="text-lg">Weekly history</CardTitle>
                   <CardDescription>
-                    Firm totals from the Team goals sheet (not a sum of Individual seats). Em dash means
-                    that week has no Team or pair backfill yet.
+                    Firm totals from the Team goals sheet (not a sum of Individual seats). Trials Set
+                    comes from Schedule Lit trial credits on the board — the Team sheet has no Trials
+                    column. Em dash means that week has no Team or pair backfill yet.
                   </CardDescription>
                 </div>
                 <Link href="/performance/history" className="text-sm font-medium text-pink-700 hover:underline">

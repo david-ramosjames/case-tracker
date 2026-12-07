@@ -38,6 +38,8 @@ export async function POST(request: Request) {
       docketEventId?: string | null;
       stageSuggestionId?: string | null;
       eventTitle?: string | null;
+      /** Event / expected day so not-completed rows stay on that week’s board. */
+      plannedDate?: string | null;
       attorneyUserId?: string | null;
       assigneeUserId?: string | null;
       reason?: string | null;
@@ -84,6 +86,7 @@ export async function POST(request: Request) {
             deliverableType: body.deliverableType,
             docketEventId: body.docketEventId,
             documentLabel: body.eventTitle ?? undefined,
+            plannedDate: body.plannedDate ?? undefined,
             attorneyUserId: body.attorneyUserId ?? contact?.id,
             assigneeUserId: body.assigneeUserId,
             identifiedBy: contact?.id,

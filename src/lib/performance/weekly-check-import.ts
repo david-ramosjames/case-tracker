@@ -352,6 +352,7 @@ export async function parseGoalsTeamWorkbook(
     if (!weekStart) continue;
 
     const metrics: Partial<Record<FirmWeeklyMetricKey, number>> = {
+      // Team sheet has no DISENGAGE column — treat as 0 when the week has other totals.
       disengagement: 0,
     };
     let sawValue = false;
@@ -364,9 +365,8 @@ export async function parseGoalsTeamWorkbook(
     // Skip future / blank weeks (e.g. Week 46 with empty cells).
     if (!sawValue) continue;
 
-    for (const metric of FIRM_WEEKLY_METRICS) {
-      if (metrics[metric.key] == null) metrics[metric.key] = 0;
-    }
+    // Do not invent trial_scheduled (or other non-sheet metrics) as 0 — Weekly history
+    // falls back to live Schedule Lit trial credits for those keys.
 
     rows.push({
       weekStart,

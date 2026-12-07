@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildAttorneyBoardBuckets, buildParalegalBoardBuckets } from "./attorney-board";
+import {
+  buildAttorneyBoardBuckets,
+  buildParalegalBoardBuckets,
+  isNotCompletedBoardDismiss,
+} from "./attorney-board";
 import { type PerformanceDeliverable } from "@/lib/performance/types";
 import { type CaseRecord, type DocketFlowScheduledEvent } from "@/lib/types";
 
@@ -588,5 +592,34 @@ describe("buildAttorneyBoardBuckets", () => {
     assert.ok(row);
     assert.equal(typeof row!.createdAt, "string");
     assert.match(row!.createdAt, /^\d{4}-\d{2}-\d{2}/);
+  });
+
+  it("keeps dismissed not-completed lit attendance on that week’s committed list", () => {
+    const weekStart = "2026-11-30";
+    const lastWeekStart = "2026-11-23";
+    const personId = "atty";
+    const notCompleted: PerformanceDeliverable = {
+      ...doneLit({ id: "d-mediation-skip", completedAt: null as unknown as string }),
+      deliverableType: "mediation",
+      workflowStatus: "cancelled",
+      completedAt: null,
+      plannedDate: "2026-11-30",
+      docketEventId: "ev-mediation",
+      cancelReason: "Dismissed from weekly goal progress — not completed",
+      notes: "Dismissed from weekly goal progress — not completed",
+    };
+    assert.equal(isNotCompletedBoardDismiss(notCompleted), true);
+    const buckets = buildAttorneyBoardBuckets({
+      weekStart,
+      lastWeekStart,
+      currentWeekStart: "2026-12-07",
+      personId,
+      deliverables: [notCompleted],
+      commitments: [],
+      records: [],
+      eventsByCaseId: {},
+    });
+    assert.equal(buckets.committed.some((r) => r.id === "d-mediation-skip"), true);
+    assert.equal(buckets.finished.some((r) => r.id === "d-mediation-skip"), false);
   });
 });

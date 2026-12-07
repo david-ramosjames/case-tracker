@@ -106,6 +106,8 @@ export type CreateDeliverableInput = {
   assigneeUserId?: string | null;
   identifiedBy?: string | null;
   requestedCompletionDate?: string | null;
+  /** Event / expected day — kept on not-completed dismissals so they stay on that week’s board. */
+  plannedDate?: string | null;
   litPersonName?: string | null;
   hearingType?: string | null;
   documentLabel?: string | null;

@@ -31,6 +31,34 @@ export function isAttorneyOnlyBoardType(type: PerformanceDeliverableType) {
   return type === "settlement" || type === "disbursement" || LIT_COMPLETED_TYPES.includes(type);
 }
 
+/** Dismissed as not completed / removed — still shown on the week board, not counted. */
+export function isNotCompletedBoardDismiss(
+  d: Pick<PerformanceDeliverable, "workflowStatus" | "cancelReason" | "notes">,
+) {
+  if (d.workflowStatus !== "cancelled") return false;
+  const reason = `${d.cancelReason ?? ""} ${d.notes ?? ""}`.toLowerCase();
+  return (
+    reason.includes("not completed") ||
+    reason.includes("not a counting") ||
+    reason.includes("dismissed from weekly") ||
+    reason.includes("removed from board")
+  );
+}
+
+function boardDayForDismissed(
+  d: PerformanceDeliverable,
+  eventsByCaseId: Record<string, DocketFlowScheduledEvent[]>,
+) {
+  const planned = asYmdPrefix(d.plannedDate);
+  if (planned) return planned;
+  if (d.docketEventId && d.caseId) {
+    const match = (eventsByCaseId[d.caseId] ?? []).find((e) => e.id === d.docketEventId);
+    const day = match ? eventDay(match) : null;
+    if (day) return day;
+  }
+  return asYmdPrefix(d.identifiedAt) || asYmdPrefix(d.createdAt) || null;
+}
+
 /** Paralegals see shared work only (demands, lawsuits, schedule lit, discovery, etc.). */
 export function isVisibleOnParalegalBoard(d: Pick<PerformanceDeliverable, "deliverableType">) {
   return !isAttorneyOnlyBoardType(d.deliverableType);
@@ -179,7 +207,10 @@ function fromDocketEvent(input: {
     identifiedAt: created,
     docketEventId: input.event.id,
     documentLabel: input.event.title || null,
-    notes: "From DocketFlow calendar",
+    // Keep the DF title in notes so same-day / same-case depos don't look identical on the board.
+    notes: input.event.title?.trim()
+      ? `${input.event.title.trim()} — From DocketFlow calendar`
+      : "From DocketFlow calendar",
     identityKey: `docket:${input.event.id}`,
     identityLabel: input.event.title || "Litigation event",
   });
@@ -504,6 +535,14 @@ export function buildAttorneyBoardBuckets(input: {
     if (!historic && d.workflowStatus === "backlog") backlog.push(d);
   }
 
+  // Marked not completed — stay visible on the event week so dismissals aren't invisible.
+  for (const d of input.deliverables) {
+    if (d.attorneyUserId !== input.personId) continue;
+    if (!isNotCompletedBoardDismiss(d)) continue;
+    const day = boardDayForDismissed(d, input.eventsByCaseId);
+    if (day && isDateInWeek(day, input.weekStart)) committed.push(d);
+  }
+
   const sortFinished = (a: PerformanceDeliverable, b: PerformanceDeliverable) =>
     (b.completedAt ?? "").localeCompare(a.completedAt ?? "");
   const sortByExpectedCompletion = (a: PerformanceDeliverable, b: PerformanceDeliverable) => {
@@ -517,9 +556,11 @@ export function buildAttorneyBoardBuckets(input: {
     return (a.caseNumber || "").localeCompare(b.caseNumber || "", undefined, { numeric: true });
   };
   const sortCommitted = (a: PerformanceDeliverable, b: PerformanceDeliverable) => {
-    const aDone = a.workflowStatus === "done" ? 0 : 1;
-    const bDone = b.workflowStatus === "done" ? 0 : 1;
-    if (aDone !== bDone) return aDone - bDone;
+    const rank = (d: PerformanceDeliverable) =>
+      d.workflowStatus === "done" ? 0 : isNotCompletedBoardDismiss(d) ? 2 : 1;
+    const aRank = rank(a);
+    const bRank = rank(b);
+    if (aRank !== bRank) return aRank - bRank;
     return sortByExpectedCompletion(a, b);
   };
 
@@ -593,6 +634,10 @@ export function buildParalegalBoardBuckets(input: {
   // Current week: open commitments from any week + completions dated this week.
   // Prior week: that week's commitment list + completions dated that week.
   const committed: PerformanceDeliverable[] = mine.filter((d) => {
+    if (isNotCompletedBoardDismiss(d)) {
+      const day = boardDayForDismissed(d, input.eventsByCaseId);
+      return Boolean(day && isDateInWeek(day, input.weekStart));
+    }
     if (d.workflowStatus === "done") {
       // Past-week boards must not re-list Done items that finished in another week
       // just because they were once committed here (e.g. Jessica POP filed 12/7).
@@ -652,9 +697,11 @@ export function buildParalegalBoardBuckets(input: {
     return (a.caseNumber || "").localeCompare(b.caseNumber || "", undefined, { numeric: true });
   };
   const sortCommitted = (a: PerformanceDeliverable, b: PerformanceDeliverable) => {
-    const aDone = a.workflowStatus === "done" ? 0 : 1;
-    const bDone = b.workflowStatus === "done" ? 0 : 1;
-    if (aDone !== bDone) return aDone - bDone;
+    const rank = (d: PerformanceDeliverable) =>
+      d.workflowStatus === "done" ? 0 : isNotCompletedBoardDismiss(d) ? 2 : 1;
+    const aRank = rank(a);
+    const bRank = rank(b);
+    if (aRank !== bRank) return aRank - bRank;
     return sortByExpectedCompletion(a, b);
   };
 

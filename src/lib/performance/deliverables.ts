@@ -181,7 +181,8 @@ export async function createDeliverable(
       identified_by: input.identifiedBy ?? actorUserId ?? null,
       workflow_status: "backlog",
       requested_completion_date: input.requestedCompletionDate ?? null,
-      lit_person_name: input.litPersonName ?? null,
+      planned_date: input.plannedDate ?? null,
+      lit_person_name: input.litPersonName ?? null;
       hearing_type: input.hearingType ?? null,
       document_label: input.documentLabel ?? null,
       round_number: input.roundNumber ?? null,
@@ -573,8 +574,13 @@ export async function listDeliverablesForPerson(input: {
   // Hide durable UI-dismiss markers (cancelled stubs with ui-dismiss: identity keys).
   query = query.not("identity_key", "like", "ui-dismiss:%");
   if (input.completedSince) {
+    // Include cancelled "not completed" dismissals so they remain visible on the week board.
     query = query.or(
-      `workflow_status.in.(backlog,committed),and(workflow_status.eq.done,completed_at.gte.${input.completedSince}T00:00:00)`,
+      [
+        "workflow_status.in.(backlog,committed)",
+        `and(workflow_status.eq.done,completed_at.gte.${input.completedSince}T00:00:00)`,
+        `and(workflow_status.eq.cancelled,or(planned_date.gte.${input.completedSince},updated_at.gte.${input.completedSince}T00:00:00,created_at.gte.${input.completedSince}T00:00:00))`,
+      ].join(","),
     );
   }
   const { data, error } = await query.order("identified_at", { ascending: false }).limit(2000);
