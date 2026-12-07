@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { recordIsFullySettled } from "@/lib/results-period";
+import { buildResultsDisplayRows, recordIsFullySettled } from "@/lib/results-period";
 import { type CaseDisbursement, type CaseRecord, type CaseStage } from "@/lib/types";
 
 function party(
@@ -174,5 +174,56 @@ describe("recordIsFullySettled", () => {
       ),
       false,
     );
+  });
+});
+
+describe("buildResultsDisplayRows", () => {
+  it("breaks multi-claimant cases into one row per party with party client names", () => {
+    const rows = buildResultsDisplayRows([
+      record({
+        caseStage: "Settled",
+        settlementDate: "2026-11-06",
+        disbursements: [
+          party({
+            id: "p1",
+            partyLabel: "Mary Banda",
+            settlementDate: "2026-11-06",
+            settlementAmount: 10000,
+            attorneyFees: 3000,
+            pendingRemaining: true,
+          }),
+          party({
+            id: "p2",
+            partyLabel: "Jazmine Bradford",
+            settlementDate: "2026-11-05",
+            settlementAmount: 20000,
+            attorneyFees: 6000,
+            pendingRemaining: true,
+          }),
+        ],
+      }),
+    ]);
+
+    assert.equal(rows.length, 2);
+    assert.deepEqual(
+      rows.map((row) => row.clientName),
+      ["Mary Banda", "Jazmine Bradford"],
+    );
+    assert.equal(rows[0]?.settlementAmount, 10000);
+    assert.equal(rows[1]?.attorneyFees, 6000);
+    assert.equal(rows[0]?.partyDisbursed, false);
+  });
+
+  it("keeps a single legacy row when there are no party disbursements", () => {
+    const rows = buildResultsDisplayRows([
+      record({
+        caseStage: "Settled",
+        settlementDate: "2026-11-01",
+        disbursedStatus: "No",
+      }),
+    ]);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]?.clientName, "Client");
+    assert.equal(rows[0]?.party, null);
   });
 });

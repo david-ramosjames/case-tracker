@@ -23,7 +23,7 @@ export type ResultsPartyPeriodStatus = "disbursed_in_period" | "open_undisbursed
 export const RESULTS_TAB_VISIBILITY_RULES = [
   "Disbursement in the current calendar year or the attorney commission year.",
   "Open settlements waiting to disburse — any settlement date.",
-  "Multi-party cases show until every party has disbursed or is open.",
+  "Multi-claimant cases list each party on its own row (same as Cases disbursing).",
   "Fully disbursed and closed cases stay visible when disbursed in period.",
 ] as const;
 
@@ -57,6 +57,50 @@ function listPartySlices(record: CaseRecord): PartySlice[] {
     return record.tracker.disbursements.map((party) => ({ party, legacy: false }));
   }
   return [{ party: null, legacy: true }];
+}
+
+/** One Results-table line — matches Cases disbursing: each claimant/party is its own row. */
+export type ResultsDisplayRow = {
+  record: CaseRecord;
+  party: CaseDisbursement | null;
+  rowKey: string;
+  clientName: string;
+  settlementDate: string | null;
+  disburseDate: string | null;
+  settlementAmount: number;
+  attorneyFees: number;
+  feePercent: number | null;
+  partyDisbursed: boolean;
+};
+
+/**
+ * Expand Results-tab cases into one row per disbursement party (or a single legacy row).
+ * Same shape as Cases disbursing: client name comes from the party label when present.
+ */
+export function buildResultsDisplayRows(records: CaseRecord[]): ResultsDisplayRow[] {
+  const rows: ResultsDisplayRow[] = [];
+  for (const record of records) {
+    for (const slice of listPartySlices(record)) {
+      const settlementAmount = getPartyGrossSettlement(slice.party, slice.legacy, record);
+      const attorneyFees = getPartyRjlFees(slice.party, slice.legacy, record);
+      const feePercent = settlementAmount > 0 ? attorneyFees / settlementAmount : null;
+      rows.push({
+        record,
+        party: slice.party,
+        rowKey: slice.party ? `${record.shared.id}:${slice.party.id}` : record.shared.id,
+        clientName: slice.party?.partyLabel?.trim() || record.shared.clientName,
+        settlementDate: getPartySettlementDate(slice.party, slice.legacy, record),
+        disburseDate: getPartyDisburseDate(slice.party, slice.legacy, record),
+        settlementAmount,
+        attorneyFees,
+        feePercent,
+        partyDisbursed: slice.legacy
+          ? isLegacyDisbursed(record)
+          : Boolean(slice.party && isPartyDisbursed(slice.party)),
+      });
+    }
+  }
+  return rows;
 }
 
 function isPartySettled(party: CaseDisbursement): boolean {

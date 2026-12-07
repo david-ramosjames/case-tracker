@@ -34,15 +34,12 @@ import {
   getTargetPeriodSelectOptions,
   toStandardTargetPeriodLabel,
 } from "@/lib/case-options";
-import {
-  getCommissionYearResultAmounts,
-  isResultsTabCase,
-} from "@/lib/results-commission-year";
+import { isResultsTabCase } from "@/lib/results-commission-year";
 import { daysBetweenYmd } from "@/lib/performance/pacing";
 import { asYmdPrefix, chicagoTodayYmd } from "@/lib/performance/weeks";
 import {
+  buildResultsDisplayRows,
   getCaseTotalAmounts,
-  recordHasMultipleDisbursementParties,
   recordIsFullySettled,
 } from "@/lib/results-period";
 import {
@@ -55,13 +52,16 @@ import {
 import {
   type AppUser,
   type AttorneyGoal,
+  type CaseDisbursement,
   type CaseRecord,
   type CaseTrackerSettings,
   type CaseStatus,
   type CheckStatus,
   type ClosingStatus,
   type DisbursedStatus,
+  type DisbursementPartyOverrideInput,
   type DisbursementPlan,
+  type ManualDisbursementInput,
   type ReductionsStatus,
   type ReleaseStatus,
   type SettlementResult,
@@ -82,8 +82,8 @@ type SortDirection = "asc" | "desc";
 type RowSaveStatus = "saving" | "saved";
 type FullySettledFilter = "all" | "yes" | "no";
 
-function daysSinceSettlement(record: CaseRecord, asOfYmd = chicagoTodayYmd()) {
-  const settlementYmd = asYmdPrefix(record.tracker.result.settlementDate);
+function daysSinceSettlementDate(settlementDate: string | null | undefined, asOfYmd = chicagoTodayYmd()) {
+  const settlementYmd = asYmdPrefix(settlementDate);
   if (!settlementYmd) return null;
   return Math.max(0, daysBetweenYmd(settlementYmd, asOfYmd));
 }
@@ -94,7 +94,32 @@ type ResultPersistPatch = {
     targetResolutionQuarter?: string | null;
     targetResolutionQuarterValidatedAt?: string | null;
   };
+  disbursementOverrides?: DisbursementPartyOverrideInput[];
+  manualDisbursements?: ManualDisbursementInput[];
 };
+
+function partyOverridePayload(party: CaseDisbursement): DisbursementPartyOverrideInput {
+  return {
+    id: party.id,
+    disburseDate: party.disburseDate,
+    settlementDate: party.settlementDate,
+    pendingRemaining: party.pendingRemaining,
+    disburseDateLocked: party.disburseDateLocked,
+    settlementDateLocked: party.settlementDateLocked,
+  };
+}
+
+function manualPartyPayload(party: CaseDisbursement): ManualDisbursementInput {
+  return {
+    id: party.id.startsWith("manual-") ? undefined : party.id,
+    partyLabel: party.partyLabel,
+    settlementDate: party.settlementDate,
+    disburseDate: party.disburseDate,
+    settlementAmount: party.settlementAmount,
+    attorneyFees: party.attorneyFees,
+    pendingRemaining: party.pendingRemaining,
+  };
+}
 
 const SAVED_INDICATOR_MS = 2500;
 
@@ -196,16 +221,23 @@ export function ResultsTable({
     fullySettled !== "yes",
   ].filter((value) => value !== "all" && value !== false).length;
 
-  const filteredRecords = useMemo(() => {
+  const displayRows = useMemo(
+    () => buildResultsDisplayRows(workingRecords.filter((record) => isResultsTabCase(record, goals))),
+    [goals, workingRecords],
+  );
+
+  const filteredRows = useMemo(() => {
     const normalizedSearch = search.toLowerCase();
 
-    return workingRecords
-      .filter((record) => isResultsTabCase(record, goals))
-      .filter((record) => {
+    return displayRows
+      .filter((row) => {
+        const { record } = row;
         const result = record.tracker.result;
         const matchesSearch =
+          !normalizedSearch ||
           record.shared.caseNumber.toLowerCase().includes(normalizedSearch) ||
-          record.shared.clientName.toLowerCase().includes(normalizedSearch);
+          record.shared.clientName.toLowerCase().includes(normalizedSearch) ||
+          row.clientName.toLowerCase().includes(normalizedSearch);
 
         if (!matchesSearch) return false;
         const status = deriveCaseStatusFromTracker(record.tracker.caseStage, record.tracker.result);
@@ -218,7 +250,8 @@ export function ResultsTable({
         if (release !== "all" && result.releaseStatus !== release && !pinRow) return false;
         if (closing !== "all" && result.closingStatus !== closing && !pinRow) return false;
         if (check !== "all" && result.checkStatus !== check && !pinRow) return false;
-        if (disbursed !== "all" && result.disbursedStatus !== disbursed && !pinRow) return false;
+        const rowDisbursed = row.partyDisbursed ? "Yes" : "No";
+        if (disbursed !== "all" && rowDisbursed !== disbursed && !pinRow) return false;
         if (reductions !== "all" && coerceReductionsStatus(result.reductionsStatus) !== reductions && !pinRow) return false;
         if (plan !== "all" && coerceDisbursementPlan(result.disbursementPlan) !== plan && !pinRow) return false;
         if (quarter !== "all" && result.resultQuarter !== quarter && !pinRow) return false;
@@ -232,41 +265,41 @@ export function ResultsTable({
       })
       .sort((a, b) => {
         const dir = sortDirection === "asc" ? 1 : -1;
-        const tieBreak = () => compareCaseNumbers(a.shared.caseNumber, b.shared.caseNumber);
+        const tieBreak = () => {
+          const caseCmp = compareCaseNumbers(a.record.shared.caseNumber, b.record.shared.caseNumber);
+          if (caseCmp !== 0) return caseCmp;
+          return a.clientName.localeCompare(b.clientName);
+        };
 
         if (sortKey === "caseNumber") {
-          return dir * compareCaseNumbers(a.shared.caseNumber, b.shared.caseNumber);
+          return dir * compareCaseNumbers(a.record.shared.caseNumber, b.record.shared.caseNumber) || tieBreak();
         }
 
         if (sortKey === "clientName") {
-          const cmp = a.shared.clientName.localeCompare(b.shared.clientName);
+          const cmp = a.clientName.localeCompare(b.clientName);
           return cmp !== 0 ? dir * cmp : tieBreak();
         }
 
         if (sortKey === "settlementDate") {
-          const aTime = a.tracker.result.settlementDate ? new Date(a.tracker.result.settlementDate).getTime() : 0;
-          const bTime = b.tracker.result.settlementDate ? new Date(b.tracker.result.settlementDate).getTime() : 0;
+          const aTime = a.settlementDate ? new Date(a.settlementDate).getTime() : 0;
+          const bTime = b.settlementDate ? new Date(b.settlementDate).getTime() : 0;
           const cmp = aTime - bTime;
           return cmp !== 0 ? dir * cmp : tieBreak();
         }
 
         if (sortKey === "daysSinceSettlement") {
-          const aDays = daysSinceSettlement(a, todayYmd) ?? -1;
-          const bDays = daysSinceSettlement(b, todayYmd) ?? -1;
+          const aDays = daysSinceSettlementDate(a.settlementDate, todayYmd) ?? -1;
+          const bDays = daysSinceSettlementDate(b.settlementDate, todayYmd) ?? -1;
           const cmp = aDays - bDays;
           return cmp !== 0 ? dir * cmp : tieBreak();
         }
 
         if (sortKey === "settlementAmount") {
-          const aValue = getCommissionYearResultAmounts(a, goals).settlementAmount;
-          const bValue = getCommissionYearResultAmounts(b, goals).settlementAmount;
-          const cmp = aValue - bValue;
+          const cmp = a.settlementAmount - b.settlementAmount;
           return cmp !== 0 ? dir * cmp : tieBreak();
         }
 
-        const aFees = getCommissionYearResultAmounts(a, goals).attorneyFees;
-        const bFees = getCommissionYearResultAmounts(b, goals).attorneyFees;
-        const cmp = aFees - bFees;
+        const cmp = a.attorneyFees - b.attorneyFees;
         return cmp !== 0 ? dir * cmp : tieBreak();
       });
   }, [
@@ -275,8 +308,8 @@ export function ResultsTable({
     check,
     closing,
     disbursed,
+    displayRows,
     fullySettled,
-    goals,
     plan,
     quarter,
     reductions,
@@ -286,7 +319,6 @@ export function ResultsTable({
     sortDirection,
     sortKey,
     todayYmd,
-    workingRecords,
   ]);
 
   useEffect(() => {
@@ -320,7 +352,7 @@ export function ResultsTable({
     updateScrollWidth();
     window.addEventListener("resize", updateScrollWidth);
     return () => window.removeEventListener("resize", updateScrollWidth);
-  }, [filteredRecords.length]);
+  }, [filteredRows.length]);
 
   function clearFilters() {
     setCaseStatus("Active");
@@ -394,6 +426,8 @@ export function ResultsTable({
     pendingPatchesRef.current.set(caseId, {
       result: patch.result ?? existing.result,
       trackerFields: { ...existing.trackerFields, ...patch.trackerFields },
+      disbursementOverrides: patch.disbursementOverrides ?? existing.disbursementOverrides,
+      manualDisbursements: patch.manualDisbursements ?? existing.manualDisbursements,
     });
   }
 
@@ -420,6 +454,8 @@ export function ResultsTable({
       const trackerPayload = {
         ...(patch.result ? { result: patch.result } : {}),
         ...(patch.trackerFields ?? {}),
+        ...(patch.disbursementOverrides ? { disbursementOverrides: patch.disbursementOverrides } : {}),
+        ...(patch.manualDisbursements ? { manualDisbursements: patch.manualDisbursements } : {}),
       };
       if (Object.keys(trackerPayload).length === 0) {
         pendingPatchesRef.current.delete(caseId);
@@ -441,6 +477,8 @@ export function ResultsTable({
             tracker: trackerPayload,
             changeInput: trackerPayload,
             markReviewed: true,
+            disbursementOverrides: patch.disbursementOverrides,
+            manualDisbursements: patch.manualDisbursements,
           }),
         });
 
@@ -520,6 +558,58 @@ export function ResultsTable({
     });
   }
 
+  function updatePartyDates(
+    recordId: string,
+    partyId: string,
+    patch: { settlementDate?: string | null; disburseDate?: string | null },
+  ) {
+    const record = recordsRef.current.find((entry) => entry.shared.id === recordId);
+    if (!record) return;
+    const party = record.tracker.disbursements.find((item) => item.id === partyId);
+    if (!party) return;
+
+    const nextParty: CaseDisbursement = {
+      ...party,
+      ...(patch.settlementDate !== undefined
+        ? {
+            settlementDate: patch.settlementDate,
+            settlementDateLocked: Boolean(party.sheetRowKey),
+          }
+        : {}),
+      ...(patch.disburseDate !== undefined
+        ? {
+            disburseDate: patch.disburseDate,
+            disburseDateLocked: Boolean(party.sheetRowKey),
+            pendingRemaining: patch.disburseDate ? false : party.pendingRemaining,
+          }
+        : {}),
+    };
+    const nextDisbursements = record.tracker.disbursements.map((item) =>
+      item.id === partyId ? nextParty : item,
+    );
+    const nextRecord: CaseRecord = {
+      ...record,
+      tracker: { ...record.tracker, disbursements: nextDisbursements },
+    };
+
+    setWorkingRecords((current) =>
+      current.map((entry) => (entry.shared.id === recordId ? nextRecord : entry)),
+    );
+
+    if (nextParty.sheetRowKey) {
+      queuePersist(recordId, {
+        disbursementOverrides: nextDisbursements
+          .filter((item) => Boolean(item.sheetRowKey))
+          .map(partyOverridePayload),
+      });
+      return;
+    }
+
+    queuePersist(recordId, {
+      manualDisbursements: nextDisbursements.filter((item) => !item.sheetRowKey).map(manualPartyPayload),
+    });
+  }
+
   function updateResultWorkflow<K extends "releaseStatus" | "closingStatus" | "checkStatus" | "disbursedStatus">(
     recordId: string,
     key: K,
@@ -557,7 +647,11 @@ export function ResultsTable({
             </Button>
           ) : null}
           <p className="text-sm text-muted-foreground sm:ml-auto">
-            Showing {filteredRecords.length} of {workingRecords.length} settled cases. Use column headers to filter; click labels to sort.
+            Showing {filteredRows.length} of {displayRows.length} settlements
+            {displayRows.length !== workingRecords.length
+              ? ` (${workingRecords.length} cases — multi-claimant rows broken out)`
+              : ""}
+            . Use column headers to filter; click labels to sort.
           </p>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -760,25 +854,25 @@ export function ResultsTable({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {filteredRecords.map((record) => {
+              {filteredRows.map((row) => {
+                const { record } = row;
                 const result = record.tracker.result;
                 const saveStatus = rowSaveStatus[record.shared.id];
                 const saveError = rowSaveErrors[record.shared.id];
-                const commissionAmounts = getCommissionYearResultAmounts(record, goals);
                 const caseTotals = getCaseTotalAmounts(record);
                 const caseTotalSettlement = caseTotals.settlementAmount;
                 const caseTotalFees = caseTotals.attorneyFees;
                 const showCaseTotalHint =
-                  commissionAmounts.settlementAmount !== caseTotalSettlement ||
-                  commissionAmounts.attorneyFees !== caseTotalFees;
-                const isMultiDisbursement = recordHasMultipleDisbursementParties(record);
+                  Boolean(row.party) &&
+                  (row.settlementAmount !== caseTotalSettlement || row.attorneyFees !== caseTotalFees);
                 const fullySettledValue = recordIsFullySettled(record);
-                const days = daysSinceSettlement(record, todayYmd);
+                const days = daysSinceSettlementDate(row.settlementDate, todayYmd);
                 const plan = coerceDisbursementPlan(result.disbursementPlan);
                 const reductionsValue = coerceReductionsStatus(result.reductionsStatus);
+                const rowDisbursedStatus: DisbursedStatus = row.partyDisbursed ? "Yes" : "No";
 
                 return (
-                  <TableRow key={record.shared.id}>
+                  <TableRow key={row.rowKey}>
                     <TableCell className="sticky left-0 z-10 w-24 bg-white shadow-[1px_0_0_0_hsl(var(--border))]">
                       <ResultCaseStatusBadge record={record} />
                     </TableCell>
@@ -786,20 +880,25 @@ export function ResultsTable({
                       <CaseNumberLink caseId={record.shared.id} caseNumber={record.shared.caseNumber} openInNewTab />
                     </TableCell>
                     <TableCell className="sticky left-[13rem] z-10 w-44 bg-white font-medium text-navy-950 shadow-[1px_0_0_0_hsl(var(--border))]">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span>{record.shared.clientName}</span>
-                        {isMultiDisbursement ? (
-                          <Badge variant="outline" className="text-[10px]" title="Multiple disbursement parties — open case detail for per-party breakdown">
-                            Multi
-                          </Badge>
-                        ) : null}
-                      </div>
+                      {row.clientName}
                     </TableCell>
                     <TableCell className="w-40 font-medium text-navy-950">{record.attorney.name}</TableCell>
                     <TableCell className="w-36">{record.paralegal.name}</TableCell>
                     {showSettlementDate ? (
                       <TableCell className="w-48">
-                        <Input className="h-9 w-full text-xs" type="date" value={toDateInput(result.settlementDate)} onChange={(event) => updateResult(record.shared.id, (current) => ({ ...current, settlementDate: fromDateInput(event.target.value) }))} />
+                        <Input
+                          className="h-9 w-full text-xs"
+                          type="date"
+                          value={toDateInput(row.settlementDate)}
+                          onChange={(event) => {
+                            const next = fromDateInput(event.target.value);
+                            if (row.party) {
+                              updatePartyDates(record.shared.id, row.party.id, { settlementDate: next });
+                              return;
+                            }
+                            updateResult(record.shared.id, (current) => ({ ...current, settlementDate: next }));
+                          }}
+                        />
                       </TableCell>
                     ) : null}
                     <TableCell className={cn("w-28 tabular-nums", daysSinceSettlementClass(days))}>
@@ -819,7 +918,7 @@ export function ResultsTable({
                     <TableCell className="w-40">
                       <div className="space-y-0.5">
                         <p className="whitespace-nowrap font-medium text-navy-950">
-                          {formatCurrency(commissionAmounts.settlementAmount)}
+                          {formatCurrency(row.settlementAmount)}
                         </p>
                         {showCaseTotalHint && caseTotalSettlement > 0 ? (
                           <p className="text-[10px] text-muted-foreground" title="Full case total">
@@ -829,8 +928,8 @@ export function ResultsTable({
                       </div>
                     </TableCell>
                     <TableCell className="w-24 whitespace-nowrap text-sm text-muted-foreground">
-                      {commissionAmounts.feePercent != null
-                        ? `${Math.round(commissionAmounts.feePercent * 100)}%`
+                      {row.feePercent != null
+                        ? `${Math.round(row.feePercent * 100)}%`
                         : result.feePercent != null
                           ? `${Math.round(result.feePercent * 100)}%`
                           : "—"}
@@ -838,7 +937,7 @@ export function ResultsTable({
                     <TableCell className="w-36">
                       <div className="space-y-0.5">
                         <p className="whitespace-nowrap font-medium text-navy-950">
-                          {formatCurrency(commissionAmounts.attorneyFees)}
+                          {formatCurrency(row.attorneyFees)}
                         </p>
                         {showCaseTotalHint && caseTotalFees > 0 ? (
                           <p className="text-[10px] text-muted-foreground" title="Full case total">
@@ -923,17 +1022,31 @@ export function ResultsTable({
                       </InlineSelect>
                     </TableCell>
                     <TableCell className="w-32">
-                      <InlineSelect
-                        value={result.disbursedStatus}
-                        toneClass={workflowSelectClass(DISBURSED_STATUS_OPTIONS, result.disbursedStatus)}
-                        onChange={(value) => updateResultWorkflow(record.shared.id, "disbursedStatus", value as DisbursedStatus)}
-                      >
-                        {DISBURSED_STATUS_OPTIONS.map((option) => (
-                          <option key={option} value={option}>
-                            {option}
-                          </option>
-                        ))}
-                      </InlineSelect>
+                      {row.party ? (
+                        <span
+                          className={cn(
+                            "inline-flex h-9 w-full items-center rounded-md border px-2 text-xs font-medium",
+                            workflowSelectClass(DISBURSED_STATUS_OPTIONS, rowDisbursedStatus),
+                          )}
+                          title="Per-claimant disbursed status from the disbursing sheet"
+                        >
+                          {rowDisbursedStatus}
+                        </span>
+                      ) : (
+                        <InlineSelect
+                          value={result.disbursedStatus}
+                          toneClass={workflowSelectClass(DISBURSED_STATUS_OPTIONS, result.disbursedStatus)}
+                          onChange={(value) =>
+                            updateResultWorkflow(record.shared.id, "disbursedStatus", value as DisbursedStatus)
+                          }
+                        >
+                          {DISBURSED_STATUS_OPTIONS.map((option) => (
+                            <option key={option} value={option}>
+                              {option}
+                            </option>
+                          ))}
+                        </InlineSelect>
+                      )}
                     </TableCell>
                     {showResultQuarter ? (
                       <TableCell className="w-36 whitespace-nowrap text-sm text-muted-foreground">
@@ -942,7 +1055,19 @@ export function ResultsTable({
                     ) : null}
                     {showDisburseDate ? (
                       <TableCell className="w-48">
-                        <Input className="h-9 w-full text-xs" type="date" value={toDateInput(result.disburseDate)} onChange={(event) => updateResult(record.shared.id, (current) => ({ ...current, disburseDate: fromDateInput(event.target.value) }))} />
+                        <Input
+                          className="h-9 w-full text-xs"
+                          type="date"
+                          value={toDateInput(row.disburseDate)}
+                          onChange={(event) => {
+                            const next = fromDateInput(event.target.value);
+                            if (row.party) {
+                              updatePartyDates(record.shared.id, row.party.id, { disburseDate: next });
+                              return;
+                            }
+                            updateResult(record.shared.id, (current) => ({ ...current, disburseDate: next }));
+                          }}
+                        />
                       </TableCell>
                     ) : null}
                     <TableCell className="w-36">
