@@ -64,6 +64,13 @@ function metricKeyForDeliverable(item: PerformanceDeliverable): keyof PairWeekCo
   return null;
 }
 
+/** Attorney attendance metrics — credit the attorney's seat even when the case paralegal differs. */
+const ATTORNEY_LIT_METRIC_KEYS = new Set<keyof PairWeekCounts>([
+  "deposition",
+  "mediation",
+  "hearing",
+]);
+
 /**
  * Attribute a completion to a pair only when both attorney and paralegal match.
  * Unmatched completions are excluded from pair cells (still visible on personal tabs).
@@ -82,6 +89,15 @@ export function findMatchingPair(
   );
 }
 
+/** Attorney lit completed: seat by attorney only (matches personal attorney boards). */
+export function findAttorneySeatPair(
+  pairs: PerformancePair[],
+  attorneyContactId: string | null,
+): PerformancePair | null {
+  if (!attorneyContactId) return null;
+  return pairs.find((pair) => pair.attorneyContactId === attorneyContactId) ?? null;
+}
+
 function findMatchingWeekPair(
   pairs: PerformanceWeekPair[],
   attorneyContactId: string | null,
@@ -96,6 +112,38 @@ function findMatchingWeekPair(
         pair.paralegalContactId === paralegalContactId,
     ) ?? null
   );
+}
+
+function findAttorneySeatWeekPair(
+  pairs: PerformanceWeekPair[],
+  attorneyContactId: string | null,
+): PerformanceWeekPair | null {
+  if (!attorneyContactId) return null;
+  return (
+    pairs.find((pair) => !pair.isVacant && pair.attorneyContactId === attorneyContactId) ?? null
+  );
+}
+
+function pairForDeliverableMetric(
+  pairs: PerformancePair[],
+  item: PerformanceDeliverable,
+  metric: keyof PairWeekCounts,
+): PerformancePair | null {
+  if (ATTORNEY_LIT_METRIC_KEYS.has(metric)) {
+    return findAttorneySeatPair(pairs, item.attorneyUserId);
+  }
+  return findMatchingPair(pairs, item.attorneyUserId, item.assigneeUserId);
+}
+
+function weekPairForDeliverableMetric(
+  pairs: PerformanceWeekPair[],
+  item: PerformanceDeliverable,
+  metric: keyof PairWeekCounts,
+): PerformanceWeekPair | null {
+  if (ATTORNEY_LIT_METRIC_KEYS.has(metric)) {
+    return findAttorneySeatWeekPair(pairs, item.attorneyUserId);
+  }
+  return findMatchingWeekPair(pairs, item.attorneyUserId, item.assigneeUserId);
 }
 
 /** Legacy effective-dated pairs rollup (still used when no week seats exist). */
@@ -129,7 +177,7 @@ export function buildPairWeekRollup(input: {
     if (!completedInWeek(item, input.weekStart, weekEnd)) continue;
     const metric = metricKeyForDeliverable(item);
     if (!metric) continue;
-    const pair = findMatchingPair(active, item.attorneyUserId, item.assigneeUserId);
+    const pair = pairForDeliverableMetric(active, item, metric);
     if (!pair) continue;
     const row = byId.get(pair.id);
     if (!row) continue;
@@ -193,7 +241,7 @@ export function buildWeekSeatRollup(input: {
       if (!completedInWeek(item, input.weekStart, weekEnd)) continue;
       const metric = metricKeyForDeliverable(item);
       if (!metric) continue;
-      const pair = findMatchingWeekPair(input.weekPairs, item.attorneyUserId, item.assigneeUserId);
+      const pair = weekPairForDeliverableMetric(input.weekPairs, item, metric);
       if (!pair) continue;
       const row = byId.get(pair.id);
       if (!row || row.countsSource !== "live") continue;
