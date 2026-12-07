@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildResultsDisplayRows, recordIsFullySettled } from "@/lib/results-period";
+import {
+  buildResultsDisplayRows,
+  recordIsFullySettled,
+  resultsDisplayRowStatus,
+} from "@/lib/results-period";
 import { type CaseDisbursement, type CaseRecord, type CaseStage } from "@/lib/types";
 
 function party(
@@ -225,5 +229,53 @@ describe("buildResultsDisplayRows", () => {
     assert.equal(rows.length, 1);
     assert.equal(rows[0]?.clientName, "Client");
     assert.equal(rows[0]?.party, null);
+  });
+
+  it("marks already-disbursed multi-claimant parties Closed via disburse date", () => {
+    const rows = buildResultsDisplayRows([
+      record({
+        caseStage: "Settlement",
+        settlementDate: "2026-08-20",
+        disbursements: [
+          party({
+            id: "breonna",
+            partyLabel: "Breonna Bishop",
+            settlementDate: "2026-08-20",
+            disburseDate: "2026-10-30",
+            pendingRemaining: false,
+          }),
+          party({
+            id: "erika",
+            partyLabel: "Erika Bishop",
+            settlementDate: "2026-08-20",
+            disburseDate: "2026-11-20",
+            pendingRemaining: false,
+          }),
+          party({
+            id: "leon",
+            partyLabel: "Leon Bishop (minor)",
+            settlementDate: "2026-08-20",
+            disburseDate: null,
+            pendingRemaining: true,
+          }),
+          party({
+            id: "scarlet",
+            partyLabel: "Scarlet Bishop (minor)",
+            settlementDate: "2026-08-20",
+            disburseDate: null,
+            pendingRemaining: true,
+          }),
+        ],
+      }),
+    ]);
+    assert.deepEqual(
+      rows.map((row) => [row.clientName, resultsDisplayRowStatus(row), row.partyDisbursed]),
+      [
+        ["Breonna Bishop", "Closed", true],
+        ["Erika Bishop", "Closed", true],
+        ["Leon Bishop (minor)", "Active", false],
+        ["Scarlet Bishop (minor)", "Active", false],
+      ],
+    );
   });
 });

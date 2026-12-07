@@ -5,7 +5,7 @@ import {
   isDateInCalendarYear,
   isDateInCommissionYear,
 } from "@/lib/commission-year";
-import { isCaseFullyDisbursed } from "@/lib/case-status";
+import { deriveCaseStatusFromTracker, isCaseFullyDisbursed } from "@/lib/case-status";
 import {
   areAllDisbursementPartiesDisbursed,
   areAllDisbursementPartiesSettled,
@@ -15,7 +15,7 @@ import {
   hasMultipleDisbursements,
 } from "@/lib/disbursements";
 import { getAttorneyOnlyGoals } from "@/lib/firm-goals";
-import { type AttorneyGoal, type CaseDisbursement, type CaseRecord } from "@/lib/types";
+import { type AttorneyGoal, type CaseDisbursement, type CaseRecord, type CaseStatus } from "@/lib/types";
 
 export type ResultsPartyPeriodStatus = "disbursed_in_period" | "open_undisbursed" | "prior_period_excluded";
 
@@ -24,6 +24,7 @@ export const RESULTS_TAB_VISIBILITY_RULES = [
   "Disbursement in the current calendar year or the attorney commission year.",
   "Open settlements waiting to disburse — any settlement date.",
   "Multi-claimant cases list each party on its own row (same as Cases disbursing).",
+  "Parties with a disbursement date show as Closed on Open/Closed (still visible under Closed / All).",
   "Fully disbursed and closed cases stay visible when disbursed in period.",
 ] as const;
 
@@ -101,6 +102,16 @@ export function buildResultsDisplayRows(records: CaseRecord[]): ResultsDisplayRo
     }
   }
   return rows;
+}
+
+/**
+ * Open/Closed for a Results party row. Already-disbursed parties (disburse date set)
+ * count as Closed even when the case still has open co-parties — so Open hides Breonna/Erika
+ * on 1024 while Leon/Scarlet stay Open.
+ */
+export function resultsDisplayRowStatus(row: Pick<ResultsDisplayRow, "record" | "partyDisbursed">): CaseStatus {
+  if (row.partyDisbursed) return "Closed";
+  return deriveCaseStatusFromTracker(row.record.tracker.caseStage, row.record.tracker.result);
 }
 
 function isPartySettled(party: CaseDisbursement): boolean {

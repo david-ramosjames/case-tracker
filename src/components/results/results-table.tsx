@@ -12,7 +12,6 @@ import {
   Loader2,
 } from "lucide-react";
 import { CaseNumberLink } from "@/components/cases/case-number-link";
-import { deriveCaseStatusFromTracker } from "@/lib/case-status";
 import { type ViewerContext } from "@/lib/auth/access";
 import { compareCaseNumbers } from "@/lib/csv/parse";
 import { Badge } from "@/components/ui/badge";
@@ -41,6 +40,7 @@ import {
   buildResultsDisplayRows,
   getCaseTotalAmounts,
   recordIsFullySettled,
+  resultsDisplayRowStatus,
 } from "@/lib/results-period";
 import {
   DISBURSEMENT_PLAN_OPTIONS,
@@ -240,7 +240,8 @@ export function ResultsTable({
           row.clientName.toLowerCase().includes(normalizedSearch);
 
         if (!matchesSearch) return false;
-        const status = deriveCaseStatusFromTracker(record.tracker.caseStage, record.tracker.result);
+        // Party-level Open/Closed: already-disbursed multi-claimant parties drop off Open.
+        const status = resultsDisplayRowStatus(row);
         if (caseStatus !== "all" && status !== caseStatus) return false;
         if (attorneyIds.length > 0) {
           const attorneyKey = record.shared.attorneyId || "unassigned-attorney";
@@ -874,7 +875,7 @@ export function ResultsTable({
                 return (
                   <TableRow key={row.rowKey}>
                     <TableCell className="sticky left-0 z-10 w-24 bg-white shadow-[1px_0_0_0_hsl(var(--border))]">
-                      <ResultCaseStatusBadge record={record} />
+                      <ResultCaseStatusBadge status={resultsDisplayRowStatus(row)} />
                     </TableCell>
                     <TableCell className="sticky left-24 z-10 w-28 bg-white shadow-[1px_0_0_0_hsl(var(--border))]">
                       <CaseNumberLink caseId={record.shared.id} caseNumber={record.shared.caseNumber} openInNewTab />
@@ -1136,8 +1137,7 @@ export function ResultsTable({
   );
 }
 
-function ResultCaseStatusBadge({ record }: { record: Pick<CaseRecord, "tracker"> }) {
-  const status = deriveCaseStatusFromTracker(record.tracker.caseStage, record.tracker.result);
+function ResultCaseStatusBadge({ status }: { status: "Active" | "Closed" }) {
   const label = status === "Active" ? "Open" : "Closed";
   return <Badge variant={status === "Active" ? "success" : "secondary"}>{label}</Badge>;
 }
