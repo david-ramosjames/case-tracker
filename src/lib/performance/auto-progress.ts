@@ -33,7 +33,13 @@ export type AutoProgressCandidate = {
   caseNumber: string;
   clientName: string;
   label: string;
+  /** Date credit is attributed to (Slack signal day, DF create day, or event day). */
   signalDate: string;
+  /**
+   * For lit scheduling confirms: the calendar date the event will take place
+   * (distinct from signalDate, which is when it was put on the calendar).
+   */
+  eventDate?: string | null;
   requiresVerification: boolean;
   /**
    * Slack stage timing. Upcoming = drafted/early signal — show in the panel
@@ -585,6 +591,7 @@ export function buildAutoProgress(input: {
         clientName: record.shared.clientName,
         label: event.title || "Pre-trial conference",
         signalDate: signalDay,
+        eventDate: litEventDay(event) || null,
         requiresVerification: false,
         timing: "upcoming",
         deliverableId: null,
@@ -642,6 +649,7 @@ export function buildAutoProgress(input: {
           clientName: record.shared.clientName,
           label: event.title || "Litigation event",
           signalDate: eventDay,
+          eventDate: eventDay || null,
           requiresVerification: true,
           timing: "completed",
           deliverableId: matched?.id ?? null,
@@ -805,6 +813,7 @@ export function buildAutoProgress(input: {
             clientName: record.shared.clientName,
             label: event.title || "HOLD",
             signalDate: createdDay,
+            eventDate: litEventDay(event) || null,
             requiresVerification: false,
             timing: "upcoming",
             deliverableId: null,
@@ -864,6 +873,7 @@ export function buildAutoProgress(input: {
           clientName: record.shared.clientName,
           label: event.title || "Litigation event scheduled",
           signalDate: createdDay,
+          eventDate: litEventDay(event) || null,
           requiresVerification: true,
           timing: "completed",
           deliverableId: null,

@@ -42,22 +42,98 @@ function writeDismissedIds(personId: string, ids: Set<string>) {
   window.localStorage.setItem(dismissStorageKey(personId), JSON.stringify([...ids]));
 }
 
+/** Short type label shown on every Weekly goal progress row. */
+function confirmTypeLabel(candidate: AutoProgressCandidate): string {
+  switch (candidate.deliverableType) {
+    case "lit_event_scheduled":
+      return "Schedule Lit Event";
+    case "deposition":
+      return "Completed · Deposition";
+    case "mediation":
+      return "Completed · Mediation";
+    case "hearing":
+      return "Completed · Hearing";
+    case "hearing_trial":
+      return "Completed · Trial";
+    case "demand_sent":
+      return "Demand";
+    case "lawsuit_filed":
+      return "Lawsuit";
+    case "discovery_responses":
+      return "Discovery responses";
+    case "aso":
+      return "ASO";
+    case "settlement":
+      return "Settlement";
+    case "disbursement":
+      return "Disbursement";
+    case "disengagement":
+      return "Disengagement";
+    default:
+      return candidate.kind.replace(/_/g, " ");
+  }
+}
+
 /**
- * Lit event confirms say which thing is being confirmed:
- * - Scheduled = the event was put on the calendar (created this week)
- * - Completed = the deposition / mediation / hearing / trial actually happened
+ * Confirm button / badge: which credit is being confirmed.
+ * Scheduled = put on the calendar; completed = the event actually happened.
  */
 function confirmActionLabel(candidate: AutoProgressCandidate): string {
-  if (candidate.deliverableType === "lit_event_scheduled") return "Confirm scheduled";
+  switch (candidate.deliverableType) {
+    case "lit_event_scheduled":
+      return "Confirm scheduled";
+    case "deposition":
+    case "mediation":
+    case "hearing":
+    case "hearing_trial":
+      return "Confirm completed";
+    case "demand_sent":
+      return "Confirm demand";
+    case "lawsuit_filed":
+      return "Confirm lawsuit";
+    case "discovery_responses":
+      return "Confirm discovery";
+    case "aso":
+      return "Confirm ASO";
+    case "disengagement":
+      return "Confirm disengage";
+    case "settlement":
+      return "Confirm settlement";
+    case "disbursement":
+      return "Confirm disbursement";
+    default:
+      return "Confirm complete";
+  }
+}
+
+/** One line: when it was scheduled vs when the event is / was. */
+function confirmDateSummary(candidate: AutoProgressCandidate): string {
+  const signal = candidate.signalDate?.trim() || "";
+  const event = candidate.eventDate?.trim() || "";
+  const source = candidate.evidenceSource ? ` · ${candidate.evidenceSource}` : "";
+
+  if (candidate.deliverableType === "lit_event_scheduled") {
+    if (signal && event && signal !== event) {
+      return `Scheduled ${signal} · Event ${event}${source}`;
+    }
+    if (signal) return `Scheduled ${signal}${source}`;
+  }
   if (
     candidate.deliverableType === "deposition" ||
     candidate.deliverableType === "mediation" ||
     candidate.deliverableType === "hearing" ||
     candidate.deliverableType === "hearing_trial"
   ) {
-    return "Confirm completed";
+    if (event || signal) return `Event ${event || signal}${source}`;
   }
-  return "Confirm complete";
+  if (
+    candidate.deliverableType === "demand_sent" ||
+    candidate.deliverableType === "lawsuit_filed" ||
+    candidate.deliverableType === "discovery_responses"
+  ) {
+    if (signal) return `Slack signal ${signal}${source}`;
+  }
+  return `${signal}${source}`.trim();
 }
 
 function evidenceLinkLabel(candidate: AutoProgressCandidate) {
@@ -233,10 +309,11 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
         <div>
           <CardTitle>Weekly goal progress</CardTitle>
           <CardDescription>
-            Confirm scheduled = the event was put on the calendar this week. Confirm completed = the
-            deposition / mediation / hearing / trial actually happened. Early signal rows are Slack
-            notes that something may be coming (not a case status change yet) — Dismiss removes them
-            from this list. Unconfirmed items from recent weeks stay here until Confirm or Dismiss.
+            Each row shows its type (Demand, Lawsuit, Discovery, Schedule Lit, Completed Lit, …).
+            Confirm scheduled = put on the calendar; Confirm completed = the event actually took
+            place. Dates show when it was scheduled vs when the event is. Early signal rows are not
+            ready to count — Dismiss removes them. Unconfirmed items from recent weeks stay until
+            Confirm or Dismiss.
           </CardDescription>
         </div>
         <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => void sync()}>
@@ -283,6 +360,9 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline" className="border-slate-300 bg-slate-50 text-slate-900">
+                    {confirmTypeLabel(candidate)}
+                  </Badge>
                   {canConfirm ? (
                     <Badge variant="success">{confirmActionLabel(candidate)}</Badge>
                   ) : isPretrial ? (
@@ -305,10 +385,7 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
                   </p>
                 </div>
                 <p className="text-sm text-navy-900">{candidate.label}</p>
-                <p className="text-xs text-muted-foreground">
-                  {candidate.signalDate}
-                  {candidate.evidenceSource ? ` · ${candidate.evidenceSource}` : ""}
-                </p>
+                <p className="text-xs text-muted-foreground">{confirmDateSummary(candidate)}</p>
                 {evidenceText ? (
                   <p className="text-xs text-muted-foreground">
                     {evidenceText}
