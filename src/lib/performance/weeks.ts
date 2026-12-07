@@ -191,6 +191,33 @@ export function lastMondayNoonCt(date: Date = new Date()): Date {
   return chicagoWallTimeToUtcDate(shiftWeekStart(mondayYmd, -1), 12, 0);
 }
 
+/**
+ * Sunday (YYYY-MM-DD) of the week that just ended while it is still Monday before noon CT,
+ * or null. Confirmations made in that window still count toward the prior week.
+ */
+export function priorWeekEndBeforeMondayNoon(now: Date = new Date()): string | null {
+  const monday = weekStartMondayCt(now);
+  const noon = chicagoWallTimeToUtcDate(monday, 12, 0);
+  if (now.getTime() >= noon.getTime()) return null;
+  const [y, m, d] = shiftWeekStart(monday, -1).split("-").map(Number);
+  const sunday = new Date(Date.UTC(y, m - 1, d + 6));
+  return formatYmd(sunday.getUTCFullYear(), sunday.getUTCMonth() + 1, sunday.getUTCDate());
+}
+
+/**
+ * Completion timestamp to store. Before Monday noon CT, anything dated in the current week
+ * is attributed to the week that just ended (Sunday 12:00 CT), so late-Monday confirms count
+ * toward last week's scorecard. After noon, the requested/now timestamp is used as-is.
+ */
+export function resolveCompletionIso(requested: string | null | undefined, now: Date = new Date()): string {
+  const iso = requested?.trim() || now.toISOString();
+  const priorSunday = priorWeekEndBeforeMondayNoon(now);
+  if (!priorSunday) return iso;
+  const day = asYmdPrefix(iso);
+  if (day && day > priorSunday) return `${priorSunday}T18:00:00.000Z`;
+  return iso;
+}
+
 /** True when `createdAt` is at/after the last Monday noon CT cutoff. */
 export function isCreatedSinceLastMondayNoon(createdAt: unknown, now: Date = new Date()): boolean {
   const text = asDateText(createdAt);

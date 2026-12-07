@@ -6,7 +6,7 @@ import {
   type PerformanceDeliverable,
   type PerformanceDeliverableEvent,
 } from "@/lib/performance/types";
-import { weekStartMondayCt } from "@/lib/performance/weeks";
+import { resolveCompletionIso, weekStartMondayCt } from "@/lib/performance/weeks";
 
 type UnknownRow = Record<string, unknown>;
 
@@ -347,7 +347,8 @@ export async function completeDeliverable(input: {
   docketEventId?: string | null;
 }): Promise<PerformanceDeliverable> {
   const client = await createPerformanceClient();
-  const completedAt = input.completedAt?.trim() || new Date().toISOString();
+  // Before Monday noon CT, completions still count toward the week that just ended.
+  const completedAt = resolveCompletionIso(input.completedAt, new Date());
   const updatedAt = new Date().toISOString();
 
   if (input.commitmentId) {
