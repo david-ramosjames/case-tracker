@@ -54,7 +54,7 @@ import {
   asYmdPrefix,
   chicagoTodayYmd,
   formatWeekRangeLabel,
-  isCreatedSinceLastMondayNoon,
+  isCreatedSinceWeekMondayNoon,
   isDateInWeek,
   shiftWeekStart,
   weekEndFromStart,
@@ -71,12 +71,9 @@ function deliverableCreatedStamp(d: PerformanceDeliverable) {
   return asDateText(d.createdAt) || asDateText(d.identifiedAt);
 }
 
-function isNewBoardTask(d: PerformanceDeliverable, now = new Date()) {
-  return isCreatedSinceLastMondayNoon(deliverableCreatedStamp(d), now);
-}
-
-function boardFreshnessLabel(d: PerformanceDeliverable, now = new Date()) {
-  return isNewBoardTask(d, now) ? "New" : "Carryover";
+/** New = created at/after Monday noon CT of the week being viewed. */
+function isNewBoardTask(d: PerformanceDeliverable, weekStartYmd: string) {
+  return isCreatedSinceWeekMondayNoon(deliverableCreatedStamp(d), weekStartYmd);
 }
 
 /** Display expected date without year (MM-DD). */
@@ -469,6 +466,23 @@ export function MyWorkView({
     d.workflowStatus !== "done" && d.workflowStatus !== "cancelled";
 
   /**
+   * Open backlog / in-progress rows whose expected completion falls in the week being
+   * viewed — they belong in Committed for that week (not left under In progress).
+   */
+  const expectedInViewWeek = useMemo(() => {
+    const fromBuckets = boardBuckets?.backlog ?? [];
+    const fromDeliverables = boardDeliverables.filter((d) => d.workflowStatus === "backlog");
+    const byId = new Map<string, PerformanceDeliverable>();
+    for (const d of [...fromBuckets, ...fromDeliverables]) {
+      if (!isOpenRow(d)) continue;
+      if (titleLooksLikeHold(d.documentLabel) || titleLooksLikeHold(d.identityLabel)) continue;
+      if (!inWeek(expectedCompletionYmd(d), committedViewWeek)) continue;
+      byId.set(d.id, d);
+    }
+    return [...byId.values()];
+  }, [boardBuckets, boardDeliverables, committedViewWeek]);
+
+  /**
    * Next week (planning ahead): everything still open on this week's Committed table carries
    * over automatically (it drops off once marked complete), plus open items committed to /
    * expected in next week.
@@ -489,22 +503,24 @@ export function MyWorkView({
         planned.set(d.id, d);
       }
     }
-    // DocketFlow lit events sit in "In progress for future weeks" until their week starts —
-    // anything expected in the week being viewed moves up into this table.
-    for (const d of boardBuckets?.backlog ?? []) {
-      if (!isOpenRow(d)) continue;
-      if (inWeek(expectedCompletionYmd(d), committedViewWeek)) planned.set(d.id, d);
-    }
+    for (const d of expectedInViewWeek) planned.set(d.id, d);
     return {
       futureWeekRows: [...new Map([...planned, ...carryover]).values()],
       carryoverIds: new Set(carryover.keys()),
     };
-  }, [boardBuckets, boardDeliverables, committedIdsForViewWeek, committedViewWeek, isCommittedFutureWeek]);
+  }, [
+    boardBuckets,
+    boardDeliverables,
+    committedIdsForViewWeek,
+    committedViewWeek,
+    isCommittedFutureWeek,
+    expectedInViewWeek,
+  ]);
 
   const thisWeekCommitted = useMemo(() => {
     // Current week can use server buckets (DF synthetics). Prior weeks filter locally
     // so the week arrows only change this table.
-    const rows = isCommittedFutureWeek
+    let rows = isCommittedFutureWeek
       ? futureWeekRows
       : isCommittedCurrentWeek && boardBuckets
         ? boardBuckets.committed
@@ -518,6 +534,12 @@ export function MyWorkView({
             }
             return !isCommittedCurrentWeek && committedIdsForViewWeek.has(d.id);
           });
+    // Expected completion in the viewed week → Committed (even if still workflowStatus=backlog).
+    if (!isCommittedFutureWeek) {
+      const byId = new Map(rows.map((d) => [d.id, d]));
+      for (const d of expectedInViewWeek) byId.set(d.id, d);
+      rows = [...byId.values()];
+    }
     return rows.filter((d) => !hiddenSyntheticIds.has(d.id)).sort(compareCommittedThisWeek);
   }, [
     boardBuckets,
@@ -528,26 +550,40 @@ export function MyWorkView({
     isCommittedFutureWeek,
     futureWeekRows,
     committedIdsForViewWeek,
+    expectedInViewWeek,
   ]);
+
+  /** Week used for New vs Carryover: board follows the committed week selector; Identify uses URL week. */
+  const freshnessWeek = panel === "board" ? committedViewWeek : weekStart;
 
   /** Origin for a board row: next week's list marks everything carried from this week. */
   function rowIsNew(d: PerformanceDeliverable, table: "thisWeek" | "backlog") {
     if (isCommittedFutureWeek && table === "thisWeek" && panel === "board") {
       return !carryoverIds.has(d.id);
     }
-    return isNewBoardTask(d);
+    return isNewBoardTask(d, freshnessWeek);
   }
 
   const backlog = useMemo(() => {
     const rows = boardBuckets
       ? boardBuckets.backlog
       : boardDeliverables.filter((d) => d.workflowStatus === "backlog");
-    // Rows that moved up into a future week's Committed table don't repeat here.
-    const movedUp = isCommittedFutureWeek ? new Set(futureWeekRows.map((d) => d.id)) : null;
+    // Rows that moved up into Committed (expected in viewed week / future-week plan) don't repeat here.
+    const movedUp = new Set([
+      ...expectedInViewWeek.map((d) => d.id),
+      ...(isCommittedFutureWeek ? futureWeekRows.map((d) => d.id) : []),
+    ]);
     return rows
-      .filter((d) => !hiddenSyntheticIds.has(d.id) && !movedUp?.has(d.id))
+      .filter((d) => !hiddenSyntheticIds.has(d.id) && !movedUp.has(d.id))
       .sort(compareByExpectedCompletionDate);
-  }, [boardBuckets, boardDeliverables, hiddenSyntheticIds, isCommittedFutureWeek, futureWeekRows]);
+  }, [
+    boardBuckets,
+    boardDeliverables,
+    hiddenSyntheticIds,
+    isCommittedFutureWeek,
+    futureWeekRows,
+    expectedInViewWeek,
+  ]);
 
   const identifyEntries = useMemo(() => {
     return boardDeliverables
@@ -579,8 +615,8 @@ export function MyWorkView({
         return Boolean(identifiedDay && identifiedDay < weekStart);
       })
       .sort((a, b) => {
-        const aNew = isNewBoardTask(a) ? 0 : 1;
-        const bNew = isNewBoardTask(b) ? 0 : 1;
+        const aNew = isNewBoardTask(a, weekStart) ? 0 : 1;
+        const bNew = isNewBoardTask(b, weekStart) ? 0 : 1;
         if (aNew !== bNew) return aNew - bNew;
         return (b.identifiedAt ?? "").localeCompare(a.identifiedAt ?? "");
       });
@@ -809,14 +845,15 @@ export function MyWorkView({
         setDeliverables((prev) => prev.map((d) => (d.id === id ? updated! : d)));
       }
 
-      // Match Identify placement: date in this week ↔ committed; later date ↔ backlog.
+      // Match Identify placement: date in the board/identify week ↔ committed; later → backlog.
       if (dateChanged && updated) {
-        const dest = destinationFromRequestedDate(nextDate, weekStart);
+        const placementWeek = panel === "board" ? committedViewWeek : weekStart;
+        const dest = destinationFromRequestedDate(nextDate, placementWeek);
         if (dest === "this_week" && updated.workflowStatus === "backlog") {
           const commitRes = await fetch(`/api/performance/deliverables/${id}/commit`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ weekStart, plannedDate: nextDate }),
+            body: JSON.stringify({ weekStart: placementWeek, plannedDate: nextDate }),
           });
           const commitBody = (await commitRes.json()) as {
             deliverable?: PerformanceDeliverable;
@@ -1257,7 +1294,7 @@ export function MyWorkView({
                       <Badge
                         variant="outline"
                         className="h-5 justify-center border-sky-500 bg-sky-50 px-1.5 py-0 text-[10px] font-medium leading-none text-sky-900"
-                        title="Created since Monday noon"
+                        title={`Created since Monday noon of ${freshnessWeek}`}
                       >
                         New
                       </Badge>
@@ -1726,7 +1763,8 @@ export function MyWorkView({
                   ? `Planning ahead: items added with an expected date in the week of ${weekStart} show here as you enter them`
                   : `Items identified during the week of ${weekStart}`}
                 {isIdentifyCurrentWeek ? ", plus open carryover from earlier weeks" : ""}. Origin marks{" "}
-                <span className="font-medium text-navy-900">New</span> (created since Monday noon) vs{" "}
+                <span className="font-medium text-navy-900">New</span> (created since Monday noon of
+                the week you’re viewing) vs{" "}
                 <span className="font-medium text-navy-900">Carryover</span>. Committed and In progress lists
                 live on the Paralegal and Attorney tabs.
               </CardDescription>
@@ -1788,11 +1826,11 @@ export function MyWorkView({
                 <CardDescription>
                   {isCommittedCurrentWeek
                     ? boardBuckets && isAttorney
-                      ? "Open commitments from any week, plus lit events / settlements for the current week. Completions count in the week of the signal or complete date. “New” marks items created since Monday noon."
-                      : "All open commitments (any original week), plus items completed in the current week. Confirmations count on the Slack/signal date, not the day you click Confirm. “New” marks items created since Monday noon."
+                      ? "Open commitments from any week, plus lit events / settlements for the current week, and backlog items whose expected date falls this week. Completions count in the week of the signal or complete date. “New” marks items created since Monday noon of this week."
+                      : "All open commitments (any original week), plus items completed in the current week, and backlog items expected this week. Confirmations count on the Slack/signal date, not the day you click Confirm. “New” marks items created since Monday noon of this week."
                     : isCommittedFutureWeek
                       ? "Planning ahead: everything still open from this week carries over automatically (marked Carryover) and drops off once it's marked complete, plus items committed to next week or expected in it. Nothing counts until the week starts."
-                      : "Items committed for this week, plus items completed in this week. Scorecard and In progress stay on the current week. “New” marks items created since Monday noon."}
+                      : "Items committed for this week, plus items completed in this week and backlog items expected in this week. Scorecard and In progress stay on the current week. “New” marks items created since Monday noon of the week you’re viewing."}
                 </CardDescription>
               </div>
               {committedWeekNav}
@@ -1807,8 +1845,8 @@ export function MyWorkView({
               <CardTitle>In progress for future weeks</CardTitle>
               <CardDescription>
                 {boardBuckets && isAttorney
-                  ? "Lit events on the DocketFlow calendar for the next two weeks (week +1 and +2). “New” marks items created since Monday noon."
-                  : "Full backlog of active work that will not finish this week. Add new items on Identify Work. “New” marks items created since Monday noon."}
+                  ? "Lit events on the DocketFlow calendar for the next two weeks (week +1 and +2), excluding anything already expected this week (those sit under Committed). “New” uses Monday noon of the week you’re viewing."
+                  : "Active work whose expected completion is after this week. Items expected this week move up to Committed automatically. “New” uses Monday noon of the week you’re viewing."}
               </CardDescription>
             </CardHeader>
             <CardContent className="overflow-x-auto">{renderWorkTable(backlog, "backlog")}</CardContent>

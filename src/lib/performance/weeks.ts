@@ -226,3 +226,20 @@ export function isCreatedSinceLastMondayNoon(createdAt: unknown, now: Date = new
   if (!Number.isFinite(ms)) return false;
   return ms >= lastMondayNoonCt(now).getTime();
 }
+
+/** Monday noon America/Chicago for a board week start (YYYY-MM-DD Monday). */
+export function mondayNoonCtForWeek(weekStartYmd: string): Date {
+  return chicagoWallTimeToUtcDate(weekStartYmd, 12, 0);
+}
+
+/**
+ * New vs Carryover for a selected board week: created at/after that week's Monday noon CT.
+ * Pass the Monday of the week being viewed (not always "today").
+ */
+export function isCreatedSinceWeekMondayNoon(createdAt: unknown, weekStartYmd: string): boolean {
+  const text = asDateText(createdAt);
+  if (!text) return false;
+  const ms = Date.parse(text);
+  if (!Number.isFinite(ms)) return false;
+  return ms >= mondayNoonCtForWeek(weekStartYmd).getTime();
+}

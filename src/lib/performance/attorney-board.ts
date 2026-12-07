@@ -51,6 +51,40 @@ function committedDeliverableIdsForWeek(commitments: PerformanceCommitment[], we
   );
 }
 
+function expectedCompletionYmd(d: PerformanceDeliverable) {
+  return asYmdPrefix(d.requestedCompletionDate) ?? asYmdPrefix(d.plannedDate);
+}
+
+/**
+ * Open backlog rows with expected completion in this week belong on Committed,
+ * not In progress — matches the board UI promotion.
+ */
+function promoteExpectedInWeekToCommitted(
+  committed: PerformanceDeliverable[],
+  backlog: PerformanceDeliverable[],
+  weekStart: string,
+  historic: boolean,
+) {
+  if (historic) return { committed, backlog };
+  const committedIds = new Set(committed.map((d) => d.id));
+  const keepBacklog: PerformanceDeliverable[] = [];
+  for (const d of backlog) {
+    // HOLD placeholders stay in In progress — never auto-promote to Committed.
+    if (titleLooksLikeHold(d.documentLabel) || titleLooksLikeHold(d.identityLabel)) {
+      keepBacklog.push(d);
+      continue;
+    }
+    const day = expectedCompletionYmd(d);
+    if (day && isDateInWeek(day, weekStart) && !committedIds.has(d.id)) {
+      committed.push(d);
+      committedIds.add(d.id);
+    } else {
+      keepBacklog.push(d);
+    }
+  }
+  return { committed, backlog: keepBacklog };
+}
+
 function viewingHistoricWeek(weekStart: string, currentWeekStart?: string | null) {
   return Boolean(currentWeekStart && weekStart < currentWeekStart);
 }
@@ -491,10 +525,11 @@ export function buildAttorneyBoardBuckets(input: {
     return sortByExpectedCompletion(a, b);
   };
 
+  const promoted = promoteExpectedInWeekToCommitted(committed, backlog, input.weekStart, historic);
   return {
     finished: dedupeById(finished).sort(sortFinished),
-    committed: dedupeById(committed).sort(sortCommitted),
-    backlog: dedupeById(backlog).sort(sortByExpectedCompletion),
+    committed: dedupeById(promoted.committed).sort(sortCommitted),
+    backlog: dedupeById(promoted.backlog).sort(sortByExpectedCompletion),
   };
 }
 
@@ -623,10 +658,11 @@ export function buildParalegalBoardBuckets(input: {
     return sortByExpectedCompletion(a, b);
   };
 
+  const promoted = promoteExpectedInWeekToCommitted(committed, backlog, input.weekStart, historic);
   return {
     finished: dedupeById(finished).sort(sortFinished),
-    committed: dedupeById(committed).sort(sortCommitted),
-    backlog: dedupeById(backlog).sort(sortByExpectedCompletion),
+    committed: dedupeById(promoted.committed).sort(sortCommitted),
+    backlog: dedupeById(promoted.backlog).sort(sortByExpectedCompletion),
   };
 }
 

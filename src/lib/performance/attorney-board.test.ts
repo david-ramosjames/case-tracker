@@ -471,6 +471,46 @@ describe("buildAttorneyBoardBuckets", () => {
     assert.equal(buckets.backlog.length, 0);
   });
 
+  it("moves backlog items expected this week into Committed", () => {
+    const weekStart = "2026-12-07";
+    const lastWeekStart = "2026-11-30";
+    const personId = "para-1";
+    const expectedThisWeek: PerformanceDeliverable = {
+      ...doneLit({ id: "d-expected-now", completedAt: null as unknown as string }),
+      deliverableType: "demand_sent",
+      workflowStatus: "backlog",
+      completedAt: null,
+      requestedCompletionDate: "2026-12-10",
+      plannedDate: "2026-12-10",
+      docketEventId: null,
+      assigneeUserId: personId,
+      attorneyUserId: "atty",
+    };
+    const expectedLater: PerformanceDeliverable = {
+      ...doneLit({ id: "d-expected-later", completedAt: null as unknown as string }),
+      deliverableType: "lawsuit_filed",
+      workflowStatus: "backlog",
+      completedAt: null,
+      requestedCompletionDate: "2026-12-20",
+      plannedDate: "2026-12-20",
+      docketEventId: null,
+      assigneeUserId: personId,
+      attorneyUserId: "atty",
+    };
+    const buckets = buildParalegalBoardBuckets({
+      weekStart,
+      lastWeekStart,
+      personId,
+      deliverables: [expectedThisWeek, expectedLater],
+      commitments: [],
+      records: [],
+      eventsByCaseId: {},
+    });
+    assert.equal(buckets.committed.some((r) => r.id === "d-expected-now"), true);
+    assert.equal(buckets.backlog.some((r) => r.id === "d-expected-now"), false);
+    assert.equal(buckets.backlog.some((r) => r.id === "d-expected-later"), true);
+  });
+
   it("accepts Date createdAt from DocketFlow without throwing", () => {
     const weekStart = "2026-11-16";
     const lastWeekStart = "2026-11-09";
