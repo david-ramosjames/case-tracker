@@ -71,9 +71,18 @@ const ATTORNEY_LIT_METRIC_KEYS = new Set<keyof PairWeekCounts>([
   "hearing",
 ]);
 
+/** Paralegal board metrics — credit the paralegal's seat even when the case attorney differs. */
+const PARALEGAL_METRIC_KEYS = new Set<keyof PairWeekCounts>([
+  "demand_sent",
+  "lawsuit_filed",
+  "discovery_responses",
+  "lit_event_scheduled",
+  "trial_scheduled",
+]);
+
 /**
  * Attribute a completion to a pair only when both attorney and paralegal match.
- * Unmatched completions are excluded from pair cells (still visible on personal tabs).
+ * Used for closings; role-specific metrics seat by attorney or paralegal alone.
  */
 export function findMatchingPair(
   pairs: PerformancePair[],
@@ -96,6 +105,15 @@ export function findAttorneySeatPair(
 ): PerformancePair | null {
   if (!attorneyContactId) return null;
   return pairs.find((pair) => pair.attorneyContactId === attorneyContactId) ?? null;
+}
+
+/** Paralegal metrics: seat by paralegal only (matches personal paralegal boards). */
+export function findParalegalSeatPair(
+  pairs: PerformancePair[],
+  paralegalContactId: string | null,
+): PerformancePair | null {
+  if (!paralegalContactId) return null;
+  return pairs.find((pair) => pair.paralegalContactId === paralegalContactId) ?? null;
 }
 
 function findMatchingWeekPair(
@@ -124,6 +142,16 @@ function findAttorneySeatWeekPair(
   );
 }
 
+function findParalegalSeatWeekPair(
+  pairs: PerformanceWeekPair[],
+  paralegalContactId: string | null,
+): PerformanceWeekPair | null {
+  if (!paralegalContactId) return null;
+  return (
+    pairs.find((pair) => !pair.isVacant && pair.paralegalContactId === paralegalContactId) ?? null
+  );
+}
+
 function pairForDeliverableMetric(
   pairs: PerformancePair[],
   item: PerformanceDeliverable,
@@ -131,6 +159,9 @@ function pairForDeliverableMetric(
 ): PerformancePair | null {
   if (ATTORNEY_LIT_METRIC_KEYS.has(metric)) {
     return findAttorneySeatPair(pairs, item.attorneyUserId);
+  }
+  if (PARALEGAL_METRIC_KEYS.has(metric)) {
+    return findParalegalSeatPair(pairs, item.assigneeUserId);
   }
   return findMatchingPair(pairs, item.attorneyUserId, item.assigneeUserId);
 }
@@ -142,6 +173,9 @@ function weekPairForDeliverableMetric(
 ): PerformanceWeekPair | null {
   if (ATTORNEY_LIT_METRIC_KEYS.has(metric)) {
     return findAttorneySeatWeekPair(pairs, item.attorneyUserId);
+  }
+  if (PARALEGAL_METRIC_KEYS.has(metric)) {
+    return findParalegalSeatWeekPair(pairs, item.assigneeUserId);
   }
   return findMatchingWeekPair(pairs, item.attorneyUserId, item.assigneeUserId);
 }

@@ -6,6 +6,7 @@ import {
   buildWeekSeatRollup,
   findAttorneySeatPair,
   findMatchingPair,
+  findParalegalSeatPair,
 } from "@/lib/performance/pair-rollup";
 import { pairsActiveOn } from "@/lib/performance/pairs";
 import { type PerformanceDeliverable, type PerformancePair } from "@/lib/performance/types";
@@ -79,13 +80,14 @@ describe("performance pairs effective dating", () => {
 });
 
 describe("pair week rollup", () => {
-  it("counts only completions matching both attorney and paralegal", () => {
+  it("credits paralegal metrics to the paralegal seat even when attorney differs", () => {
     const pairs = [pair({ id: "p1" }), pair({ id: "p2", attorneyContactId: "att-2", paralegalContactId: "par-2" })];
     const deliverables = [
       done({ id: "d1", deliverableType: "demand_sent" }),
       done({ id: "d2", deliverableType: "lawsuit_filed" }),
       done({ id: "d3", deliverableType: "discovery_responses" }),
       done({ id: "d4", deliverableType: "lit_event_scheduled" }),
+      // Same paralegal, different attorney — still counts on Adrian's seat.
       done({
         id: "d5",
         deliverableType: "demand_sent",
@@ -114,7 +116,7 @@ describe("pair week rollup", () => {
     assert.equal(rows.length, 2);
     const adrian = rows.find((r) => r.pairId === "p1")!;
     assert.equal(adrian.label, "Jesus / Adrian");
-    assert.equal(adrian.counts.demand_sent, 1);
+    assert.equal(adrian.counts.demand_sent, 2);
     assert.equal(adrian.counts.lawsuit_filed, 1);
     assert.equal(adrian.counts.discovery_responses, 1);
     assert.equal(adrian.counts.lit_event_scheduled, 1);
@@ -193,7 +195,7 @@ describe("pair week rollup", () => {
         assigneeUserId: "par-jorge",
         completedAt: "2026-12-04T17:00:00Z",
       }),
-      // Paralegal metric still requires both sides of the seat.
+      // Paralegal with no seat in this week — demand is not forced onto Ryan's pair.
       done({
         id: "demand-mismatch",
         deliverableType: "demand_sent",
@@ -222,6 +224,61 @@ describe("pair week rollup", () => {
     assert.equal(mike.counts.deposition, 1);
     assert.equal(mike.counts.hearing, 1);
     assert.equal(mike.attorneyLitTotal, 2);
+  });
+
+  it("credits paralegal board metrics to the paralegal seat when case attorney differs", () => {
+    const pairs = [
+      pair({ id: "adrian-jesus", attorneyContactId: "att-jesus", paralegalContactId: "par-adrian" }),
+      pair({ id: "aivet-ryan", attorneyContactId: "att-ryan", paralegalContactId: "par-aivet" }),
+      pair({ id: "jorge-erin", attorneyContactId: "att-erin", paralegalContactId: "par-jorge" }),
+    ];
+    const deliverables = [
+      done({
+        id: "adrian-disc-ryan-case",
+        deliverableType: "discovery_responses",
+        attorneyUserId: "att-ryan",
+        assigneeUserId: "par-adrian",
+        completedAt: "2026-12-02T12:00:00Z",
+      }),
+      done({
+        id: "adrian-lit-ryan-case",
+        deliverableType: "lit_event_scheduled",
+        attorneyUserId: "att-ryan",
+        assigneeUserId: "par-adrian",
+        completedAt: "2026-12-02T13:00:00Z",
+      }),
+      done({
+        id: "aivet-lawsuit-mike-case",
+        deliverableType: "lawsuit_filed",
+        attorneyUserId: "att-mike",
+        assigneeUserId: "par-aivet",
+        completedAt: "2026-12-03T12:00:00Z",
+      }),
+      done({
+        id: "jorge-demand-ryan-case",
+        deliverableType: "demand_sent",
+        attorneyUserId: "att-ryan",
+        assigneeUserId: "par-jorge",
+        completedAt: "2026-12-04T12:00:00Z",
+      }),
+    ];
+    const rows = buildPairWeekRollup({
+      weekStart: "2026-11-30",
+      pairs,
+      deliverables,
+      nameById: new Map([
+        ["att-jesus", "Jesus"],
+        ["par-adrian", "Adrian"],
+        ["att-ryan", "Ryan"],
+        ["par-aivet", "Aivet"],
+        ["att-erin", "Erin"],
+        ["par-jorge", "Jorge"],
+      ]),
+    });
+    assert.equal(rows.find((r) => r.pairId === "adrian-jesus")!.counts.discovery_responses, 1);
+    assert.equal(rows.find((r) => r.pairId === "adrian-jesus")!.counts.lit_event_scheduled, 1);
+    assert.equal(rows.find((r) => r.pairId === "aivet-ryan")!.counts.lawsuit_filed, 1);
+    assert.equal(rows.find((r) => r.pairId === "jorge-erin")!.counts.demand_sent, 1);
   });
 
   it("week seats credit attorney lit by attorney even when import metrics are absent", () => {
@@ -267,6 +324,8 @@ describe("pair week rollup", () => {
     assert.equal(findMatchingPair(pairs, "att-9", "par-1"), null);
     assert.equal(findAttorneySeatPair(pairs, "att-1")?.id, "p1");
     assert.equal(findAttorneySeatPair(pairs, null), null);
+    assert.equal(findParalegalSeatPair(pairs, "par-1")?.id, "p1");
+    assert.equal(findParalegalSeatPair(pairs, null), null);
   });
 });
 
