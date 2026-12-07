@@ -42,6 +42,24 @@ function writeDismissedIds(personId: string, ids: Set<string>) {
   window.localStorage.setItem(dismissStorageKey(personId), JSON.stringify([...ids]));
 }
 
+/**
+ * Lit event confirms say which thing is being confirmed:
+ * - Scheduled = the event was put on the calendar (created this week)
+ * - Completed = the deposition / mediation / hearing / trial actually happened
+ */
+function confirmActionLabel(candidate: AutoProgressCandidate): string {
+  if (candidate.deliverableType === "lit_event_scheduled") return "Confirm scheduled";
+  if (
+    candidate.deliverableType === "deposition" ||
+    candidate.deliverableType === "mediation" ||
+    candidate.deliverableType === "hearing" ||
+    candidate.deliverableType === "hearing_trial"
+  ) {
+    return "Confirm completed";
+  }
+  return "Confirm complete";
+}
+
 function evidenceLinkLabel(candidate: AutoProgressCandidate) {
   if (candidate.evidenceSource === "slack") return "Slack post ↗";
   if (candidate.evidenceSource === "docketflow") return "DocketFlow ↗";
@@ -215,7 +233,8 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
         <div>
           <CardTitle>Weekly goal progress</CardTitle>
           <CardDescription>
-            Confirm rows are status / completion signals ready to count. Early signal rows are Slack
+            Confirm scheduled = the event was put on the calendar this week. Confirm completed = the
+            deposition / mediation / hearing / trial actually happened. Early signal rows are Slack
             notes that something may be coming (not a case status change yet) — Dismiss removes them
             from this list. Unconfirmed items from recent weeks stay here until Confirm or Dismiss.
           </CardDescription>
@@ -265,7 +284,7 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                   {canConfirm ? (
-                    <Badge variant="success">Confirm</Badge>
+                    <Badge variant="success">{confirmActionLabel(candidate)}</Badge>
                   ) : isPretrial ? (
                     <Badge variant="outline" className="border-slate-400 bg-slate-100 text-slate-900">
                       Pre-trial · doesn’t count
@@ -316,7 +335,7 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
               <div className="flex shrink-0 flex-wrap gap-2">
                 {canConfirm ? (
                   <Button size="sm" disabled={busy} onClick={() => void confirm(candidate)}>
-                    Confirm complete
+                    {confirmActionLabel(candidate)}
                   </Button>
                 ) : null}
                 <Button

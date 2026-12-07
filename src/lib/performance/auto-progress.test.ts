@@ -999,6 +999,63 @@ describe("auto-progress", () => {
     assert.equal(candidates.filter((c) => c.kind === "lit_scheduled").length, 0);
   });
 
+  it("does not re-offer a scheduling already credited by an imported done row linked to a different event", () => {
+    const makeEvent = (id: string, title: string, eventKind: string, createdAt: string): DocketFlowScheduledEvent => ({
+      id,
+      caseId: "c1",
+      title,
+      date: "2026-12-22",
+      deadlineEndDate: null,
+      startDateTime: null,
+      endDateTime: null,
+      category: null,
+      eventKind,
+      scheduleKind: "meeting",
+      included: true,
+      completed: false,
+      calendarOrigin: "docketflow",
+      createdAt,
+    });
+    // Sheet-imported "Mediation" credit was linked to the Deposition DF event by mistake.
+    const importedMediation = deliverable({
+      id: "d-import-med",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "done",
+      hearingType: "mediation",
+      docketEventId: "ev-depo",
+      completedAt: "2026-11-30T18:00:00.000Z",
+    });
+    const record = {
+      shared: { id: "c1", caseNumber: "1431", clientName: "Client", attorneyId: "atty", paralegalId: "para" },
+      tracker: {
+        caseStage: "Lit",
+        result: { settlementDate: null, disburseDate: null },
+        disbursements: [],
+        closedAt: null,
+        detectedStageSignals: [],
+      },
+    } as unknown as CaseRecord;
+
+    const { candidates } = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-11-30",
+      records: [record],
+      deliverables: [importedMediation],
+      commitments: [],
+      eventsByCaseId: {
+        c1: [
+          makeEvent("ev-depo", "Deposition of P's - JZ", "other_event", "2026-12-01T16:00:00.000Z"),
+          makeEvent("ev-med", "Mediation with Nadia Bettac via zoom - JZ", "mediation_session", "2026-12-05T01:00:00.000Z"),
+        ],
+      },
+    });
+
+    const scheduled = candidates.filter((c) => c.kind === "lit_scheduled");
+    // The mediation is already credited; only the deposition (a different event) is still offered.
+    assert.equal(scheduled.some((c) => c.docketEventId === "ev-med"), false);
+  });
+
   it("parses DocketFlow epoch-ms createdAt for scheduling credit", () => {
     const event: DocketFlowScheduledEvent = {
       id: "ev-epoch",

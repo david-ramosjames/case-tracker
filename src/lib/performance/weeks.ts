@@ -205,17 +205,17 @@ export function priorWeekEndBeforeMondayNoon(now: Date = new Date()): string | n
 }
 
 /**
- * Completion timestamp to store. Before Monday noon CT, anything dated in the current week
- * is attributed to the week that just ended (Sunday 12:00 CT), so late-Monday confirms count
- * toward last week's scorecard. After noon, the requested/now timestamp is used as-is.
+ * Completion timestamp to store.
+ * - An explicit date (when the event happened / was scheduled) always wins — credit goes to
+ *   that date no matter when someone clicks Confirm.
+ * - With no date, "now" is used, except before Monday noon CT, when it is attributed to the
+ *   week that just ended (Sunday 12:00 CT) so morning-of-the-meeting clicks count last week.
  */
 export function resolveCompletionIso(requested: string | null | undefined, now: Date = new Date()): string {
-  const iso = requested?.trim() || now.toISOString();
+  const explicit = requested?.trim();
+  if (explicit) return explicit;
   const priorSunday = priorWeekEndBeforeMondayNoon(now);
-  if (!priorSunday) return iso;
-  const day = asYmdPrefix(iso);
-  if (day && day > priorSunday) return `${priorSunday}T18:00:00.000Z`;
-  return iso;
+  return priorSunday ? `${priorSunday}T18:00:00.000Z` : now.toISOString();
 }
 
 /** True when `createdAt` is at/after the last Monday noon CT cutoff. */

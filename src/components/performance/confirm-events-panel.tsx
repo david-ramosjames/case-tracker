@@ -39,6 +39,8 @@ export function ConfirmEventsPanel({ rows }: { rows: ConfirmEventRow[] }) {
           outcome,
           attorneyUserId: row.attorneyUserId,
           assigneeUserId: row.assigneeUserId,
+          // Credit the day the event actually happened, not the day Completed is clicked.
+          completedAt: outcome === "completed" && row.event.date ? `${row.event.date.slice(0, 10)}T18:00:00.000Z` : null,
         }),
       });
       const body = (await res.json()) as { error?: string };

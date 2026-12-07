@@ -7,13 +7,14 @@ describe("resolveCompletionIso (Monday noon cutoff)", () => {
   const mondayMorning = new Date("2026-12-07T14:00:00.000Z");
   const mondayAfterNoon = new Date("2026-12-07T19:00:00.000Z");
 
-  it("attributes Monday-before-noon confirmations to last week", () => {
+  it("attributes undated Monday-before-noon completions to last week", () => {
     assert.equal(resolveCompletionIso(null, mondayMorning), "2026-12-06T18:00:00.000Z");
-    assert.equal(resolveCompletionIso("2026-12-07T18:00:00.000Z", mondayMorning), "2026-12-06T18:00:00.000Z");
   });
 
-  it("keeps prior-week dates as requested", () => {
+  it("always credits the explicit date the event happened, whenever Confirm is clicked", () => {
     assert.equal(resolveCompletionIso("2026-12-03T18:00:00.000Z", mondayMorning), "2026-12-03T18:00:00.000Z");
+    assert.equal(resolveCompletionIso("2026-12-03T18:00:00.000Z", mondayAfterNoon), "2026-12-03T18:00:00.000Z");
+    assert.equal(resolveCompletionIso("2026-12-07T18:00:00.000Z", mondayMorning), "2026-12-07T18:00:00.000Z");
   });
 
   it("counts after Monday noon toward the current week", () => {

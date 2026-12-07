@@ -36,6 +36,8 @@ export async function POST(request: Request) {
       outcome: "completed" | "canceled" | "rescheduled";
       attorneyUserId?: string | null;
       assigneeUserId?: string | null;
+      /** When the event actually happened (defaults to now). */
+      completedAt?: string | null;
     };
 
     if (!body.caseId || !body.docketEventId || !body.outcome) {
@@ -75,6 +77,7 @@ export async function POST(request: Request) {
         deliverableId: deliverable.id,
         completionSource: "confirmed_event",
         actorUserId: contact?.id,
+        completedAt: body.completedAt,
       });
     } else if (body.outcome === "canceled") {
       const client = await createPerformanceClient();

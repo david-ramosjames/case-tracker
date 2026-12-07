@@ -1,6 +1,6 @@
 import { getDocketFlowCaseUrl } from "@/lib/docketflow/links";
 import { titleLooksLikeHold, titleLooksLikePretrial } from "@/lib/performance/hold-events";
-import { asYmdPrefix, weekEndFromStart } from "@/lib/performance/weeks";
+import { asYmdPrefix, weekEndFromStart, weekStartMondayCt } from "@/lib/performance/weeks";
 import {
   type PerformanceCommitment,
   type PerformanceDeliverable,
@@ -388,6 +388,57 @@ function matchDeliverable(input: {
   return caseMatches[0] ?? null;
 }
 
+function weekOfYmd(value: unknown): string | null {
+  const ymd = asYmdPrefix(value);
+  return ymd ? weekStartMondayCt(new Date(`${ymd}T18:00:00.000Z`)) : null;
+}
+
+/**
+ * A done Schedule Lit Event row that isn't tied to any matching DocketFlow event (imported from
+ * the goals sheet, or linked to a different kind of event) still accounts for ONE event of the
+ * same kind created that same week. Returns the indexes of `groups` it already covers, so the
+ * same scheduling is never offered for Confirm a second time.
+ */
+function groupsAlreadyCreditedByDoneRows(input: {
+  groups: DocketFlowScheduledEvent[][];
+  deliverables: PerformanceDeliverable[];
+  caseId: string | null;
+  caseNumber: string;
+}): Set<number> {
+  const consumed = new Set<number>();
+  const kindOfGroup = (g: DocketFlowScheduledEvent[]) => classifyLitEventKind(g[0]?.title, g[0]?.eventKind);
+  const groupIndexByEventId = new Map<string, number>();
+  input.groups.forEach((g, i) => g.forEach((e) => groupIndexByEventId.set(e.id, i)));
+
+  const doneRows = input.deliverables.filter(
+    (d) =>
+      d.workflowStatus === "done" &&
+      d.deliverableType === "lit_event_scheduled" &&
+      ((input.caseId && d.caseId === input.caseId) ||
+        d.caseNumber.toLowerCase() === input.caseNumber.toLowerCase()),
+  );
+  for (const d of doneRows) {
+    const rowKind = (d.hearingType ?? "").trim().toLowerCase();
+    const doneWeek = weekOfYmd(d.completedAt);
+    if (!rowKind || !doneWeek) continue;
+    const linkedId =
+      d.docketEventId ?? (d.identityKey?.startsWith("docket:") ? d.identityKey.slice("docket:".length) : null);
+    const linkedIndex = linkedId ? groupIndexByEventId.get(linkedId) : undefined;
+    // Properly linked to an event of the same kind: the docket:<id> key already handles it.
+    if (linkedIndex !== undefined) {
+      const linkedKind = kindOfGroup(input.groups[linkedIndex]);
+      if (!linkedKind || linkedKind === rowKind) continue;
+    }
+    const index = input.groups.findIndex((g, i) => {
+      if (consumed.has(i) || titleLooksLikeHold(g[0]?.title)) return false;
+      if (kindOfGroup(g) !== rowKind) return false;
+      return weekOfYmd(g.map((e) => e.createdAt).find(Boolean)) === doneWeek;
+    });
+    if (index >= 0) consumed.add(index);
+  }
+  return consumed;
+}
+
 function settlementDateFor(record: CaseRecord) {
   return (
     record.tracker.result.settlementDate ??
@@ -715,7 +766,17 @@ export function buildAutoProgress(input: {
         (e) =>
           isLitigationCalendarEvent(e) && e.included && e.calendarOrigin !== "google_ics_mirror",
       );
-      for (const groupEvents of groupLitEventsPerEvent(paralegalLitEvents)) {
+      const litGroups = groupLitEventsPerEvent(paralegalLitEvents);
+      const consumedGroups = groupsAlreadyCreditedByDoneRows({
+        groups: litGroups,
+        deliverables: input.deliverables,
+        caseId: record.shared.id,
+        caseNumber: record.shared.caseNumber,
+      });
+      for (const [groupIndex, groupEvents] of litGroups.entries()) {
+        // Already credited by a done Schedule Lit row that isn't linked to this DF event
+        // (e.g. imported from the goals sheet) — counts once, so don't offer it again.
+        if (consumedGroups.has(groupIndex)) continue;
         // Scheduling credit requires DocketFlow created_at in the week (not event date).
         const event = groupEvents.find((e) => {
           const day = asYmdPrefix(e.createdAt) || "";

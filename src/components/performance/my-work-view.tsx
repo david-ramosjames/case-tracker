@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
+import { ColumnMultiFilter } from "@/components/ui/column-filter";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   ATTORNEY_IDENTIFY_CATEGORIES,
@@ -345,7 +345,7 @@ export function MyWorkView({
     Partial<Record<"thisWeek" | "backlog", { key: BoardColKey; dir: "asc" | "desc" }>>
   >({});
   const [boardFilter, setBoardFilter] = useState<
-    Partial<Record<"thisWeek" | "backlog", Partial<Record<BoardColKey, string>>>>
+    Partial<Record<"thisWeek" | "backlog", Partial<Record<BoardColKey, string[]>>>>
   >({});
 
   // PersonSwitcher uses client navigation; remount isn't guaranteed — reset board when person changes.
@@ -995,12 +995,22 @@ export function MyWorkView({
     setError(null);
     try {
       const commitment = commitmentByDeliverable.get(id);
+      // Lit events that already happened credit the day they occurred, not the day of this click.
+      const target = deliverables.find((x) => x.id === id);
+      const eventDay = target ? expectedCompletionYmd(target) : null;
+      const isLitAttendance =
+        target?.deliverableType === "deposition" ||
+        target?.deliverableType === "mediation" ||
+        target?.deliverableType === "hearing" ||
+        target?.deliverableType === "hearing_trial";
+      const creditAt =
+        isLitAttendance && eventDay && eventDay <= chicagoTodayYmd() ? `${eventDay}T18:00:00.000Z` : null;
       const res = await fetch(`/api/performance/deliverables/${id}/complete`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           commitmentId: commitment?.id ?? null,
-          completedAt: null,
+          completedAt: creditAt,
         }),
       });
       const body = (await res.json()) as { deliverable?: PerformanceDeliverable; error?: string };
@@ -1069,10 +1079,10 @@ export function MyWorkView({
       });
     }
 
-    function setFilter(key: BoardColKey, value: string) {
+    function setFilter(key: BoardColKey, values: string[]) {
       setBoardFilter((prev) => ({
         ...prev,
-        [mode]: { ...(prev[mode] ?? {}), [key]: value },
+        [mode]: { ...(prev[mode] ?? {}), [key]: values },
       }));
     }
 
@@ -1109,9 +1119,10 @@ export function MyWorkView({
     }
 
     const filtered = (rows ?? []).filter((d) =>
-      (Object.entries(filters) as Array<[BoardColKey, string | undefined]>).every(([key, value]) => {
-        if (!value?.trim()) return true;
-        return cellValue(d, key).trim() === value.trim();
+      (Object.entries(filters) as Array<[BoardColKey, string[] | undefined]>).every(([key, values]) => {
+        if (!values || values.length === 0) return true;
+        const cell = cellValue(d, key).trim();
+        return values.some((value) => value.trim() === cell);
       }),
     );
 
@@ -1169,7 +1180,7 @@ export function MyWorkView({
       const active = sort?.key === col;
       const Icon = !active ? ArrowUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown;
       const options = filterOptions[col] ?? [];
-      const selected = filters[col] ?? "";
+      const selected = filters[col] ?? [];
       return (
         <TableHead className={cn("h-auto align-top", className)}>
           <div className="flex flex-col gap-1">
@@ -1181,29 +1192,12 @@ export function MyWorkView({
               <span className="min-w-0 leading-tight">{label}</span>
               <Icon className="mt-0.5 h-3 w-3 shrink-0 opacity-60" aria-hidden />
             </button>
-            <div className="relative min-w-0">
-              <Select
-                className={cn(
-                  "h-7 w-full min-w-0 appearance-none truncate py-0 pl-1.5 pr-5 text-[11px] font-normal normal-case tracking-normal",
-                  !selected && "text-muted-foreground",
-                )}
-                value={selected}
-                onChange={(e) => setFilter(col, e.target.value)}
-                onClick={(e) => e.stopPropagation()}
-                aria-label={`Filter ${label}`}
-              >
-                <option value="">All</option>
-                {options.map((option) => (
-                  <option key={option} value={option}>
-                    {option.length > 48 ? `${option.slice(0, 45)}…` : option}
-                  </option>
-                ))}
-              </Select>
-              <ChevronDown
-                className="pointer-events-none absolute right-1 top-1/2 h-3 w-3 -translate-y-1/2 text-slate-500"
-                aria-hidden
-              />
-            </div>
+            <ColumnMultiFilter
+              label={label}
+              options={options}
+              selected={selected}
+              onChange={(values) => setFilter(col, values)}
+            />
           </div>
         </TableHead>
       );
@@ -1215,18 +1209,18 @@ export function MyWorkView({
           <TableHeader>
             <TableRow>
               {/* Fixed rem widths on compact cols; Notes has no width so it takes the leftover page room. */}
-              <SortHead col="paralegal" label="Paralegal" className="w-[7rem]" />
-              <SortHead col="attorney" label="Attorney" className="w-[7.5rem]" />
-              <SortHead col="freshness" label="Origin" className="w-[6.25rem]" />
-              <SortHead col="category" label="Category" className="w-[12.5rem]" />
-              {showTypeCol ? <SortHead col="type" label="Type" className="w-[6.5rem]" /> : null}
-              {showSubtypeCol ? <SortHead col="subtype" label="Subtype" className="w-[6.5rem]" /> : null}
-              <SortHead col="caseNumber" label="Case #" className="w-[4.25rem]" />
-              <SortHead col="client" label="Client" className="w-[8rem]" />
-              <SortHead col="started" label="Days" className="w-[3.25rem]" />
-              <SortHead col="expectedCompletion" label="Expected" className="w-[5.25rem]" />
-              <SortHead col="status" label="Status" className="w-[5.5rem]" />
-              <SortHead col="notes" label="Notes" className="min-w-[14rem]" />
+              {SortHead({ col: "paralegal", label: "Paralegal", className: "w-[7rem]" })}
+              {SortHead({ col: "attorney", label: "Attorney", className: "w-[7.5rem]" })}
+              {SortHead({ col: "freshness", label: "Origin", className: "w-[6.25rem]" })}
+              {SortHead({ col: "category", label: "Category", className: "w-[12.5rem]" })}
+              {showTypeCol ? SortHead({ col: "type", label: "Type", className: "w-[6.5rem]" }) : null}
+              {showSubtypeCol ? SortHead({ col: "subtype", label: "Subtype", className: "w-[6.5rem]" }) : null}
+              {SortHead({ col: "caseNumber", label: "Case #", className: "w-[4.25rem]" })}
+              {SortHead({ col: "client", label: "Client", className: "w-[8rem]" })}
+              {SortHead({ col: "started", label: "Days", className: "w-[3.25rem]" })}
+              {SortHead({ col: "expectedCompletion", label: "Expected", className: "w-[5.25rem]" })}
+              {SortHead({ col: "status", label: "Status", className: "w-[5.5rem]" })}
+              {SortHead({ col: "notes", label: "Notes", className: "min-w-[14rem]" })}
               <TableHead className="h-auto w-[5.75rem] align-top" />
             </TableRow>
           </TableHeader>
