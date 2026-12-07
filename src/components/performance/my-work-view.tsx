@@ -166,6 +166,37 @@ function boardCategoryLabel(type: PerformanceDeliverableType) {
   return DELIVERABLE_TYPE_LABELS[type] ?? type;
 }
 
+/**
+ * Category bubble colors (match the planning spreadsheet): Schedule Lit Event yellow,
+ * Lawsuit purple, Discovery orange, Demand blue, ASO gray, Trial gray, Disbursement green,
+ * Settlement rose, Completed Lit Event teal.
+ */
+function boardCategoryBubbleClass(type: PerformanceDeliverableType): string {
+  switch (type) {
+    case "lit_event_scheduled":
+      return "border-yellow-500 bg-yellow-100 text-yellow-950";
+    case "lawsuit_filed":
+      return "border-purple-500 bg-purple-100 text-purple-950";
+    case "discovery_responses":
+      return "border-orange-500 bg-orange-100 text-orange-950";
+    case "demand_sent":
+      return "border-blue-500 bg-blue-100 text-blue-950";
+    case "aso":
+    case "hearing_trial":
+      return "border-slate-400 bg-slate-200 text-slate-900";
+    case "disbursement":
+      return "border-green-500 bg-green-100 text-green-950";
+    case "settlement":
+      return "border-rose-400 bg-rose-100 text-rose-950";
+    case "deposition":
+    case "mediation":
+    case "hearing":
+      return "border-teal-500 bg-teal-100 text-teal-950";
+    default:
+      return "border-slate-300 bg-white text-slate-700";
+  }
+}
+
 function boardTypeLabel(d: PerformanceDeliverable): string | null {
   if (d.deliverableType === "lit_event_scheduled") {
     return litEventKindLabel(d.hearingType) ?? (d.hearingType?.trim() || null);
@@ -458,6 +489,12 @@ export function MyWorkView({
         planned.set(d.id, d);
       }
     }
+    // DocketFlow lit events sit in "In progress for future weeks" until their week starts —
+    // anything expected in the week being viewed moves up into this table.
+    for (const d of boardBuckets?.backlog ?? []) {
+      if (!isOpenRow(d)) continue;
+      if (inWeek(expectedCompletionYmd(d), committedViewWeek)) planned.set(d.id, d);
+    }
     return {
       futureWeekRows: [...new Map([...planned, ...carryover]).values()],
       carryoverIds: new Set(carryover.keys()),
@@ -505,8 +542,12 @@ export function MyWorkView({
     const rows = boardBuckets
       ? boardBuckets.backlog
       : boardDeliverables.filter((d) => d.workflowStatus === "backlog");
-    return rows.filter((d) => !hiddenSyntheticIds.has(d.id)).sort(compareByExpectedCompletionDate);
-  }, [boardBuckets, boardDeliverables, hiddenSyntheticIds]);
+    // Rows that moved up into a future week's Committed table don't repeat here.
+    const movedUp = isCommittedFutureWeek ? new Set(futureWeekRows.map((d) => d.id)) : null;
+    return rows
+      .filter((d) => !hiddenSyntheticIds.has(d.id) && !movedUp?.has(d.id))
+      .sort(compareByExpectedCompletionDate);
+  }, [boardBuckets, boardDeliverables, hiddenSyntheticIds, isCommittedFutureWeek, futureWeekRows]);
 
   const identifyEntries = useMemo(() => {
     return boardDeliverables
@@ -1244,7 +1285,16 @@ export function MyWorkView({
                           HOLD
                         </Badge>
                       ) : null}
-                      <span className="truncate">{category}</span>
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "h-5 max-w-full justify-center truncate px-2 py-0 text-[11px] font-medium leading-none",
+                          boardCategoryBubbleClass(d.deliverableType),
+                          isDoneThisWeek && "opacity-60",
+                        )}
+                      >
+                        {category}
+                      </Badge>
                     </div>
                   </TableCell>
                   {showTypeCol ? (
