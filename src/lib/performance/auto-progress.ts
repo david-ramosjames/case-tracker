@@ -342,6 +342,58 @@ function openPlannedItems(deliverables: PerformanceDeliverable[]) {
   return deliverables.filter((d) => d.workflowStatus === "committed" || d.workflowStatus === "backlog");
 }
 
+/** Tokens too generic to identify which Schedule Lit row a DF title belongs to. */
+const LIT_MATCH_STOPWORDS = new Set([
+  "depo",
+  "deposition",
+  "mediation",
+  "hearing",
+  "trial",
+  "the",
+  "and",
+  "for",
+  "via",
+  "zoom",
+  "hold",
+  "new",
+  "deadline",
+  "provided",
+  "respond",
+  "pending",
+  "from",
+  "with",
+  "date",
+  "dates",
+  "sent",
+  "email",
+  "avail",
+  "availability",
+  "subpoena",
+  "corp",
+  "rep",
+  "representative",
+]);
+
+function significantLitTokens(text: string | null | undefined): Set<string> {
+  const tokens = (text ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((t) => t.length >= 3 && !LIT_MATCH_STOPWORDS.has(t));
+  return new Set(tokens);
+}
+
+function scheduleLitTitleOverlap(d: PerformanceDeliverable, eventTitle: string): number {
+  const planText = [d.documentLabel, d.notes, d.identityLabel, d.litPersonName].filter(Boolean).join(" ");
+  const planTokens = significantLitTokens(planText);
+  const eventTokens = significantLitTokens(eventTitle);
+  let score = 0;
+  for (const token of planTokens) {
+    if (eventTokens.has(token)) score += 1;
+  }
+  return score;
+}
+
 function matchDeliverable(input: {
   open: PerformanceDeliverable[];
   caseId: string | null;
@@ -357,6 +409,8 @@ function matchDeliverable(input: {
    * Prevents a Trial DF create from auto-completing an open Mediation on the same case.
    */
   litEventKind?: string | null;
+  /** DF event title — required to disambiguate multiple open same-kind Schedule Lit rows. */
+  eventTitle?: string | null;
 }) {
   const personMatch = (d: PerformanceDeliverable) =>
     input.role === "attorney" ? d.attorneyUserId === input.personId : d.assigneeUserId === input.personId;
@@ -384,11 +438,27 @@ function matchDeliverable(input: {
   const matchingScheduleLit =
     wantKind && input.types.includes("lit_event_scheduled") && input.types.length === 1;
   if (matchingScheduleLit) {
-    const kindMatch = caseMatches.find((d) => (d.hearingType ?? "").trim().toLowerCase() === wantKind);
-    if (kindMatch) return kindMatch;
+    const kindMatches = caseMatches.filter(
+      (d) => (d.hearingType ?? "").trim().toLowerCase() === wantKind,
+    );
     // Only fall back to rows with no Type set — never a differently typed Schedule Lit.
-    const untyped = caseMatches.find((d) => !(d.hearingType ?? "").trim());
-    return untyped ?? null;
+    const pool =
+      kindMatches.length > 0
+        ? kindMatches
+        : caseMatches.filter((d) => !(d.hearingType ?? "").trim());
+    if (pool.length === 0) return null;
+    // One open item of this kind — safe to auto-link (Trial vs Mediation already filtered).
+    if (pool.length === 1) return pool[0];
+    // Multiple depos/mediations on the same case: only auto-complete when the DF title
+    // uniquely overlaps a plan row (e.g. "Juan Mora"). Never grab the first row.
+    const eventTitle = input.eventTitle?.trim() || "";
+    if (!eventTitle) return null;
+    const ranked = pool
+      .map((d) => ({ d, score: scheduleLitTitleOverlap(d, eventTitle) }))
+      .sort((a, b) => b.score - a.score);
+    if (!ranked[0] || ranked[0].score <= 0) return null;
+    if (ranked[1] && ranked[1].score === ranked[0].score) return null;
+    return ranked[0].d;
   }
 
   return caseMatches[0] ?? null;
@@ -846,6 +916,7 @@ export function buildAutoProgress(input: {
             docketEventId: member.id,
             excludeIds: doneKeys,
             litEventKind: litKind,
+            eventTitle: member.title || event.title,
           });
           if (matched) break;
         }

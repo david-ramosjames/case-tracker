@@ -908,6 +908,149 @@ describe("auto-progress", () => {
     );
   });
 
+  it("does not auto-complete the first open deposition when multiple depos share a case", () => {
+    const early = deliverable({
+      id: "d-early",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "committed",
+      hearingType: "deposition",
+      caseNumber: "1108",
+      caseId: "c-1108",
+      documentLabel: "Depo - Brent Earlys - subpoena",
+      notes: "Depo - Brent Earlys - subpoena - New Deadline provided of 12/02 to respond [goals-import]",
+    });
+    const bonner = deliverable({
+      id: "d-bonner",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "committed",
+      hearingType: "deposition",
+      caseNumber: "1108",
+      caseId: "c-1108",
+      documentLabel: "Depo of Daniel Bonner",
+      notes: "Depo of Daniel Bonner [goals-import]",
+    });
+    const event: DocketFlowScheduledEvent = {
+      id: "ev-ps-depo",
+      caseId: "c-1108",
+      title: "P's Deposition (via Zoom) - RT",
+      date: "2026-12-15",
+      deadlineEndDate: null,
+      startDateTime: null,
+      endDateTime: null,
+      category: "Litigation",
+      eventKind: "other_event",
+      scheduleKind: "meeting",
+      included: true,
+      completed: false,
+      calendarOrigin: "docketflow",
+      createdAt: "2026-12-03T22:00:00.000Z",
+    };
+    const record = {
+      shared: {
+        id: "c-1108",
+        caseNumber: "1108",
+        clientName: "Daysha Russell",
+        attorneyId: "atty",
+        paralegalId: "para",
+      },
+      tracker: {
+        caseStage: "Lit",
+        result: { settlementDate: null, disburseDate: null },
+        disbursements: [],
+        closedAt: null,
+        detectedStageSignals: [],
+      },
+    } as unknown as CaseRecord;
+
+    const { autoCompletes, candidates } = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-11-30",
+      records: [record],
+      deliverables: [early, bonner],
+      commitments: [],
+      eventsByCaseId: { "c-1108": [event] },
+    });
+
+    assert.equal(autoCompletes.length, 0);
+    assert.equal(
+      candidates.some((c) => c.kind === "lit_scheduled" && c.docketEventId === "ev-ps-depo"),
+      true,
+    );
+  });
+
+  it("auto-completes the deposition whose plan title matches the DF event", () => {
+    const early = deliverable({
+      id: "d-early",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "committed",
+      hearingType: "deposition",
+      caseNumber: "1108",
+      caseId: "c-1108",
+      documentLabel: "Depo - Brent Earlys",
+      notes: "Depo - Brent Earlys [goals-import]",
+    });
+    const mora = deliverable({
+      id: "d-mora",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "committed",
+      hearingType: "deposition",
+      caseNumber: "1108",
+      caseId: "c-1108",
+      documentLabel: "Juan Mora Depo",
+      notes: "Juan Mora Depo [goals-import]",
+    });
+    const event: DocketFlowScheduledEvent = {
+      id: "ev-mora",
+      caseId: "c-1108",
+      title: "Depo of Juan Mora - RT",
+      date: "2026-12-20",
+      deadlineEndDate: null,
+      startDateTime: null,
+      endDateTime: null,
+      category: "Litigation",
+      eventKind: "other_event",
+      scheduleKind: "meeting",
+      included: true,
+      completed: false,
+      calendarOrigin: "docketflow",
+      createdAt: "2026-12-07T18:00:00.000Z",
+    };
+    const record = {
+      shared: {
+        id: "c-1108",
+        caseNumber: "1108",
+        clientName: "Daysha Russell",
+        attorneyId: "atty",
+        paralegalId: "para",
+      },
+      tracker: {
+        caseStage: "Lit",
+        result: { settlementDate: null, disburseDate: null },
+        disbursements: [],
+        closedAt: null,
+        detectedStageSignals: [],
+      },
+    } as unknown as CaseRecord;
+
+    const { autoCompletes, candidates } = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-12-07",
+      records: [record],
+      deliverables: [early, mora],
+      commitments: [],
+      eventsByCaseId: { "c-1108": [event] },
+    });
+
+    assert.equal(autoCompletes.length, 1);
+    assert.equal(autoCompletes[0]?.deliverableId, "d-mora");
+    assert.equal(
+      candidates.some((c) => c.kind === "lit_scheduled" && c.docketEventId === "ev-mora"),
+      false,
+    );
+  });
+
   it("hides candidates that were durably dismissed", () => {
     const event: DocketFlowScheduledEvent = {
       id: "ev-dismissed",
