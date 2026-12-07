@@ -471,6 +471,56 @@ describe("buildAttorneyBoardBuckets", () => {
     assert.equal(buckets.backlog.length, 0);
   });
 
+  it("prior week does not show Done items that completed in a different week", () => {
+    const weekStart = "2026-11-30";
+    const lastWeekStart = "2026-11-23";
+    const currentWeekStart = "2026-12-07";
+    const personId = "para-1";
+    const doneOtherWeekButCommittedHere: PerformanceDeliverable = {
+      ...doneLit({ id: "d-jessica", completedAt: "2026-12-07T18:00:00.000Z" }),
+      deliverableType: "lawsuit_filed",
+      workflowStatus: "done",
+      assigneeUserId: personId,
+      docketEventId: null,
+      caseNumber: "1749",
+      notes: "Filed POP 12/7",
+    };
+    const doneInViewedWeek: PerformanceDeliverable = {
+      ...doneLit({ id: "d-hope", completedAt: "2026-12-03T18:00:00.000Z" }),
+      deliverableType: "lawsuit_filed",
+      workflowStatus: "done",
+      assigneeUserId: personId,
+      docketEventId: null,
+      caseNumber: "1707",
+    };
+    const buckets = buildParalegalBoardBuckets({
+      weekStart,
+      lastWeekStart,
+      currentWeekStart,
+      personId,
+      deliverables: [doneOtherWeekButCommittedHere, doneInViewedWeek],
+      commitments: [
+        {
+          id: "cm-jessica",
+          deliverableId: "d-jessica",
+          weekStart,
+          committedBy: null,
+          committedAt: "2026-11-30T00:00:00.000Z",
+          plannedDate: "2026-12-04",
+          outcome: "completed",
+          movedToWeekStart: null,
+          mondaySnapshotId: null,
+          cancelReason: null,
+        },
+      ],
+      records: [],
+      eventsByCaseId: {},
+    });
+
+    assert.equal(buckets.committed.some((r) => r.id === "d-jessica"), false);
+    assert.equal(buckets.committed.some((r) => r.id === "d-hope"), true);
+  });
+
   it("moves backlog items expected this week into Committed", () => {
     const weekStart = "2026-12-07";
     const lastWeekStart = "2026-11-30";

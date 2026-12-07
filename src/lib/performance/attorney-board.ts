@@ -344,8 +344,8 @@ export function buildAttorneyBoardBuckets(input: {
     if (!LIT_COMPLETED_TYPES.includes(d.deliverableType)) continue;
     if (d.workflowStatus !== "done") continue;
     const completedDay = asYmdPrefix(d.completedAt);
+    // Done rows belong on the week of completedAt only — not every week they were committed.
     if (completedDay && isDateInWeek(completedDay, input.weekStart)) committed.push(d);
-    else if (historic && committedIds.has(d.id)) committed.push(d);
   }
 
   const finishedSettlementKeys = new Set(
@@ -479,7 +479,6 @@ export function buildAttorneyBoardBuckets(input: {
     if (d.workflowStatus === "done") {
       const completedDay = asYmdPrefix(d.completedAt);
       if (completedDay && isDateInWeek(completedDay, input.weekStart)) committed.push(d);
-      else if (historic && committedIds.has(d.id)) committed.push(d);
       continue;
     }
     if (d.workflowStatus === "committed") {
@@ -497,7 +496,6 @@ export function buildAttorneyBoardBuckets(input: {
       if (completedDay && isDateInWeek(completedDay, input.lastWeekStart)) finished.push(d);
       // Count / show on Committed when completion falls in the viewed week (signal/complete date).
       if (completedDay && isDateInWeek(completedDay, input.weekStart)) committed.push(d);
-      else if (historic && committedIds.has(d.id)) committed.push(d);
       continue;
     }
     if (d.workflowStatus === "committed") {
@@ -596,13 +594,15 @@ export function buildParalegalBoardBuckets(input: {
   // Prior week: that week's commitment list + completions dated that week.
   const committed: PerformanceDeliverable[] = mine.filter((d) => {
     if (d.workflowStatus === "done") {
+      // Past-week boards must not re-list Done items that finished in another week
+      // just because they were once committed here (e.g. Jessica POP filed 12/7).
       const completedDay = asYmdPrefix(d.completedAt);
-      if (completedDay && isDateInWeek(completedDay, input.weekStart)) return true;
-      return historic && committedIds.has(d.id);
+      return Boolean(completedDay && isDateInWeek(completedDay, input.weekStart));
     }
     if (d.workflowStatus === "committed") {
       return historic ? committedIds.has(d.id) : true;
     }
+    // Open backlog that was committed to this historic week still belongs on the plan.
     return historic && committedIds.has(d.id);
   });
 

@@ -526,8 +526,8 @@ export function MyWorkView({
         ? boardBuckets.committed
         : boardDeliverables.filter((d) => {
             if (d.workflowStatus === "done") {
-              if (inWeek(d.completedAt, committedViewWeek)) return true;
-              return !isCommittedCurrentWeek && committedIdsForViewWeek.has(d.id);
+              // Done = week of completedAt only (Slack/DF trigger date), never "was committed here".
+              return inWeek(d.completedAt, committedViewWeek);
             }
             if (d.workflowStatus === "committed") {
               return isCommittedCurrentWeek ? true : committedIdsForViewWeek.has(d.id);
@@ -1837,7 +1837,7 @@ export function MyWorkView({
                       : "All open commitments (any original week), plus items completed in the current week, and backlog items expected this week. Confirmations count on the Slack/signal date, not the day you click Confirm. “New” marks items created since Monday noon of this week."
                     : isCommittedFutureWeek
                       ? "Planning ahead: everything still open from this week carries over automatically (marked Carryover) and drops off once it's marked complete, plus items committed to next week or expected in it. Nothing counts until the week starts."
-                      : "Items committed for this week, plus items completed in this week and backlog items expected in this week. Scorecard and In progress stay on the current week. “New” marks items created since Monday noon of the week you’re viewing."}
+                      : "Items committed for this week (still open), plus items completed in this week (by Slack/DF trigger date). Done work from other weeks stays on those weeks. “New” marks items created since Monday noon of the week you’re viewing."}
                 </CardDescription>
               </div>
               {committedWeekNav}
