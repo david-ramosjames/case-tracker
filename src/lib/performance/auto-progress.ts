@@ -468,6 +468,16 @@ export function buildAutoProgress(input: {
       })
       .filter(Boolean) as string[],
   );
+  // Latest confirmed disengagement day per case number (done rows only).
+  const confirmedDisengageDayByCase = new Map<string, string>();
+  for (const d of input.deliverables) {
+    if (d.deliverableType !== "disengagement" || d.workflowStatus !== "done") continue;
+    const day = asYmdPrefix(d.completedAt) || "";
+    const key = (d.caseNumber ?? "").toLowerCase();
+    if (!key) continue;
+    const prev = confirmedDisengageDayByCase.get(key);
+    if (prev === undefined || day > prev) confirmedDisengageDayByCase.set(key, day);
+  }
   const attendanceDoneDocketIds = new Set(
     input.deliverables
       .filter(
@@ -1090,7 +1100,12 @@ export function buildAutoProgress(input: {
     // Disengagements (attorney informational; verify).
     if (input.role === "attorney" && record.tracker.caseStage === "Disengaged") {
       const closedDay = asYmdPrefix(record.tracker.closedAt) || "";
-      if (inSignalWindow(closedDay, input.weekStart, signalSince) || !closedDay) {
+      // Already confirmed for this closure → don't offer it again (confirming adds a done row
+      // but never dismisses the candidate, so it kept coming back).
+      const confirmedDay = confirmedDisengageDayByCase.get(record.shared.caseNumber.toLowerCase());
+      const alreadyConfirmed =
+        confirmedDay !== undefined && (!closedDay || confirmedDay >= closedDay);
+      if (!alreadyConfirmed && (inSignalWindow(closedDay, input.weekStart, signalSince) || !closedDay)) {
         const matched = matchDeliverable({
           open,
           caseId: record.shared.id,

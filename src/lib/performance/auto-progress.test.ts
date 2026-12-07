@@ -702,6 +702,45 @@ describe("auto-progress", () => {
     }
   });
 
+  it("does not re-offer a Disengaged confirm once that closure is already confirmed", () => {
+    const disengagedRecord = {
+      shared: { id: "c9", caseNumber: "1664", clientName: "Client", attorneyId: "atty", paralegalId: "para" },
+      tracker: {
+        caseStage: "Disengaged",
+        result: { settlementDate: null, disburseDate: null },
+        disbursements: [],
+        closedAt: "2026-10-09",
+        detectedStageSignals: [],
+      },
+    } as unknown as CaseRecord;
+    const base = {
+      role: "attorney" as const,
+      personId: "atty",
+      weekStart: "2026-11-30",
+      signalSince: "2026-10-05",
+      records: [disengagedRecord],
+      commitments: [],
+      eventsByCaseId: {},
+    };
+    const open = buildAutoProgress({ ...base, deliverables: [] });
+    assert.equal(open.candidates.filter((c) => c.kind === "disengagement").length, 1);
+
+    const confirmed = deliverable({
+      id: "d-diseng",
+      deliverableType: "disengagement",
+      workflowStatus: "done",
+      caseNumber: "1664",
+      completedAt: "2026-10-09T18:00:00.000Z",
+    });
+    const after = buildAutoProgress({ ...base, deliverables: [confirmed] });
+    assert.equal(after.candidates.filter((c) => c.kind === "disengagement").length, 0);
+
+    // A new closure after the confirmed one is offered again.
+    const reclosed = { ...disengagedRecord, tracker: { ...disengagedRecord.tracker, closedAt: "2026-11-20" } } as CaseRecord;
+    const again = buildAutoProgress({ ...base, records: [reclosed], deliverables: [confirmed] });
+    assert.equal(again.candidates.filter((c) => c.kind === "disengagement").length, 1);
+  });
+
   it("shows pre-trial conferences as dismiss-only rows for both roles", () => {
     assert.equal(
       isLitigationAttendanceEvent({
