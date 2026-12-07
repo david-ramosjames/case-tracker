@@ -1032,16 +1032,23 @@ export function MyWorkView({
     setError(null);
     try {
       const commitment = commitmentByDeliverable.get(id);
-      // Lit events that already happened credit the day they occurred, not the day of this click.
+      // Credit the day the work happened / was planned — not the Confirm click.
       const target = deliverables.find((x) => x.id === id);
       const eventDay = target ? expectedCompletionYmd(target) : null;
+      const today = chicagoTodayYmd();
       const isLitAttendance =
         target?.deliverableType === "deposition" ||
         target?.deliverableType === "mediation" ||
         target?.deliverableType === "hearing" ||
         target?.deliverableType === "hearing_trial";
+      const isFilingCredit =
+        target?.deliverableType === "lawsuit_filed" ||
+        target?.deliverableType === "demand_sent" ||
+        target?.deliverableType === "discovery_responses";
       const creditAt =
-        isLitAttendance && eventDay && eventDay <= chicagoTodayYmd() ? `${eventDay}T18:00:00.000Z` : null;
+        (isLitAttendance || isFilingCredit) && eventDay && eventDay <= today
+          ? `${eventDay}T18:00:00.000Z`
+          : null;
       const res = await fetch(`/api/performance/deliverables/${id}/complete`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

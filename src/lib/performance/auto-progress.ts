@@ -1214,6 +1214,10 @@ export function buildAutoProgress(input: {
           role: input.role,
         });
         if (matched && !doneKeys.has(matched.id)) {
+          // Credit the week the case entered Lit (or the plan date), not the week of the click.
+          const enteredDay = asYmdPrefix(record.tracker.stageEnteredAt);
+          const plannedDay = asYmdPrefix(matched.plannedDate) || asYmdPrefix(matched.requestedCompletionDate);
+          const signalDate = enteredDay || plannedDay || input.weekStart;
           candidates.push({
             id: `lawsuit-stage:${record.shared.id}`,
             kind: "lawsuit_filed",
@@ -1222,7 +1226,7 @@ export function buildAutoProgress(input: {
             caseNumber: record.shared.caseNumber,
             clientName: record.shared.clientName,
             label: "Case in Litigation",
-            signalDate: input.weekStart,
+            signalDate,
             requiresVerification: true,
             timing: "completed",
             deliverableId: matched.id,
@@ -1230,7 +1234,9 @@ export function buildAutoProgress(input: {
             stageSuggestionId: null,
             attorneyUserId: record.shared.attorneyId,
             assigneeUserId: record.shared.paralegalId,
-            reason: "Case stage is Lit and a lawsuit item is planned — confirm filing occurred this week.",
+            reason: enteredDay
+              ? `Case entered Lit on ${enteredDay} — confirm filing; credit uses that date, not the click.`
+              : "Case stage is Lit and a lawsuit item is planned — confirm filing; credit uses the signal/plan date, not the click.",
             ...evidenceFromCaseTracker(
               record.shared.id,
               "Case stage is currently Lit on the case record",

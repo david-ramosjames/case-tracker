@@ -9,6 +9,10 @@ import {
   targetStageForProgressConfirm,
 } from "@/lib/performance/confirm-stage";
 import {
+  hasDoneDeliverableForCase,
+  isSingleCreditDeliverableType,
+} from "@/lib/performance/credit-from-suggestion";
+import {
   completeDeliverable,
   createDeliverable,
   listAllOpenDeliverables,
@@ -58,6 +62,12 @@ export async function POST(request: Request) {
     const contact = findContactForSession(users, sessionUser);
     const open = await listAllOpenDeliverables();
 
+    // Demand / Lawsuit: confirmation validates the filing — it must not mint a second credit
+    // when an older confirm already counted the same case (Aivet last-week inflation).
+    const alreadyCredited =
+      isSingleCreditDeliverableType(body.deliverableType) &&
+      (await hasDoneDeliverableForCase(body.deliverableType, body.caseId, body.caseNumber));
+
     let deliverable =
       (body.deliverableId ? open.find((d) => d.id === body.deliverableId) : null) ??
       (body.docketEventId
@@ -68,38 +78,42 @@ export async function POST(request: Request) {
           )
         : null);
 
-    if (!deliverable) {
-      const type =
-        body.deliverableType === "hearing" ||
-        body.deliverableType === "deposition" ||
-        body.deliverableType === "mediation" ||
-        body.deliverableType === "hearing_trial"
-          ? classifyLitDeliverableType(body.eventTitle) || body.deliverableType
-          : body.deliverableType;
+    if (!alreadyCredited) {
+      if (!deliverable) {
+        const type =
+          body.deliverableType === "hearing" ||
+          body.deliverableType === "deposition" ||
+          body.deliverableType === "mediation" ||
+          body.deliverableType === "hearing_trial"
+            ? classifyLitDeliverableType(body.eventTitle) || body.deliverableType
+            : body.deliverableType;
 
-      deliverable = await createDeliverable(
-        {
-          caseId: body.caseId,
-          caseNumber: body.caseNumber,
-          clientNameSnapshot: body.clientName,
-          deliverableType: type,
-          docketEventId: body.docketEventId ?? undefined,
-          documentLabel: body.eventTitle ?? undefined,
-          attorneyUserId: body.attorneyUserId ?? contact?.id,
-          assigneeUserId: body.assigneeUserId,
-          identifiedBy: contact?.id,
-          notes: body.notes ?? undefined,
-        },
-        contact?.id,
-      );
+        deliverable = await createDeliverable(
+          {
+            caseId: body.caseId,
+            caseNumber: body.caseNumber,
+            clientNameSnapshot: body.clientName,
+            deliverableType: type,
+            docketEventId: body.docketEventId ?? undefined,
+            documentLabel: body.eventTitle ?? undefined,
+            attorneyUserId: body.attorneyUserId ?? contact?.id,
+            assigneeUserId: body.assigneeUserId,
+            identifiedBy: contact?.id,
+            notes: body.notes ?? undefined,
+          },
+          contact?.id,
+        );
+      }
+
+      deliverable = await completeDeliverable({
+        deliverableId: deliverable.id,
+        completionSource: "confirmed_event",
+        actorUserId: contact?.id,
+        // Prefer the trigger/signal day from the client (Pulse detectedAt / event day).
+        // Confirmation validates — it does not set the reporting week.
+        completedAt: body.completedAt,
+      });
     }
-
-    deliverable = await completeDeliverable({
-      deliverableId: deliverable.id,
-      completionSource: "confirmed_event",
-      actorUserId: contact?.id,
-      completedAt: body.completedAt,
-    });
 
     let caseStageUpdated: CaseStage | null = null;
     const targetStage = targetStageForProgressConfirm(body.deliverableType);

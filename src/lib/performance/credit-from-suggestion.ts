@@ -20,7 +20,8 @@ export function performanceTypeFromStageSuggestion(
   return null;
 }
 
-async function hasDoneDeliverableForCase(
+/** One Demand / Lawsuit credit per case — re-confirming Slack should not mint another. */
+export async function hasDoneDeliverableForCase(
   deliverableType: PerformanceDeliverableType,
   caseId: string,
   caseNumber: string,
@@ -34,6 +35,15 @@ async function hasDoneDeliverableForCase(
     .or(`case_id.eq.${caseId},case_number.eq.${caseNumber}`)
     .limit(1);
   return Boolean(data && data.length > 0);
+}
+
+const SINGLE_CREDIT_TYPES = new Set<PerformanceDeliverableType>([
+  "lawsuit_filed",
+  "demand_sent",
+]);
+
+export function isSingleCreditDeliverableType(type: PerformanceDeliverableType) {
+  return SINGLE_CREDIT_TYPES.has(type);
 }
 
 /**
