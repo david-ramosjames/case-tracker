@@ -61,13 +61,24 @@ export function detectPulseSignal(raw: string): PulseSignal | null {
   const normalized = stripSlackMarkdown(raw).toLowerCase();
   if (normalized.includes("disbursed")) return "disbursed";
   // Discovery responses — weekly performance deliverable, not a stage change.
+  // Match Pulse labels ("Discovery responses — completed") and Slack excerpts
+  // ("P's Resp to D's ROGS & RFP", "Supplemental Responses served", "Ch. 18 Affidavits").
   if (
     /\bdiscovery\b/.test(normalized) ||
     /\bdisclosures?\b/.test(normalized) ||
     /\binterrogator/.test(normalized) ||
     /(^|[^a-z])ids([^a-z]|$)/.test(normalized) ||
     /\brfps?\b/.test(normalized) ||
-    /\brogs?\b/.test(normalized)
+    /\brogs?\b/.test(normalized) ||
+    /\bch\.?\s*18\b/.test(normalized) ||
+    /\bchapter\s*18\b/.test(normalized) ||
+    /\bresponses?\s+(served|filed|sent|answered|submitted)\b/.test(normalized) ||
+    /\b(served|filed|sent|answered|submitted)\b.{0,40}\b(responses?|discovery|rogs?|rfps?|disclosures?)\b/.test(
+      normalized,
+    ) ||
+    /\b(responses?|discovery|rogs?|rfps?|disclosures?)\b.{0,40}\b(served|filed|sent|answered|submitted)\b/.test(
+      normalized,
+    )
   ) {
     return "discovery_responses";
   }

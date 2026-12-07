@@ -58,6 +58,28 @@ describe("stage-suggestion-timing", () => {
     );
   });
 
+  it("treats emailed / served wording as completed even under early-signal labels", () => {
+    assert.equal(
+      classifyStageSuggestionTiming(
+        signal({
+          excerpt: "Stowers demand was emailed to OC",
+          metadata: { pulse_label: "Demand — early signal", reason: "demand was emailed" },
+        }),
+      ),
+      "completed",
+    );
+    assert.equal(
+      classifyStageSuggestionTiming(
+        signal({
+          excerpt: "Supplemental Responses served on 12/04",
+          suggestedStage: "Lit",
+          metadata: { pulse_label: "Discovery responses — completed", reason: "responses served" },
+        }),
+      ),
+      "completed",
+    );
+  });
+
   it("falls back to draft/prepare wording when label has no timing suffix", () => {
     assert.equal(
       classifyStageSuggestionTiming(

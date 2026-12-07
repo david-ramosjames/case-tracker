@@ -318,14 +318,34 @@ async function fanOutPulseItem(
   if (skipReason === "stage_regression") return "skipped_stage_regression";
   if (skipReason === "already_applied") return "skipped_already_applied";
 
-  const existingLine = await findPulseLineSuggestion(match.caseId, pulseMessageTs, item.channelRef);
+  const wantDiscovery = item.pulseSignal === "discovery_responses";
+  let existingLine = await findPulseLineSuggestion(match.caseId, pulseMessageTs, item.channelRef);
+  // Don't reuse a Litigation/Demand stage row for a Discovery deliverable (or vice versa) —
+  // same Pulse message often lists both for one case.
+  if (existingLine) {
+    const existingIsDiscovery =
+      existingLine.metadata?.performance_deliverable === "discovery_responses";
+    if (existingIsDiscovery !== wantDiscovery) existingLine = null;
+  }
   if (existingLine && item.sourceUrl && !existingLine.sourceUrl && !options?.dryRun) {
     await setStageSuggestionSourceUrl(existingLine, item.sourceUrl);
     existingLine.sourceUrl = item.sourceUrl;
   }
   if (existingLine?.confirmationPostedAt) return "skipped_already_posted";
   const storeStage = item.suggestedStage ?? resolvedRecord.tracker.caseStage;
-  if (await wasPulseItemHandled(match.caseId, pulseMessageTs, storeStage)) return "skipped_handled";
+  // Discovery uses the case's current stage as a storage placeholder — only skip when a
+  // prior Discovery row for this pulse message was already confirmed/dismissed.
+  if (wantDiscovery) {
+    if (
+      existingLine &&
+      (existingLine.confirmedAt || existingLine.dismissedAt) &&
+      existingLine.metadata?.performance_deliverable === "discovery_responses"
+    ) {
+      return "skipped_handled";
+    }
+  } else if (await wasPulseItemHandled(match.caseId, pulseMessageTs, storeStage)) {
+    return "skipped_handled";
+  }
 
   const existing =
     existingLine ??

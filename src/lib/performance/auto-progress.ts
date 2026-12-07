@@ -1005,7 +1005,8 @@ export function buildAutoProgress(input: {
     for (const suggestion of recordSuggestions) {
       if (suggestion.dismissedAt) continue;
       const timing = classifyStageSuggestionTiming(suggestion);
-      const signalDay = asYmdPrefix(suggestion.confirmedAt) || asYmdPrefix(suggestion.detectedAt) || "";
+      // Credit the day Pulse picked it up, not the day someone clicked Confirm.
+      const signalDay = asYmdPrefix(suggestion.detectedAt) || asYmdPrefix(suggestion.confirmedAt) || "";
       const isOpen = !suggestion.confirmedAt && !suggestion.dismissedAt;
       if (!isOpen && !inSignalWindow(signalDay, input.weekStart, signalSince)) continue;
       const canConfirm = timing === "completed";

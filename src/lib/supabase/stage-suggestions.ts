@@ -1,4 +1,5 @@
 import { cleanCaseNumber } from "@/lib/csv/parse";
+import { creditPerformanceFromStageSuggestion } from "@/lib/performance/credit-from-suggestion";
 import { normalizePulseChannelRef } from "@/lib/slack/pulse";
 import {
   buildStagePatchFromConfirmation,
@@ -245,51 +246,62 @@ export async function applyConfirmedStage(
   const record = await getCaseById(caseId);
   if (!record) throw new Error("Case not found.");
 
-  const enteringDisengaged = stage === "Disengaged" && record.tracker.caseStage !== "Disengaged";
-  if (enteringDisengaged && (!disengagement?.reason?.trim() || !disengagement.noticeConfirmedAt?.trim())) {
-    throw new Error(
-      "Disengaged requires written notice confirmation and a disengagement reason.",
-    );
+  const isDiscoveryCredit = suggestion.metadata?.performance_deliverable === "discovery_responses";
+
+  // Discovery responses are a weekly-goal credit only — never a stage move.
+  if (!isDiscoveryCredit) {
+    const enteringDisengaged = stage === "Disengaged" && record.tracker.caseStage !== "Disengaged";
+    if (enteringDisengaged && (!disengagement?.reason?.trim() || !disengagement.noticeConfirmedAt?.trim())) {
+      throw new Error(
+        "Disengaged requires written notice confirmation and a disengagement reason.",
+      );
+    }
+
+    const markDisbursed = suggestion.metadata?.mark_disbursed === true;
+    const patch = {
+      ...buildStagePatchFromConfirmation(record, stage, { markDisbursed }),
+      ...(enteringDisengaged && disengagement
+        ? {
+            disengagementReason: disengagement.reason,
+            disengagementNoticeConfirmedAt: disengagement.noticeConfirmedAt,
+            disengagementNoticeConfirmedBy: disengagement.confirmedBy ?? null,
+          }
+        : {}),
+    };
+    await updateTrackerEntry(caseId, patch, {
+      actor: { userName: actorName },
+      markReviewed: true,
+      changeInput: patch,
+    });
   }
 
-  const markDisbursed = suggestion.metadata?.mark_disbursed === true;
-  const patch = {
-    ...buildStagePatchFromConfirmation(record, stage, { markDisbursed }),
-    ...(enteringDisengaged && disengagement
-      ? {
-          disengagementReason: disengagement.reason,
-          disengagementNoticeConfirmedAt: disengagement.noticeConfirmedAt,
-          disengagementNoticeConfirmedBy: disengagement.confirmedBy ?? null,
-        }
-      : {}),
-  };
-  const { tracker } = await updateTrackerEntry(caseId, patch, {
-    actor: { userName: actorName },
-    markReviewed: true,
-    changeInput: patch,
-  });
-
+  const refreshed = (await getCaseById(caseId)) ?? record;
   const admin = createSupabaseAdminClient();
   const clearedSuggestionIds: string[] = [];
   if (admin) {
     const confirmedAt = new Date().toISOString();
     await admin
       .from("case_tracker_stage_suggestions")
-      .update({ confirmed_at: confirmedAt, suggested_stage: toDatabaseStage(stage) })
+      .update({
+        confirmed_at: confirmedAt,
+        ...(isDiscoveryCredit ? {} : { suggested_stage: toDatabaseStage(stage) }),
+      })
       .eq("id", suggestion.id);
 
     // Other open suggestions on this case for the same stage ask for the same action —
     // confirming one clears them all (e.g. repeated Slack posts about the same disengagement).
-    const { data: siblings } = await admin
-      .from("case_tracker_stage_suggestions")
-      .update({ confirmed_at: confirmedAt })
-      .eq("case_id", caseId)
-      .eq("suggested_stage", toDatabaseStage(stage))
-      .is("confirmed_at", null)
-      .is("dismissed_at", null)
-      .neq("id", suggestion.id)
-      .select("id");
-    for (const row of siblings ?? []) clearedSuggestionIds.push(String(row.id));
+    if (!isDiscoveryCredit) {
+      const { data: siblings } = await admin
+        .from("case_tracker_stage_suggestions")
+        .update({ confirmed_at: confirmedAt })
+        .eq("case_id", caseId)
+        .eq("suggested_stage", toDatabaseStage(stage))
+        .is("confirmed_at", null)
+        .is("dismissed_at", null)
+        .neq("id", suggestion.id)
+        .select("id");
+      for (const row of siblings ?? []) clearedSuggestionIds.push(String(row.id));
+    }
 
     const activityLink = trackerActivityLink(record);
     const clearedNote =
@@ -297,9 +309,11 @@ export async function applyConfirmedStage(
         ? ` Also cleared ${clearedSuggestionIds.length} duplicate suggestion${clearedSuggestionIds.length === 1 ? "" : "s"} for the same stage.`
         : "";
     const description =
-      (markDisbursed
-        ? `Confirmed ${suggestion.source} signal: case stage is now ${stage} and disbursed is Yes.`
-        : `Confirmed ${suggestion.source} signal: case stage is now ${stage}.`) + clearedNote;
+      (isDiscoveryCredit
+        ? `Confirmed ${suggestion.source} Discovery responses signal for weekly performance.`
+        : suggestion.metadata?.mark_disbursed === true
+          ? `Confirmed ${suggestion.source} signal: case stage is now ${stage} and disbursed is Yes.`
+          : `Confirmed ${suggestion.source} signal: case stage is now ${stage}.`) + clearedNote;
     await admin.from("case_tracker_activity").insert({
       case_id: activityLink.caseId,
       tracker_entry_id: activityLink.trackerEntryId,
@@ -309,7 +323,22 @@ export async function applyConfirmedStage(
     });
   }
 
-  return { tracker, stage, suggestionId: suggestion.id, clearedSuggestionIds };
+  // Slack ✅ on completed Demand / Lawsuit / Discovery also stamps the weekly-goal credit.
+  try {
+    await creditPerformanceFromStageSuggestion({
+      record: refreshed,
+      suggestion: { ...suggestion, confirmedAt: new Date().toISOString() },
+    });
+  } catch {
+    // Stage confirm already succeeded — performance credit can still be done from the board.
+  }
+
+  return {
+    tracker: refreshed.tracker,
+    stage: isDiscoveryCredit ? refreshed.tracker.caseStage : stage,
+    suggestionId: suggestion.id,
+    clearedSuggestionIds,
+  };
 }
 
 export async function getDailyPulseLastTs(): Promise<string | null> {

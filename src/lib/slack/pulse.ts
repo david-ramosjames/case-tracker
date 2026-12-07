@@ -111,10 +111,13 @@ function parseConfidenceAndReason(text: string) {
 
 function parseExcerptFromLine(line: string) {
   const trimmed = stripPulseLinePrefix(line);
-  const quotedMatch = trimmed.match(/^[""'\u201c\u201d](.+?)[""'\u201c\u201d]\s*[\u2013\u2014–—\-]/);
-  if (quotedMatch) return quotedMatch[1].trim();
-  if (/^[""'\u201c\u201d]/.test(trimmed)) {
-    return trimmed.replace(/^[""'\u201c\u201d]|[""'\u201c\u201d].*$/g, "").trim();
+  // Prefer paired double / curly quotes so apostrophes in "P's Resp…" don't truncate.
+  const double = trimmed.match(/^[\u201c"](.+)[\u201d"]\s*[\u2013\u2014–—\-]?\s*$/);
+  if (double) return double[1].trim();
+  const single = trimmed.match(/^'([^']+)'\s*[\u2013\u2014–—\-]?\s*$/);
+  if (single) return single[1].trim();
+  if (/^[\u201c"']/.test(trimmed)) {
+    return trimmed.replace(/^[\u201c"']|[\u201d"'].*$/g, "").trim();
   }
   return null;
 }
@@ -157,13 +160,9 @@ function extractPulseItemsFromLines(lines: string[]) {
 
     const { channelRef, inline, consumedNextLine } = parsedLine;
     const pulseLabel = inline.remainder.trim();
-    const pulseSignal = detectPulseSignal(pulseLabel);
-    const suggestedStage =
+    let pulseSignal = detectPulseSignal(pulseLabel);
+    let suggestedStage =
       pulseSignal === "discovery_responses" ? null : parsePulseStageLabel(pulseLabel);
-    if (!suggestedStage && pulseSignal !== "discovery_responses") {
-      index += consumedNextLine ? 2 : 1;
-      continue;
-    }
 
     let confidence: ConfidenceLevel = inline.confidence ?? "Medium";
     let reason = inline.reason;
@@ -189,6 +188,26 @@ function extractPulseItemsFromLines(lines: string[]) {
     }
 
     if (!excerpt && reason) excerpt = reason;
+
+    // Discovery may only be clear from the reason/excerpt (or a "Discovery responses" header).
+    // Don't steal a clear Demand/Litigation stage line unless the label itself is discovery-ish.
+    if (pulseSignal !== "discovery_responses") {
+      const fromBody = detectPulseSignal([pulseLabel, reason, excerpt].filter(Boolean).join(" · "));
+      if (fromBody === "discovery_responses") {
+        const labelIsDiscovery =
+          detectPulseSignal(pulseLabel) === "discovery_responses" ||
+          /\b(discovery|responses?|rogs?|rfps?|disclosures?|ch\.?\s*18|\bids\b)\b/i.test(pulseLabel);
+        if (!suggestedStage || labelIsDiscovery) {
+          pulseSignal = fromBody;
+          suggestedStage = null;
+        }
+      }
+    }
+
+    if (!suggestedStage && pulseSignal !== "discovery_responses") {
+      index += lineOffset + 1;
+      continue;
+    }
 
     let sourceUrl: string | null = null;
     const linkLine = lines[index + lineOffset + 1] ?? "";
