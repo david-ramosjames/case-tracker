@@ -1,23 +1,41 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  isCreatedSinceWeekMondayNoon,
+  isNewForBoardWeek,
   resolveBoardWeekStart,
   resolveCompletionIso,
 } from "./weeks";
 
-describe("isCreatedSinceWeekMondayNoon", () => {
-  // Week of Mon Dec 7, 2026 — noon CT = 18:00Z.
+describe("isNewForBoardWeek (prior Monday noon → this Monday noon)", () => {
+  // Week of Mon Dec 7, 2026 — noon CT = 18:00Z (CST).
   const week = "2026-12-07";
+  // Prior Monday noon 11/30 12:00 CT = 18:00Z.
+  const priorNoon = "2026-11-30T18:00:00.000Z";
+  const justAfterPriorNoon = "2026-11-30T18:00:01.000Z";
+  const midPriorWeek = "2026-12-03T15:00:00.000Z";
+  const justBeforeThisNoon = "2026-12-07T17:59:59.000Z";
+  const thisNoon = "2026-12-07T18:00:00.000Z";
+  const midThisWeek = "2026-12-08T12:00:00.000Z";
+  const beforePriorNoon = "2026-11-30T17:59:00.000Z";
 
-  it("marks items created at/after that week's Monday noon as New", () => {
-    assert.equal(isCreatedSinceWeekMondayNoon("2026-12-07T18:00:00.000Z", week), true);
-    assert.equal(isCreatedSinceWeekMondayNoon("2026-12-08T12:00:00.000Z", week), true);
+  it("marks New when entered after prior Monday noon and before this Monday noon", () => {
+    assert.equal(isNewForBoardWeek(priorNoon, week), true);
+    assert.equal(isNewForBoardWeek(justAfterPriorNoon, week), true);
+    assert.equal(isNewForBoardWeek(midPriorWeek, week), true);
+    assert.equal(isNewForBoardWeek(justBeforeThisNoon, week), true);
   });
 
-  it("marks items created before that week's Monday noon as Carryover", () => {
-    assert.equal(isCreatedSinceWeekMondayNoon("2026-12-07T17:59:00.000Z", week), false);
-    assert.equal(isCreatedSinceWeekMondayNoon("2026-11-30T20:00:00.000Z", week), false);
+  it("marks Carryover when entered before prior Monday noon", () => {
+    assert.equal(isNewForBoardWeek(beforePriorNoon, week), false);
+    assert.equal(isNewForBoardWeek("2026-11-20T18:00:00.000Z", week), false);
+  });
+
+  it("is not New for this week when entered at/after this Monday noon (New for next week)", () => {
+    assert.equal(isNewForBoardWeek(thisNoon, week), false);
+    assert.equal(isNewForBoardWeek(midThisWeek, week), false);
+    // Same stamps are New when viewing next week (12/14).
+    assert.equal(isNewForBoardWeek(thisNoon, "2026-12-14"), true);
+    assert.equal(isNewForBoardWeek(midThisWeek, "2026-12-14"), true);
   });
 });
 

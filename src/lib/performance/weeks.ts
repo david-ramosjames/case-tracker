@@ -233,13 +233,25 @@ export function mondayNoonCtForWeek(weekStartYmd: string): Date {
 }
 
 /**
- * New vs Carryover for a selected board week: created at/after that week's Monday noon CT.
- * Pass the Monday of the week being viewed (not always "today").
+ * New vs Carryover for a selected board week (Jon’s Monday-noon window).
+ *
+ * Viewing week Mon 12/7–12/13:
+ * - New = entered at/after prior Monday noon (11/30 12:00 CT) and before this Monday noon (12/7 12:00 CT)
+ * - Carryover = entered before prior Monday noon
+ *
+ * Entries at/after this Monday noon are New for the *next* board week, not this one.
  */
-export function isCreatedSinceWeekMondayNoon(createdAt: unknown, weekStartYmd: string): boolean {
+export function isNewForBoardWeek(createdAt: unknown, weekStartYmd: string): boolean {
   const text = asDateText(createdAt);
   if (!text) return false;
   const ms = Date.parse(text);
   if (!Number.isFinite(ms)) return false;
-  return ms >= mondayNoonCtForWeek(weekStartYmd).getTime();
+  const thisMondayNoon = mondayNoonCtForWeek(weekStartYmd).getTime();
+  const priorMondayNoon = mondayNoonCtForWeek(shiftWeekStart(weekStartYmd, -1)).getTime();
+  return ms >= priorMondayNoon && ms < thisMondayNoon;
+}
+
+/** @deprecated Use isNewForBoardWeek — same Monday-noon New window. */
+export function isCreatedSinceWeekMondayNoon(createdAt: unknown, weekStartYmd: string): boolean {
+  return isNewForBoardWeek(createdAt, weekStartYmd);
 }
