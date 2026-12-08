@@ -524,7 +524,7 @@ export function TeamView({
             <CardHeader className="pb-3">
               <CardTitle className="text-lg">Firm activity</CardTitle>
               <CardDescription>
-                Sum of team pair results for the selected week versus firm weekly targets.
+                Sum of everyone’s Done board work for the selected week versus firm weekly targets.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
@@ -607,9 +607,9 @@ export function TeamView({
                 <div>
                   <CardTitle className="text-lg">Weekly history</CardTitle>
                   <CardDescription>
-                    Firm totals from the Team goals sheet (not a sum of Individual seats). Trials Set
-                    comes from Schedule Lit trial credits on the board — the Team sheet has no Trials
-                    column. Em dash means that week has no Team or pair backfill yet.
+                    Firm totals are the sum of everyone’s Done board work that week (demands, lawsuits,
+                    discovery, lit events, trials set, attorney lit, closings, new cases). Em dash means
+                    that week has no seats or history yet.
                   </CardDescription>
                 </div>
                 <Link href="/performance/history" className="text-sm font-medium text-pink-700 hover:underline">

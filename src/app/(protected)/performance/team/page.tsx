@@ -14,15 +14,11 @@ import { listPerformancePairs } from "@/lib/performance/pairs";
 import { hasContactRole } from "@/lib/contacts/roles";
 import { filterAttorneys, filterParalegals } from "@/lib/performance/staff-roles";
 import { listPerformanceTargets } from "@/lib/performance/targets";
-import { firmMetricsByWeek, listFirmWeekMetricsInRange } from "@/lib/performance/firm-week-metrics";
+import { listFirmWeekMetricsInRange } from "@/lib/performance/firm-week-metrics";
 import {
-  buildFirmWeekRollupFromPairActuals,
-  computeFirmWeekActuals,
-  countNewCasesInWeek,
+  buildFirmWeekRollup,
   listRecentWeekStarts,
   shiftWeekStart,
-  sumPairRowsToFirmActuals,
-  sumStoredPairMetricsByWeek,
 } from "@/lib/performance/team-rollup";
 import {
   ensureWeekPairs,
@@ -90,7 +86,7 @@ export default async function PerformanceTeamPage({
     }
   }
 
-  const [{ data }, metrics, historyMetrics] = await Promise.all([
+  const [{ data }, metrics] = await Promise.all([
     client
       .from("performance_deliverables")
       .select("*")
@@ -98,7 +94,6 @@ export default async function PerformanceTeamPage({
       .gte("completed_at", `${oldestWeek}T00:00:00`)
       .limit(5000),
     listWeekPairMetricsForPairs(weekPairs.map((p) => p.id)),
-    listWeekPairMetricsForPairs(historyPairs.map((p) => p.id)),
   ]);
   const deliverables = ((data ?? []) as Record<string, unknown>[]).map(rowToDeliverable);
 
@@ -137,55 +132,30 @@ export default async function PerformanceTeamPage({
       },
     };
   });
-  const firmByWeek = firmMetricsByWeek(firmMetricRows);
-  const sumsByWeek = sumStoredPairMetricsByWeek({
-    weekPairs: historyPairs,
-    metrics: historyMetrics,
-  });
 
-  // Prefer Team-sheet firm totals when present; otherwise sum Individual/pair seats.
-  // Include Closings "Other" (inactive attorneys) so firm activity still gets those credits.
-  // TRIALS SET is not on the Team sheet — always overlay live Schedule Lit trial credits.
-  const liveSelected = computeFirmWeekActuals({
+  // Firm activity / Weekly history = sum of everyone's Done work that week (not sheet/pair seats).
+  const firmWeek = buildFirmWeekRollup({
     weekStart: selectedWeek,
     deliverables,
     records,
-  });
-  const pairActuals = sumPairRowsToFirmActuals(pairRows);
-  pairActuals.settlement += closings.other.settlement;
-  pairActuals.disbursement += closings.other.disbursement;
-  pairActuals.trial_scheduled = liveSelected.trial_scheduled;
-  const firmWeek = buildFirmWeekRollupFromPairActuals({
-    weekStart: selectedWeek,
-    pairActuals,
-    newCaseCount: countNewCasesInWeek(records, selectedWeek),
     targets,
-    firmSheetActuals: firmByWeek.get(selectedWeek) ?? null,
   });
 
   const seatWeekStarts = new Set(historyPairs.map((p) => p.weekStart));
-  for (const weekStart of firmByWeek.keys()) seatWeekStarts.add(weekStart);
+  for (const row of firmMetricRows) seatWeekStarts.add(row.weekStart);
   seatWeekStarts.add(selectedWeek);
   seatWeekStarts.add(currentMonday);
 
-  const history = weekStarts.map((ws) => {
-    if (ws === selectedWeek) return firmWeek;
-    const live = computeFirmWeekActuals({
-      weekStart: ws,
-      deliverables,
-      records,
-    });
-    return buildFirmWeekRollupFromPairActuals({
-      weekStart: ws,
-      pairActuals: {
-        ...(sumsByWeek.get(ws) ?? {}),
-        trial_scheduled: live.trial_scheduled,
-      },
-      newCaseCount: countNewCasesInWeek(records, ws),
-      targets,
-      firmSheetActuals: firmByWeek.get(ws) ?? null,
-    });
-  });
+  const history = weekStarts.map((ws) =>
+    ws === selectedWeek
+      ? firmWeek
+      : buildFirmWeekRollup({
+          weekStart: ws,
+          deliverables,
+          records,
+          targets,
+        }),
+  );
 
   const attorneys = filterAttorneys(users);
   const pairParalegals = users

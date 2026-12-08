@@ -117,4 +117,5 @@ describe("firm weekly rollup", () => {
     assert.equal(rollup.metrics.find((m) => m.key === "trial_scheduled")?.actual, 6);
     assert.equal(rollup.metrics.find((m) => m.key === "demand_sent")?.actual, 0);
   });
+
 });
