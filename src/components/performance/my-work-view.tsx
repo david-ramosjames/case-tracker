@@ -1331,25 +1331,24 @@ export function MyWorkView({
                       )}
                     >
                       {isHold ? (
-                        <Badge variant="outline" className="shrink-0 border-amber-500 bg-amber-100 text-amber-950">
+                        <span className="inline-flex h-5 shrink-0 items-center rounded-full border border-amber-600 bg-amber-200 px-2 text-[11px] font-semibold leading-none text-amber-950">
                           HOLD
-                        </Badge>
+                        </span>
                       ) : null}
-                      <Badge
-                        variant="outline"
+                      <span
                         className={cn(
-                          "h-5 max-w-full justify-center truncate px-2 py-0 text-[11px] font-medium leading-none",
+                          "inline-flex h-5 max-w-full items-center justify-center truncate rounded-full px-2 text-[11px] font-semibold leading-none",
                           boardCategoryBubbleClass(d),
                           isDoneThisWeek && "opacity-60",
                         )}
+                        title={
+                          isTrialSet
+                            ? "Trial setting — counts under Trials Set, not Lit Events"
+                            : undefined
+                        }
                       >
                         {category}
-                      </Badge>
-                      {isTrialSet ? (
-                        <span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-slate-500">
-                          ≠ Lit Events
-                        </span>
-                      ) : null}
+                      </span>
                     </div>
                   </TableCell>
                   {showTypeCol ? (

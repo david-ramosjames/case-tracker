@@ -379,15 +379,14 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge
-                    variant="outline"
+                  <span
                     className={cn(
-                      "h-5 justify-center px-2 py-0 text-[11px] font-medium leading-none",
+                      "inline-flex h-5 items-center justify-center rounded-full px-2 text-[11px] font-semibold leading-none",
                       confirmTypePillClass(candidate),
                     )}
                   >
                     {confirmTypeLabel(candidate)}
-                  </Badge>
+                  </span>
                   {canConfirm ? (
                     <Badge variant="success">{confirmActionLabel(candidate)}</Badge>
                   ) : isPretrial ? (

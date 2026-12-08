@@ -69,39 +69,42 @@ export function litEventKindLabel(kind: string | null | undefined) {
 
 /**
  * Category / type pill colors (board + Weekly goal progress).
- * Schedule Lit yellow, Lawsuit purple, Discovery orange, Demand blue, ASO/Trial slate,
- * Disbursement green, Settlement rose, Completed Lit teal.
+ * Schedule Lit yellow · Lawsuit purple · Discovery orange · Demand blue ·
+ * ASO/Trial gray · Disbursement green · Settlement indigo · Completed Lit teal.
  */
 export function performanceCategoryBubbleClass(
   type: PerformanceDeliverableType | string,
   opts?: { trialSet?: boolean },
 ): string {
+  const base = "border border-solid";
   if (opts?.trialSet || type === "trial_set") {
-    return "border-slate-500 bg-slate-200 text-slate-950";
+    return `${base} border-slate-600 bg-slate-300 text-slate-950`;
   }
   switch (type) {
     case "lit_event_scheduled":
-      return "border-yellow-500 bg-yellow-100 text-yellow-950";
+      return `${base} border-yellow-600 bg-yellow-200 text-yellow-950`;
     case "lawsuit_filed":
-      return "border-purple-500 bg-purple-100 text-purple-950";
+      return `${base} border-purple-600 bg-purple-200 text-purple-950`;
     case "discovery_responses":
-      return "border-orange-500 bg-orange-100 text-orange-950";
+      return `${base} border-orange-600 bg-orange-200 text-orange-950`;
     case "demand_sent":
-      return "border-blue-500 bg-blue-100 text-blue-950";
+      return `${base} border-blue-600 bg-blue-200 text-blue-950`;
     case "aso":
     case "hearing_trial":
-      return "border-slate-400 bg-slate-200 text-slate-900";
+      return `${base} border-slate-600 bg-slate-300 text-slate-950`;
     case "disbursement":
-      return "border-green-500 bg-green-100 text-green-950";
+      return `${base} border-green-600 bg-green-200 text-green-950`;
     case "settlement":
-      return "border-rose-400 bg-rose-100 text-rose-950";
+      return `${base} border-indigo-600 bg-indigo-200 text-indigo-950`;
     case "deposition":
     case "mediation":
     case "hearing":
-      return "border-teal-500 bg-teal-100 text-teal-950";
+      return `${base} border-teal-600 bg-teal-200 text-teal-950`;
     case "disengagement":
-      return "border-slate-400 bg-slate-100 text-slate-800";
+      return `${base} border-slate-500 bg-slate-200 text-slate-900`;
+    case "other":
+      return `${base} border-pink-500 bg-pink-100 text-pink-950`;
     default:
-      return "border-slate-300 bg-white text-slate-700";
+      return `${base} border-slate-400 bg-slate-100 text-slate-800`;
   }
 }
