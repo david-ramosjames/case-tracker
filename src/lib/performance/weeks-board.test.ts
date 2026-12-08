@@ -7,51 +7,50 @@ import {
   resolveCompletionIso,
 } from "./weeks";
 
-describe("isNewForBoardWeek (this Monday noon → next Monday noon)", () => {
+describe("isNewForBoardWeek (prior Monday noon → this Monday noon)", () => {
   // Week of Mon Dec 7, 2026 — noon CT = 18:00Z (CST).
   const week = "2026-12-07";
-  const thisNoon = "2026-12-07T18:00:00.000Z";
-  const justAfterThisNoon = "2026-12-07T18:00:01.000Z";
-  const midThisWeek = "2026-12-08T12:00:00.000Z";
-  const justBeforeNextNoon = "2026-12-14T17:59:59.000Z";
-  const nextNoon = "2026-12-14T18:00:00.000Z";
-  // Prior week stamps — Carryover when viewing 12/7.
+  // Prior Monday noon 11/30 12:00 CT = 18:00Z.
   const priorNoon = "2026-11-30T18:00:00.000Z";
+  const justAfterPriorNoon = "2026-11-30T18:00:01.000Z";
   const midPriorWeek = "2026-12-03T15:00:00.000Z";
   const justBeforeThisNoon = "2026-12-07T17:59:59.000Z";
-  // 1520 Rahman: entered last week after Mon noon, still open this week.
-  const rahmanCreated = "2026-11-30T20:31:35.326627+00:00";
+  const thisNoon = "2026-12-07T18:00:00.000Z";
+  const midThisWeek = "2026-12-08T12:00:00.000Z";
+  const beforePriorNoon = "2026-11-30T17:59:00.000Z";
+  // 1520-style stamp: after 11/30 noon → New for week of 12/7.
+  const afterPriorNoonEvening = "2026-11-30T20:31:35.326627+00:00";
 
-  it("marks New only when entered during this board week", () => {
-    assert.equal(isNewForBoardWeek(thisNoon, week), true);
-    assert.equal(isNewForBoardWeek(justAfterThisNoon, week), true);
-    assert.equal(isNewForBoardWeek(midThisWeek, week), true);
-    assert.equal(isNewForBoardWeek(justBeforeNextNoon, week), true);
+  it("marks New when entered after prior Monday noon and before this Monday noon", () => {
+    assert.equal(isNewForBoardWeek(priorNoon, week), true);
+    assert.equal(isNewForBoardWeek(justAfterPriorNoon, week), true);
+    assert.equal(isNewForBoardWeek(midPriorWeek, week), true);
+    assert.equal(isNewForBoardWeek(justBeforeThisNoon, week), true);
+    assert.equal(isNewForBoardWeek(afterPriorNoonEvening, week), true);
   });
 
-  it("marks Carryover once the entry week has passed", () => {
-    assert.equal(isNewForBoardWeek(priorNoon, week), false);
-    assert.equal(isNewForBoardWeek(midPriorWeek, week), false);
-    assert.equal(isNewForBoardWeek(justBeforeThisNoon, week), false);
-    assert.equal(isNewForBoardWeek(rahmanCreated, week), false);
-    // Rahman was New for the week it entered (11/30).
-    assert.equal(isNewForBoardWeek(rahmanCreated, "2026-11-30"), true);
+  it("marks Carryover when entered before prior Monday noon", () => {
+    assert.equal(isNewForBoardWeek(beforePriorNoon, week), false);
+    assert.equal(isNewForBoardWeek("2026-11-20T18:00:00.000Z", week), false);
   });
 
-  it("is not New for this week when entered at/after next Monday noon", () => {
-    assert.equal(isNewForBoardWeek(nextNoon, week), false);
-    assert.equal(isNewForBoardWeek(nextNoon, "2026-12-14"), true);
+  it("is not New for this week when entered at/after this Monday noon (New for next week)", () => {
+    assert.equal(isNewForBoardWeek(thisNoon, week), false);
+    assert.equal(isNewForBoardWeek(midThisWeek, week), false);
+    // Same stamps are New when viewing next week (12/14).
+    assert.equal(isNewForBoardWeek(thisNoon, "2026-12-14"), true);
+    assert.equal(isNewForBoardWeek(midThisWeek, "2026-12-14"), true);
+    // And prior-window stamps become Carryover on 12/14.
+    assert.equal(isNewForBoardWeek(afterPriorNoonEvening, "2026-12-14"), false);
+    assert.equal(isNewForBoardWeek(midPriorWeek, "2026-12-14"), false);
   });
 });
 
 describe("isNewBoardOrigin", () => {
-  const week = "2026-12-07";
-  const rahmanCreated = "2026-11-30T20:31:35.326627+00:00";
-
-  it("matches isNewForBoardWeek (New only in the week of entry)", () => {
-    assert.equal(isNewBoardOrigin(rahmanCreated, week), false);
-    assert.equal(isNewBoardOrigin(rahmanCreated, "2026-11-30"), true);
-    assert.equal(isNewBoardOrigin("2026-12-08T12:00:00.000Z", week), true);
+  it("matches isNewForBoardWeek", () => {
+    assert.equal(isNewBoardOrigin("2026-11-30T20:31:35.326627+00:00", "2026-12-07"), true);
+    assert.equal(isNewBoardOrigin("2026-11-30T20:31:35.326627+00:00", "2026-12-14"), false);
+    assert.equal(isNewBoardOrigin("2026-12-08T12:00:00.000Z", "2026-12-14"), true);
   });
 });
 
