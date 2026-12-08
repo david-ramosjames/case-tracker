@@ -1324,14 +1324,9 @@ export function MyWorkView({
                           : category
                     }
                   >
-                    <div
-                      className={cn(
-                        "flex items-center gap-1.5 font-medium",
-                        (isDoneThisWeek || isNotCompleted) && "text-muted-foreground line-through",
-                      )}
-                    >
+                    <div className="flex items-center gap-1.5 font-medium">
                       {isHold ? (
-                        <span className="inline-flex h-5 shrink-0 items-center rounded-full border border-amber-600 bg-amber-200 px-2 text-[11px] font-semibold leading-none text-amber-950">
+                        <span className="inline-flex h-5 shrink-0 items-center rounded-full border border-solid border-amber-600 bg-amber-200 px-2 text-[11px] font-semibold leading-none text-amber-950">
                           HOLD
                         </span>
                       ) : null}
@@ -1339,7 +1334,7 @@ export function MyWorkView({
                         className={cn(
                           "inline-flex h-5 max-w-full items-center justify-center truncate rounded-full px-2 text-[11px] font-semibold leading-none",
                           boardCategoryBubbleClass(d),
-                          isDoneThisWeek && "opacity-60",
+                          (isDoneThisWeek || isNotCompleted) && "opacity-60 line-through",
                         )}
                         title={
                           isTrialSet
