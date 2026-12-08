@@ -328,8 +328,12 @@ export function MyWorkView({
   const [boardSort, setBoardSort] = useState<
     Partial<Record<"thisWeek" | "backlog", { key: BoardColKey; dir: "asc" | "desc" }>>
   >({});
+  /**
+   * Column filters: Committed + In progress share one set so filtering Origin/Category/etc.
+   * once applies to both tables. Identify keeps its own.
+   */
   const [boardFilter, setBoardFilter] = useState<
-    Partial<Record<"thisWeek" | "backlog", Partial<Record<BoardColKey, string[]>>>>
+    Partial<Record<"board" | "identify", Partial<Record<BoardColKey, string[]>>>>
   >({});
 
   // PersonSwitcher uses client navigation; remount isn't guaranteed — reset board when person changes.
@@ -1066,9 +1070,12 @@ export function MyWorkView({
   function renderWorkTable(
     rows: PerformanceDeliverable[],
     mode: "thisWeek" | "backlog",
+    opts?: { filterOptionRows?: PerformanceDeliverable[] },
   ) {
     const sort = boardSort[mode];
-    const filters = boardFilter[mode] ?? {};
+    const filterScope = panel === "identify" ? "identify" : "board";
+    const filters = boardFilter[filterScope] ?? {};
+    const filterOptionRows = opts?.filterOptionRows ?? rows;
     const colCount = 10 + (showTypeCol ? 1 : 0) + (showSubtypeCol ? 1 : 0) + 1;
 
     function cellValue(d: PerformanceDeliverable, key: BoardColKey): string {
@@ -1118,7 +1125,7 @@ export function MyWorkView({
     function setFilter(key: BoardColKey, values: string[]) {
       setBoardFilter((prev) => ({
         ...prev,
-        [mode]: { ...(prev[mode] ?? {}), [key]: values },
+        [filterScope]: { ...(prev[filterScope] ?? {}), [key]: values },
       }));
     }
 
@@ -1144,8 +1151,21 @@ export function MyWorkView({
           continue;
         }
         const values = new Set<string>();
-        for (const d of rows ?? []) {
-          const raw = cellValue(d, key).trim();
+        // Board tables share options across Committed + In progress so a value that
+        // only exists in one table still appears in both filter dropdowns.
+        for (const d of filterOptionRows ?? []) {
+          let raw = "";
+          if (key === "status") {
+            // Mode-independent so both headers list the same Status choices.
+            if (isNotCompletedBoardDismiss(d)) raw = "Not completed";
+            else if (d.workflowStatus === "done") raw = "Done";
+            else if (d.workflowStatus === "backlog") raw = "In progress";
+            else if (d.workflowStatus === "committed") {
+              raw = isCommittedCurrentWeek === false ? "Committed" : "This week";
+            } else raw = d.workflowStatus ?? "";
+          } else {
+            raw = cellValue(d, key).trim();
+          }
           if (raw) values.add(raw);
         }
         filterOptions[key] = [...values].sort((a, b) =>
@@ -1863,16 +1883,20 @@ export function MyWorkView({
                 <CardDescription>
                   {isCommittedCurrentWeek
                     ? boardBuckets && isAttorney
-                      ? "Open commitments from any week, plus lit events / settlements for the current week, and backlog items whose expected date falls this week. Completions count in the week of the signal or complete date. “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports and earlier entries are Carryover."
-                      : "All open commitments (any original week), plus items completed in the current week, and backlog items expected this week. Confirmations count on the Slack/signal date, not the day you click Confirm. “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports and earlier entries are Carryover."
+                      ? "Open commitments from any week, plus lit events / settlements for the current week, and backlog items whose expected date falls this week. Completions count in the week of the signal or complete date. “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports and earlier entries are Carryover. Column filters are shared with In progress below."
+                      : "All open commitments (any original week), plus items completed in the current week, and backlog items expected this week. Confirmations count on the Slack/signal date, not the day you click Confirm. “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports and earlier entries are Carryover. Column filters are shared with In progress below."
                   : isCommittedFutureWeek
-                    ? "Planning ahead: everything still open from this week carries over automatically (marked Carryover) and drops off once it's marked complete, plus items committed to next week or expected in it. Nothing counts until the week starts."
-                    : "Items committed for this week (still open), plus items completed in this week (by Slack/DF trigger date). Done work from other weeks stays on those weeks. “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports are Carryover."}
+                    ? "Planning ahead: everything still open from this week carries over automatically (marked Carryover) and drops off once it's marked complete, plus items committed to next week or expected in it. Nothing counts until the week starts. Column filters are shared with In progress below."
+                    : "Items committed for this week (still open), plus items completed in this week (by Slack/DF trigger date). Done work from other weeks stays on those weeks. “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports are Carryover. Column filters are shared with In progress below."}
                 </CardDescription>
               </div>
               {committedWeekNav}
             </CardHeader>
-            <CardContent className="overflow-x-auto">{renderWorkTable(thisWeekCommitted, "thisWeek")}</CardContent>
+            <CardContent className="overflow-x-auto">
+              {renderWorkTable(thisWeekCommitted, "thisWeek", {
+                filterOptionRows: [...thisWeekCommitted, ...backlog],
+              })}
+            </CardContent>
           </Card>
 
           {error ? <p className="text-sm text-rose-700">{error}</p> : null}
@@ -1882,11 +1906,15 @@ export function MyWorkView({
               <CardTitle>In progress for future weeks</CardTitle>
               <CardDescription>
                 {boardBuckets && isAttorney
-                  ? "Lit events on the DocketFlow calendar for the next two weeks (week +1 and +2), excluding anything already expected this week (those sit under Committed). “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports are Carryover."
-                  : "Active work whose expected completion is after this week. Items expected this week move up to Committed automatically. “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports are Carryover."}
+                  ? "Lit events on the DocketFlow calendar for the next two weeks (week +1 and +2), excluding anything already expected this week (those sit under Committed). “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports are Carryover. Column filters are shared with Committed above."
+                  : "Active work whose expected completion is after this week. Items expected this week move up to Committed automatically. “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports are Carryover. Column filters are shared with Committed above."}
               </CardDescription>
             </CardHeader>
-            <CardContent className="overflow-x-auto">{renderWorkTable(backlog, "backlog")}</CardContent>
+            <CardContent className="overflow-x-auto">
+              {renderWorkTable(backlog, "backlog", {
+                filterOptionRows: [...thisWeekCommitted, ...backlog],
+              })}
+            </CardContent>
           </Card>
         </>
       )}
