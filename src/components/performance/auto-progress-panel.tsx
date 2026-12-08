@@ -44,17 +44,23 @@ function writeDismissedIds(personId: string, ids: Set<string>) {
   window.localStorage.setItem(dismissStorageKey(personId), JSON.stringify([...ids]));
 }
 
+/** Trial setting from DF title (pre-trial excluded). */
+function isTrialScheduleConfirm(candidate: AutoProgressCandidate): boolean {
+  if (candidate.deliverableType !== "lit_event_scheduled") return false;
+  const hay = `${candidate.label ?? ""} ${candidate.evidenceExcerpt ?? ""}`;
+  if (/\bpre[-\s]?trial\b/i.test(hay)) return false;
+  return /\btrial\b/i.test(hay);
+}
+
 /** Short type label shown on every Weekly goal progress row. */
 function confirmTypeLabel(candidate: AutoProgressCandidate): string {
+  if (isTrialScheduleConfirm(candidate)) return "Trial Set";
   switch (candidate.deliverableType) {
     case "lit_event_scheduled":
       return "Schedule Lit Event";
     case "deposition":
-      return "Completed Lit Event";
     case "mediation":
-      return "Completed Lit Event";
     case "hearing":
-      return "Completed Lit Event";
     case "hearing_trial":
       return "Completed Lit Event";
     case "demand_sent":
@@ -76,8 +82,11 @@ function confirmTypeLabel(candidate: AutoProgressCandidate): string {
   }
 }
 
-/** Match board Category column colors. */
+/** Match board Category column colors — yellow Schedule Lit, gray Trial Set, etc. */
 function confirmTypePillClass(candidate: AutoProgressCandidate): string {
+  if (isTrialScheduleConfirm(candidate)) {
+    return performanceCategoryBubbleClass("lit_event_scheduled", { trialSet: true });
+  }
   return performanceCategoryBubbleClass(candidate.deliverableType);
 }
 
@@ -381,7 +390,7 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
                 <div className="flex flex-wrap items-center gap-2">
                   <span
                     className={cn(
-                      "inline-flex h-5 items-center justify-center rounded-full px-2 text-[11px] font-semibold leading-none",
+                      "inline-flex h-6 items-center justify-center rounded-full px-2.5 text-xs font-semibold leading-none shadow-sm",
                       confirmTypePillClass(candidate),
                     )}
                   >
