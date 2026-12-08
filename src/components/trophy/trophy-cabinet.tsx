@@ -2,11 +2,9 @@
 
 import { TrophyHome } from "@/components/trophy/trophy-home";
 import {
-  TrophyChampionsPage,
   TrophyRecordsPage,
   TrophyStreaksPage,
   TrophyTeamPage,
-  TrophyUnlocksPage,
 } from "@/components/trophy/trophy-subpages";
 import { useTrophyWall } from "@/components/trophy/trophy-wall-context";
 import { type TrophyWall } from "@/lib/trophy/wall";
@@ -65,16 +63,14 @@ function TrophyCabinetView({
 }) {
   switch (view) {
     case "team":
-      return <TrophyTeamPage wall={wall} />;
     case "champions":
-      return <TrophyChampionsPage wall={wall} />;
+      return <TrophyTeamPage wall={wall} />;
     case "streaks":
       return <TrophyStreaksPage wall={wall} />;
-    case "trophies":
-      return <TrophyUnlocksPage wall={wall} />;
     case "records":
       return <TrophyRecordsPage wall={wall} />;
     case "home":
+    case "trophies":
     default:
       return <TrophyHome wall={wall} />;
   }

@@ -31,11 +31,9 @@ export type TrophyViewId =
 
 export const TROPHY_NAV: Array<{ id: TrophyViewId; label: string; adminOnly?: boolean }> = [
   { id: "home", label: "My trophies" },
-  { id: "champions", label: "Champions" },
   { id: "streaks", label: "Streaks" },
-  { id: "trophies", label: "Collection" },
-  { id: "records", label: "Record book" },
   { id: "team", label: "Team trophies" },
+  { id: "records", label: "Record book" },
   { id: "admin", label: "Admin awards", adminOnly: true },
 ];
 

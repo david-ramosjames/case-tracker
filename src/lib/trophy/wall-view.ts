@@ -115,10 +115,17 @@ export function recordBookPairs(wall: TrophyWall) {
 }
 
 export function displayChampions(wall: TrophyWall) {
-  const source = awardsOnWall(wall);
-  return awardsByKind(source, "champion")
-    .filter((award) => award.scope !== "team")
+  // Team-wide winners list — not limited to the viewed person's roles.
+  const personalOnly = new Set(["la-signed-last-week"]);
+  return AWARD_CATALOG.filter((award) => award.kind === "champion" && award.scope !== "team")
+    .filter((award) => !personalOnly.has(award.id))
     .filter((award) => wall.states[award.id]?.detail !== "__duplicate__");
+}
+
+export function lastWeekWinnerRows(wall: TrophyWall) {
+  const champions = displayChampions(wall).filter((award) => award.id !== "ind-bud-light");
+  const spotlight = AWARD_CATALOG.find((award) => award.id === "ind-bud-light") ?? null;
+  return { champions, spotlight };
 }
 
 export type TrophyShelf = {
@@ -267,7 +274,9 @@ export function strongestStreak(awards: AwardDef[], states: Record<string, Award
   if (!active.length) return null;
   const scored = active.map((award) => {
     const state = awardState(award, states);
-    const weeks = Number((state.detail.match(/(\d+)\s+week/i) ?? [])[1] ?? 0);
+    const weeks = Number(
+      state.value ?? (state.detail.match(/(\d+)\s*-?\s*week/i) ?? [])[1] ?? 0,
+    );
     return { award, state, weeks };
   });
   scored.sort((a, b) => b.weeks - a.weeks);
@@ -358,6 +367,7 @@ export function wallSections(wall: TrophyWall) {
   return {
     roles,
     champions: displayChampions(wall),
+    winners: lastWeekWinnerRows(wall),
     care,
     careRows: careMeasureRows(care),
     streakRows,

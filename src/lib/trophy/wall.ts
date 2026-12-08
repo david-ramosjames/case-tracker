@@ -356,14 +356,18 @@ export function buildTrophyWall(input: {
 
   const personBags = input.bagsByPerson.get(input.person.id) ?? [];
   const personClosed = closedWeeksNewestFirst(personBags, currentWeekStart);
-  const lastBag = personClosed.find((bag) => bag.weekStart === lastWeekStart) ?? personClosed[0] ?? null;
+  const openBag = personBags.find((bag) => bag.weekStart === currentWeekStart) ?? null;
+  const lastBag = personClosed.find((bag) => bag.weekStart === lastWeekStart) ?? null;
+  const lastWeekDataReady = input.people.some((person) =>
+    (input.bagsByPerson.get(person.id) ?? []).some((bag) => bag.weekStart === lastWeekStart),
+  );
   const extras = input.extras;
 
   // —— Bud Light Spotlight (admin-assigned) ——
   const spotlight = extras?.spotlightsByWeek.get(lastWeekStart);
   setState(states, "ind-bud-light", {
     earned: Boolean(spotlight),
-    detail: spotlight ? lastWeekLabel : "Not assigned for last week yet",
+    detail: spotlight ? lastWeekLabel : "Selection pending",
     holder: spotlight?.name,
     value: spotlight ? "Spotlight" : undefined,
   });
@@ -405,11 +409,15 @@ export function buildTrophyWall(input: {
       value: anyoneBest ? formatPct(anyoneBest.value) : undefined,
     });
 
-    const over100Streak = streakFromNewest(personClosed, (bag) => (bag.overall ?? 0) >= 1);
-    setState(states, "ind-streak-over-100", {
-      earned: over100Streak > 0,
-      detail: over100Streak > 0 ? `${over100Streak} week${over100Streak === 1 ? "" : "s"} active` : "Not active",
-    });
+    setState(
+      states,
+      "ind-streak-over-100",
+      streakState(personClosed, (bag) => (bag.overall ?? 0) >= 1, {
+        open: openBag?.overall == null ? null : openBag.overall >= 1 ? 1 : 0,
+        target: 1,
+        noun: "weeks over 100%",
+      }),
+    );
 
     const monthClosed = closedWeeksInMonth(personBags, year, month, currentWeekStart);
     const perfectMonthHits = monthClosed.filter((bag) => (bag.overall ?? 0) >= 1).length;
@@ -444,21 +452,97 @@ export function buildTrophyWall(input: {
       target: Math.max(quarterClosed.length, 1),
     });
 
-    let scoreChamp: { name: string; value: number } | null = null;
+  }
+
+  // —— Last week winners (always team-wide, independent of viewed person) ——
+  {
+    const scoreCandidates: Array<{ name: string; value: number }> = [];
     for (const person of input.people) {
       if (!person.roles.includes("paralegal") && !person.roles.includes("attorney")) continue;
       const bag = (input.bagsByPerson.get(person.id) ?? []).find((row) => row.weekStart === lastWeekStart);
       if (!bag || bag.overall == null) continue;
-      if (!scoreChamp || bag.overall > scoreChamp.value) {
-        scoreChamp = { name: person.name, value: bag.overall };
-      }
+      scoreCandidates.push({ name: person.name, value: bag.overall });
     }
-    setState(states, "ind-last-week-score-champ", {
-      earned: Boolean(scoreChamp),
-      detail: lastWeekLabel,
-      holder: scoreChamp?.name,
-      value: scoreChamp ? formatPct(scoreChamp.value) : undefined,
-    });
+    setState(
+      states,
+      "ind-last-week-score-champ",
+      championState({
+        lastWeekLabel,
+        winner: pickChampion(scoreCandidates),
+        formatValue: formatPct,
+        weekComplete: true,
+        dataReady: lastWeekDataReady,
+      }),
+    );
+
+    const paraScoreCandidates: Array<{ name: string; value: number }> = [];
+    const paraLitCandidates: Array<{ name: string; value: number }> = [];
+    for (const person of input.people.filter((p) => p.roles.includes("paralegal"))) {
+      const bag = (input.bagsByPerson.get(person.id) ?? []).find((row) => row.weekStart === lastWeekStart);
+      if (!bag) continue;
+      if (bag.overall != null) paraScoreCandidates.push({ name: person.name, value: bag.overall });
+      paraLitCandidates.push({ name: person.name, value: bag.lit_event_scheduled });
+    }
+    setState(
+      states,
+      "para-last-week-score",
+      championState({
+        lastWeekLabel,
+        winner: pickChampion(paraScoreCandidates),
+        formatValue: formatPct,
+        weekComplete: true,
+        dataReady: lastWeekDataReady,
+      }),
+    );
+    setState(
+      states,
+      "para-last-week-lit",
+      championState({
+        lastWeekLabel,
+        winner: pickChampion(paraLitCandidates),
+        formatValue: (value) => String(value),
+        weekComplete: true,
+        dataReady: lastWeekDataReady,
+      }),
+    );
+
+    const quoFacts = extras?.quoFacts ?? [];
+    const lastCalls = quoFacts
+      .filter((row) => row.weekStart === lastWeekStart)
+      .sort((a, b) => b.callsAnswered - a.callsAnswered)[0];
+    const lastTexts = quoFacts
+      .filter((row) => row.weekStart === lastWeekStart)
+      .sort((a, b) => b.textsSent - a.textsSent)[0];
+    const nameOf = (id: string) => extras?.peopleById.get(id)?.name ?? "Staff";
+    const quoReady = quoFacts.some((row) => row.weekStart === lastWeekStart);
+    setState(
+      states,
+      "la-champ-calls",
+      championState({
+        lastWeekLabel,
+        winner:
+          lastCalls && lastCalls.callsAnswered > 0
+            ? { name: nameOf(lastCalls.contactId), value: lastCalls.callsAnswered }
+            : null,
+        formatValue: (value) => String(value),
+        weekComplete: true,
+        dataReady: quoReady,
+      }),
+    );
+    setState(
+      states,
+      "la-champ-texts",
+      championState({
+        lastWeekLabel,
+        winner:
+          lastTexts && lastTexts.textsSent > 0
+            ? { name: nameOf(lastTexts.contactId), value: lastTexts.textsSent }
+            : null,
+        formatValue: (value) => String(value),
+        weekComplete: true,
+        dataReady: quoReady,
+      }),
+    );
   }
 
   // —— Paralegal production ——
@@ -496,10 +580,42 @@ export function buildTrophyWall(input: {
       awardId: "para-record-lit-scheduled",
     });
 
-    setState(states, "para-streak-demands", streakState(personClosed, (bag) => bag.demand_sent >= 1));
-    setState(states, "para-streak-lawsuits", streakState(personClosed, (bag) => bag.lawsuit_filed >= 1));
-    setState(states, "para-streak-discovery-2", streakState(personClosed, (bag) => bag.discovery_responses >= 2));
-    setState(states, "para-streak-lit-3", streakState(personClosed, (bag) => bag.lit_event_scheduled >= 3));
+    setState(
+      states,
+      "para-streak-demands",
+      streakState(personClosed, (bag) => bag.demand_sent >= 1, {
+        open: openBag?.demand_sent ?? null,
+        target: 1,
+        noun: "demands",
+      }),
+    );
+    setState(
+      states,
+      "para-streak-lawsuits",
+      streakState(personClosed, (bag) => bag.lawsuit_filed >= 1, {
+        open: openBag?.lawsuit_filed ?? null,
+        target: 1,
+        noun: "lawsuits",
+      }),
+    );
+    setState(
+      states,
+      "para-streak-discovery-2",
+      streakState(personClosed, (bag) => bag.discovery_responses >= 2, {
+        open: openBag?.discovery_responses ?? null,
+        target: 2,
+        noun: "discovery responses",
+      }),
+    );
+    setState(
+      states,
+      "para-streak-lit-3",
+      streakState(personClosed, (bag) => bag.lit_event_scheduled >= 3, {
+        open: openBag?.lit_event_scheduled ?? null,
+        target: 3,
+        noun: "lit events scheduled",
+      }),
+    );
 
     const monthClosedPara = closedWeeksInMonth(personBags, year, month, currentWeekStart);
     const demandsMonth = sumMetric(monthClosedPara, "demand_sent");
@@ -549,30 +665,6 @@ export function buildTrophyWall(input: {
       streaks: extras?.hygieneStreaks,
     });
 
-    let scoreChamp: { name: string; value: number } | null = null;
-    let litChamp: { name: string; value: number } | null = null;
-    for (const person of input.people.filter((p) => p.roles.includes("paralegal"))) {
-      const bag = (input.bagsByPerson.get(person.id) ?? []).find((row) => row.weekStart === lastWeekStart);
-      if (!bag) continue;
-      if (bag.overall != null && (!scoreChamp || bag.overall > scoreChamp.value)) {
-        scoreChamp = { name: person.name, value: bag.overall };
-      }
-      if (!litChamp || bag.lit_event_scheduled > litChamp.value) {
-        litChamp = { name: person.name, value: bag.lit_event_scheduled };
-      }
-    }
-    setState(states, "para-last-week-score", {
-      earned: Boolean(scoreChamp),
-      detail: lastWeekLabel,
-      holder: scoreChamp?.name,
-      value: scoreChamp ? formatPct(scoreChamp.value) : undefined,
-    });
-    setState(states, "para-last-week-lit", {
-      earned: Boolean(litChamp),
-      detail: lastWeekLabel,
-      holder: litChamp?.name,
-      value: litChamp ? String(litChamp.value) : undefined,
-    });
   }
 
   // —— Attorney ——
@@ -603,10 +695,42 @@ export function buildTrophyWall(input: {
       awardId: "att-record-disbursements",
     });
 
-    setState(states, "att-streak-settlement", streakState(personClosed, (bag) => bag.settlement >= 1));
-    setState(states, "att-streak-disbursement", streakState(personClosed, (bag) => bag.disbursement >= 1));
-    setState(states, "att-streak-lit-completed-3", streakState(personClosed, (bag) => bag.lit_completed_combined >= 3));
-    setState(states, "att-streak-lit-scheduled-4", streakState(personClosed, (bag) => bag.lit_event_scheduled >= 4));
+    setState(
+      states,
+      "att-streak-settlement",
+      streakState(personClosed, (bag) => bag.settlement >= 1, {
+        open: openBag?.settlement ?? null,
+        target: 1,
+        noun: "settlements",
+      }),
+    );
+    setState(
+      states,
+      "att-streak-disbursement",
+      streakState(personClosed, (bag) => bag.disbursement >= 1, {
+        open: openBag?.disbursement ?? null,
+        target: 1,
+        noun: "disbursements",
+      }),
+    );
+    setState(
+      states,
+      "att-streak-lit-completed-3",
+      streakState(personClosed, (bag) => bag.lit_completed_combined >= 3, {
+        open: openBag?.lit_completed_combined ?? null,
+        target: 3,
+        noun: "lit events completed",
+      }),
+    );
+    setState(
+      states,
+      "att-streak-lit-scheduled-4",
+      streakState(personClosed, (bag) => bag.lit_event_scheduled >= 4, {
+        open: openBag?.lit_event_scheduled ?? null,
+        target: 4,
+        noun: "lit events scheduled",
+      }),
+    );
 
     const monthClosedAtt = closedWeeksInMonth(personBags, year, month, currentWeekStart);
     const settlementsMonth = sumMetric(monthClosedAtt, "settlement");
@@ -771,11 +895,101 @@ export function buildTrophyWall(input: {
   };
 }
 
-function streakState(bagsNewestFirst: WeekMetricBag[], predicate: (bag: WeekMetricBag) => boolean): AwardRuntimeState {
+function streakState(
+  bagsNewestFirst: WeekMetricBag[],
+  predicate: (bag: WeekMetricBag) => boolean,
+  progress?: { open: number | null; target: number; noun: string },
+): AwardRuntimeState {
   const streak = streakFromNewest(bagsNewestFirst, predicate);
+  if (!progress) {
+    return {
+      earned: streak > 0,
+      detail: streak > 0 ? `${streak} week${streak === 1 ? "" : "s"} active` : "Not active",
+      value: String(streak),
+    };
+  }
+  const open = progress.open;
+  const need = open == null ? null : Math.max(0, progress.target - open);
+  const weeksLabel = streak > 0 ? `${streak}-week streak` : "No current streak";
+  let detail: string;
+  if (open == null) {
+    detail = `${weeksLabel} · Progress unavailable this week`;
+  } else if (open >= progress.target) {
+    detail = `${weeksLabel} · ${open} of ${progress.target} ${progress.noun} this week · This week’s goal met`;
+  } else if (streak > 0) {
+    detail = `${weeksLabel} · ${open} of ${progress.target} ${progress.noun} this week · Send ${need} more to keep it going`;
+  } else {
+    detail = `${weeksLabel} · ${open} of ${progress.target} ${progress.noun} this week · Send ${need} more to start`;
+  }
   return {
     earned: streak > 0,
-    detail: streak > 0 ? `${streak} week${streak === 1 ? "" : "s"} active` : "Not active",
+    detail,
+    current: open ?? undefined,
+    target: progress.target,
+    value: String(streak),
+  };
+}
+
+function clearStreakState(
+  weeks: number,
+  clearSoFar: boolean | null,
+): AwardRuntimeState {
+  const weeksLabel = weeks > 0 ? `${weeks}-week streak` : "No current streak";
+  let detail: string;
+  if (clearSoFar == null) {
+    detail = `${weeksLabel} · Progress unavailable this week`;
+  } else if (clearSoFar) {
+    detail =
+      weeks > 0
+        ? `${weeksLabel} · Clear so far this week · Stay clear through week-end`
+        : `${weeksLabel} · Clear so far this week · Stay clear to start`;
+  } else {
+    detail =
+      weeks > 0
+        ? `${weeksLabel} · Off this week · Clear the board to keep it going`
+        : `${weeksLabel} · Off this week · Clear the board to start`;
+  }
+  return {
+    earned: weeks > 0,
+    detail,
+    value: String(weeks),
+  };
+}
+
+function pickChampion(
+  candidates: Array<{ name: string; value: number }>,
+  opts?: { allowZero?: boolean },
+): { name: string; value: number } | null {
+  let best: { name: string; value: number } | null = null;
+  for (const row of candidates) {
+    if (!opts?.allowZero && !(row.value > 0)) continue;
+    if (!best || row.value > best.value) best = row;
+  }
+  return best;
+}
+
+function championState(input: {
+  lastWeekLabel: string;
+  winner: { name: string; value: number } | null;
+  formatValue: (value: number) => string;
+  weekComplete: boolean;
+  dataReady: boolean;
+}): AwardRuntimeState {
+  if (!input.dataReady) {
+    return { earned: false, detail: "Results pending", holder: undefined };
+  }
+  if (!input.winner) {
+    return {
+      earned: false,
+      detail: input.weekComplete ? "No qualifying winner" : "Results pending",
+      holder: undefined,
+    };
+  }
+  return {
+    earned: true,
+    detail: input.lastWeekLabel,
+    holder: input.winner.name,
+    value: input.formatValue(input.winner.value),
   };
 }
 
@@ -895,15 +1109,6 @@ function wireLegalAssistantQuo(
     holder: bestCallsAnyone ? nameOf(bestCallsAnyone.contactId) : undefined,
     value: bestCallsAnyone ? String(bestCallsAnyone.callsAnswered) : undefined,
   });
-  const lastCalls = input.quoFacts
-    .filter((row) => row.weekStart === input.lastWeekStart)
-    .sort((a, b) => b.callsAnswered - a.callsAnswered)[0];
-  setState(states, "la-champ-calls", {
-    earned: Boolean(lastCalls),
-    detail: input.lastWeekLabel,
-    holder: lastCalls ? nameOf(lastCalls.contactId) : undefined,
-    value: lastCalls ? String(lastCalls.callsAnswered) : undefined,
-  });
   setState(states, "la-record-texts-personal", {
     earned: Boolean(bestTextsMine),
     detail: bestTextsMine ? weekLabel(bestTextsMine.weekStart) : "No Quo week facts yet",
@@ -916,16 +1121,6 @@ function wireLegalAssistantQuo(
     holder: bestTextsAnyone ? nameOf(bestTextsAnyone.contactId) : undefined,
     value: bestTextsAnyone ? String(bestTextsAnyone.textsSent) : undefined,
   });
-  const lastTexts = input.quoFacts
-    .filter((row) => row.weekStart === input.lastWeekStart)
-    .sort((a, b) => b.textsSent - a.textsSent)[0];
-  setState(states, "la-champ-texts", {
-    earned: Boolean(lastTexts),
-    detail: input.lastWeekLabel,
-    holder: lastTexts ? nameOf(lastTexts.contactId) : undefined,
-    value: lastTexts ? String(lastTexts.textsSent) : undefined,
-  });
-
   const lastMine = mine.find((row) => row.weekStart === input.lastWeekStart);
   setState(states, "la-clean-available", {
     earned: Boolean(lastMine && lastMine.daysAvailableMissedOver5 === 0),
@@ -1062,17 +1257,11 @@ function wireHygiene(
   }
   if (ids.streakContact) {
     const streak = ids.streaks?.noOver30 ?? 0;
-    setState(states, ids.streakContact, {
-      earned: streak > 0,
-      detail: streak > 0 ? `${streak} week${streak === 1 ? "" : "s"} active` : "Not active",
-    });
+    setState(states, ids.streakContact, clearStreakState(streak, !hygiene.over30));
   }
   if (ids.streakSentiment) {
     const streak = ids.streaks?.noNegative ?? 0;
-    setState(states, ids.streakSentiment, {
-      earned: streak > 0,
-      detail: streak > 0 ? `${streak} week${streak === 1 ? "" : "s"} active` : "Not active",
-    });
+    setState(states, ids.streakSentiment, clearStreakState(streak, !hygiene.negative));
   }
 }
 

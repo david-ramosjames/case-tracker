@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Award,
   BookOpen,
   Flame,
   Home,
@@ -20,14 +19,14 @@ import { canManageTrophyAwards } from "@/lib/trophy/access";
 import { type SessionUser } from "@/lib/auth/types";
 import { cn } from "@/lib/utils";
 
-const ICONS: Record<TrophyViewId, typeof Home> = {
+const ICONS: Partial<Record<TrophyViewId, typeof Home>> = {
   home: Home,
-  champions: Trophy,
   streaks: Flame,
-  trophies: Award,
   records: BookOpen,
   team: Users,
   admin: Settings2,
+  champions: Trophy,
+  trophies: Trophy,
 };
 
 function TrophyShellChrome({
@@ -66,7 +65,7 @@ function TrophyShellChrome({
 
           <nav className="flex flex-1 flex-col gap-1 px-3" aria-label="Trophy room">
             {nav.map((item) => {
-              const Icon = ICONS[item.id];
+              const Icon = ICONS[item.id] ?? Home;
               const selected = view === item.id;
               return (
                 <button
@@ -126,7 +125,7 @@ function TrophyShellChrome({
             <div className="border-b border-[#d9e0f5] bg-[#0b1230] px-3 py-3 lg:hidden">
               <nav className="flex flex-col gap-1" aria-label="Trophy room mobile">
                 {nav.map((item) => {
-                  const Icon = ICONS[item.id];
+                  const Icon = ICONS[item.id] ?? Home;
                   const selected = view === item.id;
                   return (
                     <button

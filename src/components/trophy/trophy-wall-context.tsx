@@ -26,29 +26,32 @@ type TrophyWallContextValue = {
 
 const TrophyWallContext = createContext<TrophyWallContextValue | null>(null);
 
-const WALL_VIEWS = new Set<TrophyViewId>([
-  "home",
-  "champions",
-  "streaks",
-  "trophies",
-  "records",
-  "team",
-]);
+const WALL_VIEWS = new Set<TrophyViewId>(["home", "streaks", "records", "team"]);
 
+/** Legacy Collection → My trophies shelves; Champions → Team winners. */
 function viewFromPath(pathname: string): TrophyViewId {
-  if (pathname.startsWith("/trophy/champions")) return "champions";
+  if (pathname.startsWith("/trophy/champions")) return "team";
+  if (pathname.startsWith("/trophy/trophies")) return "home";
   if (pathname.startsWith("/trophy/streaks")) return "streaks";
-  if (pathname.startsWith("/trophy/trophies")) return "trophies";
   if (pathname.startsWith("/trophy/records")) return "records";
   if (pathname.startsWith("/trophy/team")) return "team";
   if (pathname.startsWith("/trophy/admin")) return "admin";
   return "home";
 }
 
-function hrefForView(view: TrophyViewId, personId: string | null) {
-  const base = view === "home" ? "/trophy" : `/trophy/${view}`;
-  if (!personId) return base;
-  return `${base}?person=${encodeURIComponent(personId)}`;
+function hashForPath(pathname: string): string | null {
+  if (pathname.startsWith("/trophy/champions")) return "winners";
+  if (pathname.startsWith("/trophy/trophies")) return "shelves";
+  return null;
+}
+
+function hrefForView(view: TrophyViewId, personId: string | null, hash?: string | null) {
+  const normalized =
+    view === "champions" ? "team" : view === "trophies" ? "home" : view;
+  const base = normalized === "home" ? "/trophy" : `/trophy/${normalized}`;
+  const qs = personId ? `?person=${encodeURIComponent(personId)}` : "";
+  const anchor = hash ? `#${hash}` : "";
+  return `${base}${qs}${anchor}`;
 }
 
 const wallCache = new Map<string, { wall: TrophyWall; savedAt: number }>();
@@ -74,7 +77,22 @@ export function TrophyWallProvider({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     // Hard navigation / back-forward to a real Next route wins.
     setClientView(null);
-  }, [pathname]);
+    const legacyHash = hashForPath(pathname);
+    if (legacyHash && typeof window !== "undefined") {
+      const target = hrefForView(viewFromPath(pathname), personFromUrl, legacyHash);
+      window.history.replaceState(window.history.state, "", target);
+    }
+  }, [pathname, personFromUrl]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const hash = window.location.hash.replace(/^#/, "");
+    if (!hash) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById(hash)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [pathname, view, wall]);
 
   const loadWall = useCallback(async (nextPersonId: string | null, opts?: { force?: boolean }) => {
     const cacheKey = nextPersonId ?? "self";
@@ -132,15 +150,27 @@ export function TrophyWallProvider({ children }: { children: React.ReactNode }) 
 
   const navigate = useCallback(
     (next: TrophyViewId) => {
+      const normalized =
+        next === "champions" ? ("team" as const) : next === "trophies" ? ("home" as const) : next;
+      const hash = next === "champions" ? "winners" : next === "trophies" ? "shelves" : null;
       // Admin is a separate server page — use a real Next navigation into/out of it.
-      if (next === "admin" || pathView === "admin") {
+      if (normalized === "admin" || pathView === "admin") {
         setClientView(null);
-        router.push(hrefForView(next, personId));
+        router.push(hrefForView(normalized, personId, hash));
         return;
       }
       // Instant UI switch — keep URL in sync without a server round-trip.
-      setClientView(next);
-      window.history.pushState({ trophyView: next }, "", hrefForView(next, personId));
+      setClientView(normalized);
+      window.history.pushState(
+        { trophyView: normalized },
+        "",
+        hrefForView(normalized, personId, hash),
+      );
+      if (hash) {
+        window.setTimeout(() => {
+          document.getElementById(hash)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 50);
+      }
     },
     [pathView, personId, router],
   );
