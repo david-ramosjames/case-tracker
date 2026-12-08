@@ -1,51 +1,48 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { useTrophyWall } from "@/components/trophy/trophy-wall-context";
 import { cn } from "@/lib/utils";
 
 export function TrophyModeTabs({ tone = "dark" }: { tone?: "dark" | "light" }) {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const qs = searchParams.toString();
-  const suffix = qs ? `?${qs}` : "";
-  const myActive = pathname === "/trophy" || pathname === "/trophy/";
-  const teamActive = pathname.startsWith("/trophy/team");
+  const { view, navigate } = useTrophyWall();
+  const myActive = view === "home";
+  const teamActive = view === "team";
 
   return (
     <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Trophy room mode">
       <ModeTab
-        href={`/trophy${suffix}`}
         active={myActive}
         tone={tone}
         label="My trophies"
+        onSelect={() => navigate("home")}
       />
       <ModeTab
-        href={`/trophy/team${suffix}`}
         active={teamActive}
         tone={tone}
         label="Team trophies"
+        onSelect={() => navigate("team")}
       />
     </div>
   );
 }
 
 function ModeTab({
-  href,
   active,
   tone,
   label,
+  onSelect,
 }: {
-  href: string;
   active: boolean;
   tone: "dark" | "light";
   label: string;
+  onSelect: () => void;
 }) {
   return (
-    <Link
-      href={href}
+    <button
+      type="button"
       role="tab"
       aria-selected={active}
+      onClick={onSelect}
       className={cn(
         "rounded-2xl px-4 py-2.5 text-center text-sm font-extrabold transition sm:py-3",
         tone === "dark" &&
@@ -59,6 +56,6 @@ function ModeTab({
       )}
     >
       {label}
-    </Link>
+    </button>
   );
 }

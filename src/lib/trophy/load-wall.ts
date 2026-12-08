@@ -23,7 +23,6 @@ import { chicagoDateParts, shiftWeekStart, weekStartMondayCt } from "@/lib/perfo
 import { type CaseRecord } from "@/lib/types";
 import { currentQuarter, quarterBounds } from "@/lib/trophy/compute";
 import { ensureHygieneSnapshots, hygieneStreakFromSnapshots } from "@/lib/trophy/hygiene-streaks";
-import { syncIntakeWeekFactsFromReporting } from "@/lib/trophy/intake-facts";
 import {
   listFiveStarReviewsSince,
   listIntakeWeekFactsSince,
@@ -176,8 +175,7 @@ export async function loadTrophyWall(input: {
     ...new Set(activeRecords.map((record) => cleanCaseNumber(record.shared.caseNumber)).filter(Boolean)),
   ];
 
-  await syncIntakeWeekFactsFromReporting({ users }).catch(() => ({ synced: 0 }));
-
+  // Intake sync runs on the nightly cron — don't block every trophy click on reporting.
   const [summaries, sentimentReadings, spotlights, fiveStars, quoFacts, intakeFacts] = await Promise.all([
     listClientContactSummaries(allCaseNumbers).catch(() => new Map()),
     listLatestClientSentiments(allCaseNumbers).catch(() => new Map()),
@@ -287,3 +285,4 @@ export async function loadTrophyWall(input: {
     },
   });
 }
+

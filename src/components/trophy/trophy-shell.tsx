@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
 import {
   Award,
   BookOpen,
@@ -14,8 +12,9 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { PlaceholderArt } from "@/components/trophy/placeholder-art";
+import { TrophyWallProvider, useTrophyWall } from "@/components/trophy/trophy-wall-context";
 import { TROPHY_ART, TROPHY_NAV, type TrophyViewId } from "@/lib/trophy/catalog";
 import { canManageTrophyAwards } from "@/lib/trophy/access";
 import { type SessionUser } from "@/lib/auth/types";
@@ -31,29 +30,14 @@ const ICONS: Record<TrophyViewId, typeof Home> = {
   admin: Settings2,
 };
 
-function viewHref(id: TrophyViewId) {
-  return id === "home" ? "/trophy" : `/trophy/${id}`;
-}
-
-function viewFromPath(pathname: string): TrophyViewId {
-  if (pathname.startsWith("/trophy/champions")) return "champions";
-  if (pathname.startsWith("/trophy/streaks")) return "streaks";
-  if (pathname.startsWith("/trophy/trophies")) return "trophies";
-  if (pathname.startsWith("/trophy/records")) return "records";
-  if (pathname.startsWith("/trophy/team")) return "team";
-  if (pathname.startsWith("/trophy/admin")) return "admin";
-  return "home";
-}
-
-export function TrophyShell({
+function TrophyShellChrome({
   sessionUser,
   children,
 }: {
   sessionUser: SessionUser;
   children: React.ReactNode;
 }) {
-  const pathname = usePathname();
-  const active = viewFromPath(pathname);
+  const { view, navigate } = useTrophyWall();
   const [mobileOpen, setMobileOpen] = useState(false);
   const nav = useMemo(
     () =>
@@ -83,13 +67,14 @@ export function TrophyShell({
           <nav className="flex flex-1 flex-col gap-1 px-3" aria-label="Trophy room">
             {nav.map((item) => {
               const Icon = ICONS[item.id];
-              const selected = active === item.id;
+              const selected = view === item.id;
               return (
-                <Link
+                <button
                   key={item.id}
-                  href={viewHref(item.id)}
+                  type="button"
+                  onClick={() => navigate(item.id)}
                   className={cn(
-                    "flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold transition",
+                    "flex items-center gap-3 rounded-2xl px-4 py-3 text-left text-sm font-semibold transition",
                     selected
                       ? "bg-gradient-to-r from-pink-500 to-[#ff4fa3] text-white shadow-[0_10px_24px_rgba(255,0,122,0.35)]"
                       : "text-white/70 hover:bg-white/5 hover:text-white",
@@ -97,7 +82,7 @@ export function TrophyShell({
                 >
                   <Icon className="h-4 w-4 shrink-0" />
                   {item.label}
-                </Link>
+                </button>
               );
             })}
           </nav>
@@ -142,20 +127,23 @@ export function TrophyShell({
               <nav className="flex flex-col gap-1" aria-label="Trophy room mobile">
                 {nav.map((item) => {
                   const Icon = ICONS[item.id];
-                  const selected = active === item.id;
+                  const selected = view === item.id;
                   return (
-                    <Link
+                    <button
                       key={item.id}
-                      href={viewHref(item.id)}
-                      onClick={() => setMobileOpen(false)}
+                      type="button"
+                      onClick={() => {
+                        setMobileOpen(false);
+                        navigate(item.id);
+                      }}
                       className={cn(
-                        "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold",
+                        "flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold",
                         selected ? "bg-pink-500 text-white" : "text-white/75",
                       )}
                     >
                       <Icon className="h-4 w-4" />
                       {item.label}
-                    </Link>
+                    </button>
                   );
                 })}
               </nav>
@@ -166,5 +154,21 @@ export function TrophyShell({
         </div>
       </div>
     </div>
+  );
+}
+
+export function TrophyShell({
+  sessionUser,
+  children,
+}: {
+  sessionUser: SessionUser;
+  children: React.ReactNode;
+}) {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#f4efe6]" />}>
+      <TrophyWallProvider>
+        <TrophyShellChrome sessionUser={sessionUser}>{children}</TrophyShellChrome>
+      </TrophyWallProvider>
+    </Suspense>
   );
 }

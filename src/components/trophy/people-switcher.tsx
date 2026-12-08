@@ -1,7 +1,6 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { type TrophyPerson } from "@/lib/trophy/wall";
+import { useTrophyWall } from "@/components/trophy/trophy-wall-context";
 import { cn } from "@/lib/utils";
 
 export function TrophyPeopleSwitcher({
@@ -9,17 +8,17 @@ export function TrophyPeopleSwitcher({
   selectedId,
   tone = "dark",
 }: {
-  people: TrophyPerson[];
+  people: Array<{ id: string; name: string; roles: string[] }>;
   selectedId: string;
   tone?: "dark" | "light";
 }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
+  const { setPersonId } = useTrophyWall();
 
   return (
     <label className="inline-flex flex-wrap items-center gap-2 text-sm">
-      <span className={cn("font-bold", tone === "dark" ? "text-white/70" : "text-navy-800/60")}>Person</span>
+      <span className={cn("font-bold", tone === "dark" ? "text-white/70" : "text-navy-800/60")}>
+        Person
+      </span>
       <select
         className={cn(
           "min-w-[12rem] rounded-xl px-3 py-2 text-sm font-semibold outline-none",
@@ -29,12 +28,8 @@ export function TrophyPeopleSwitcher({
         )}
         value={selectedId}
         onChange={(event) => {
-          const params = new URLSearchParams(searchParams.toString());
           const id = event.target.value;
-          if (id) params.set("person", id);
-          else params.delete("person");
-          const qs = params.toString();
-          router.push(qs ? `${pathname}?${qs}` : pathname);
+          if (id) setPersonId(id);
         }}
       >
         {people.map((person) => (
