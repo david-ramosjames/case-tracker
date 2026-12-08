@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  isGoalsImportDeliverable,
   isNewBoardOrigin,
   isNewForBoardWeek,
   resolveBoardWeekStart,
@@ -47,10 +48,24 @@ describe("isNewForBoardWeek (prior Monday noon → this Monday noon)", () => {
 });
 
 describe("isNewBoardOrigin", () => {
-  it("matches isNewForBoardWeek", () => {
-    assert.equal(isNewBoardOrigin("2026-11-30T20:31:35.326627+00:00", "2026-12-07"), true);
-    assert.equal(isNewBoardOrigin("2026-11-30T20:31:35.326627+00:00", "2026-12-14"), false);
+  const week = "2026-12-07";
+  const afterPriorNoon = "2026-11-30T20:31:35.326627+00:00";
+
+  it("uses the Monday-noon window for user-entered rows", () => {
+    assert.equal(isNewBoardOrigin(afterPriorNoon, week), true);
+    assert.equal(isNewBoardOrigin(afterPriorNoon, week, null), true);
+    assert.equal(isNewBoardOrigin(afterPriorNoon, week, "Depo - follow up"), true);
+    assert.equal(isNewBoardOrigin(afterPriorNoon, "2026-12-14"), false);
     assert.equal(isNewBoardOrigin("2026-12-08T12:00:00.000Z", "2026-12-14"), true);
+  });
+
+  it("marks goals-import rows Carryover even when create stamp is in the New window", () => {
+    assert.equal(
+      isNewBoardOrigin(afterPriorNoon, week, "Depo - Apartment Manager - sent 3rd email [goals-import]"),
+      false,
+    );
+    assert.equal(isGoalsImportDeliverable("x [goals-import]"), true);
+    assert.equal(isGoalsImportDeliverable("user typed note"), false);
   });
 });
 

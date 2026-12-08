@@ -233,7 +233,7 @@ export function mondayNoonCtForWeek(weekStartYmd: string): Date {
 }
 
 /**
- * New vs Carryover for a selected board week (Monday noon CT).
+ * New vs Carryover enter window for *user-entered* rows (Monday noon CT).
  *
  * Viewing week Mon 12/7–12/13:
  * - New = entered after prior Monday noon (11/30 12:00 CT) and before this Monday noon (12/7 12:00 CT)
@@ -243,8 +243,7 @@ export function mondayNoonCtForWeek(weekStartYmd: string): Date {
  * - New = entered after 12/7 12:00 CT and before 12/14 12:00 CT
  * - Carryover = entered before 12/7 12:00 CT
  *
- * So New is only for the board week whose Monday-noon cutoff just closed; earlier
- * entry weeks become Carryover once you move forward.
+ * Goals-sheet imports are handled separately — see isNewBoardOrigin.
  */
 export function isNewForBoardWeek(createdAt: unknown, weekStartYmd: string): boolean {
   const text = asDateText(createdAt);
@@ -256,8 +255,22 @@ export function isNewForBoardWeek(createdAt: unknown, weekStartYmd: string): boo
   return ms >= priorMondayNoon && ms < thisMondayNoon;
 }
 
-/** Board Origin: same as isNewForBoardWeek. */
-export function isNewBoardOrigin(createdAt: unknown, weekStartYmd: string): boolean {
+/** Sheet / goals import rows (treated as already on the prior week’s board). */
+export function isGoalsImportDeliverable(notes: unknown): boolean {
+  return typeof notes === "string" && notes.includes("[goals-import]");
+}
+
+/**
+ * Board Origin: Monday-noon New window applies to user input only.
+ * Goals-import rows are always Carryover (they were last week’s sheet work even if
+ * the DB create stamp landed after prior Monday noon).
+ */
+export function isNewBoardOrigin(
+  createdAt: unknown,
+  weekStartYmd: string,
+  notes?: string | null,
+): boolean {
+  if (isGoalsImportDeliverable(notes)) return false;
   return isNewForBoardWeek(createdAt, weekStartYmd);
 }
 

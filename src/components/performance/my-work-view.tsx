@@ -74,9 +74,12 @@ function deliverableCreatedStamp(d: PerformanceDeliverable) {
   return asDateText(d.createdAt) || asDateText(d.identifiedAt);
 }
 
-/** New = entered after prior Monday noon and before this Monday noon; else Carryover. */
+/**
+ * New = user-entered after prior Monday noon and before this Monday noon.
+ * Goals-import rows are always Carryover (last week’s sheet work).
+ */
 function isNewBoardTask(d: PerformanceDeliverable, weekStartYmd: string) {
-  return isNewBoardOrigin(deliverableCreatedStamp(d), weekStartYmd);
+  return isNewBoardOrigin(deliverableCreatedStamp(d), weekStartYmd, d.notes);
 }
 
 /** Display expected date without year (MM-DD). */
@@ -1301,14 +1304,14 @@ export function MyWorkView({
                       <Badge
                         variant="outline"
                         className="h-5 justify-center border-sky-500 bg-sky-50 px-1.5 py-0 text-[10px] font-medium leading-none text-sky-900"
-                        title={`Entered after prior Monday noon and before Monday noon of ${freshnessWeek}`}
+                        title={`User-entered after prior Monday noon and before Monday noon of ${freshnessWeek}`}
                       >
                         New
                       </Badge>
                     ) : (
                       <span
                         className="text-[11px] text-muted-foreground"
-                        title="Entered before prior Monday noon of the week you’re viewing"
+                        title="Entered before prior Monday noon, or imported from last week’s goals sheet"
                       >
                         Carryover
                       </span>
@@ -1797,8 +1800,8 @@ export function MyWorkView({
                   ? `Planning ahead: items added with an expected date in the week of ${weekStart} show here as you enter them`
                   : `Items identified during the week of ${weekStart}`}
                 {isIdentifyCurrentWeek ? ", plus open carryover from earlier weeks" : ""}. Origin marks{" "}
-                <span className="font-medium text-navy-900">New</span> (entered after the prior Monday
-                noon and before this week’s Monday noon) vs{" "}
+                <span className="font-medium text-navy-900">New</span> for user entries after the prior
+                Monday noon and before this week’s Monday noon; goals-sheet imports and earlier entries are{" "}
                 <span className="font-medium text-navy-900">Carryover</span>. Committed and In progress lists
                 live on the Paralegal and Attorney tabs.
               </CardDescription>
@@ -1860,11 +1863,11 @@ export function MyWorkView({
                 <CardDescription>
                   {isCommittedCurrentWeek
                     ? boardBuckets && isAttorney
-                      ? "Open commitments from any week, plus lit events / settlements for the current week, and backlog items whose expected date falls this week. Completions count in the week of the signal or complete date. “New” = entered after prior Monday noon and before this Monday noon; earlier entries are Carryover."
-                      : "All open commitments (any original week), plus items completed in the current week, and backlog items expected this week. Confirmations count on the Slack/signal date, not the day you click Confirm. “New” = entered after prior Monday noon and before this Monday noon; earlier entries are Carryover."
+                      ? "Open commitments from any week, plus lit events / settlements for the current week, and backlog items whose expected date falls this week. Completions count in the week of the signal or complete date. “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports and earlier entries are Carryover."
+                      : "All open commitments (any original week), plus items completed in the current week, and backlog items expected this week. Confirmations count on the Slack/signal date, not the day you click Confirm. “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports and earlier entries are Carryover."
                   : isCommittedFutureWeek
                     ? "Planning ahead: everything still open from this week carries over automatically (marked Carryover) and drops off once it's marked complete, plus items committed to next week or expected in it. Nothing counts until the week starts."
-                    : "Items committed for this week (still open), plus items completed in this week (by Slack/DF trigger date). Done work from other weeks stays on those weeks. “New” = entered after prior Monday noon and before this Monday noon."}
+                    : "Items committed for this week (still open), plus items completed in this week (by Slack/DF trigger date). Done work from other weeks stays on those weeks. “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports are Carryover."}
                 </CardDescription>
               </div>
               {committedWeekNav}
@@ -1879,8 +1882,8 @@ export function MyWorkView({
               <CardTitle>In progress for future weeks</CardTitle>
               <CardDescription>
                 {boardBuckets && isAttorney
-                  ? "Lit events on the DocketFlow calendar for the next two weeks (week +1 and +2), excluding anything already expected this week (those sit under Committed). “New” = after prior Monday noon and before this Monday noon."
-                  : "Active work whose expected completion is after this week. Items expected this week move up to Committed automatically. “New” = after prior Monday noon and before this Monday noon."}
+                  ? "Lit events on the DocketFlow calendar for the next two weeks (week +1 and +2), excluding anything already expected this week (those sit under Committed). “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports are Carryover."
+                  : "Active work whose expected completion is after this week. Items expected this week move up to Committed automatically. “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports are Carryover."}
               </CardDescription>
             </CardHeader>
             <CardContent className="overflow-x-auto">{renderWorkTable(backlog, "backlog")}</CardContent>
