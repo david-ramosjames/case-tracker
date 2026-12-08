@@ -182,7 +182,7 @@ export async function createDeliverable(
       workflow_status: "backlog",
       requested_completion_date: input.requestedCompletionDate ?? null,
       planned_date: input.plannedDate ?? null,
-      lit_person_name: input.litPersonName ?? null;
+      lit_person_name: input.litPersonName ?? null,
       hearing_type: input.hearingType ?? null,
       document_label: input.documentLabel ?? null,
       round_number: input.roundNumber ?? null,
