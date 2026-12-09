@@ -1,3 +1,4 @@
+import { isNotCompletedBoardDismiss } from "@/lib/performance/attorney-board";
 import { deliverableCredit } from "@/lib/performance/client-share";
 import { isTrialScheduledDeliverable } from "@/lib/performance/lit-event-kind";
 import {
@@ -13,7 +14,14 @@ import {
   type PerformanceDeliverable,
   type PerformanceTarget,
 } from "@/lib/performance/types";
-import { formatWeekRangeLabel, isDateInWeek, shiftWeekStart, weekEndFromStart } from "@/lib/performance/weeks";
+import {
+  asDateText,
+  formatWeekRangeLabel,
+  isDateInWeek,
+  mondayNoonCtForWeek,
+  shiftWeekStart,
+  weekEndFromStart,
+} from "@/lib/performance/weeks";
 
 export const PARALEGAL_SCORE_METRICS = [
   { key: "demand_sent" as const, label: "Demands Sent", group: "Pre-Lit", groupWeightLabel: "1/3" },
@@ -285,6 +293,60 @@ export function countAttorneyExpected(
   return counts;
 }
 
+/**
+ * Monday-noon CT freeze for attorney Expected/Committed scoring.
+ * - Dismissed before Monday noon → out of the locked plan
+ * - Dismissed at/after Monday noon → still counts (was in the meeting plan)
+ * - DocketFlow rows first created after Monday noon → do not inflate locked Committed
+ * - Before Monday noon, the plan is still live (open rows count; dismissals do not)
+ */
+export function countsTowardMondayNoonCommitted(
+  item: PerformanceDeliverable,
+  weekStart: string,
+  now: Date = new Date(),
+): boolean {
+  const noon = mondayNoonCtForWeek(weekStart);
+  const pastFreeze = now.getTime() >= noon.getTime();
+
+  if (isNotCompletedBoardDismiss(item)) {
+    const dismissedMs = Date.parse(asDateText(item.updatedAt) || item.createdAt || "");
+    if (!Number.isFinite(dismissedMs)) return false;
+    // Pre-noon dismiss was never locked into the Monday meeting plan.
+    if (dismissedMs < noon.getTime()) return false;
+    // Post-noon dismiss stays in the frozen Committed number.
+    return pastFreeze;
+  }
+
+  if (!pastFreeze) return true;
+
+  // After freeze: calendar rows created after Monday noon are live-list only.
+  if (item.id.startsWith("docket:")) {
+    const createdMs = Date.parse(asDateText(item.createdAt) || "");
+    if (Number.isFinite(createdMs) && createdMs >= noon.getTime()) return false;
+  }
+
+  return true;
+}
+
+/**
+ * Attorney Expected/Committed from the Output board’s Committed list.
+ * Includes DocketFlow attendance synthetics + Results-plan disbursements that the
+ * deliverable-only path misses — so the scorecard matches Committed for this week.
+ * Applies the Monday-noon freeze (list can still show dismissals / late adds).
+ */
+export function countAttorneyExpectedFromBoard(
+  boardCommitted: PerformanceDeliverable[],
+  weekStart: string,
+  now: Date = new Date(),
+) {
+  const counts = emptyAttorneyCounts();
+  for (const item of boardCommitted) {
+    if (!countsTowardMondayNoonCommitted(item, weekStart, now)) continue;
+    addAttorneyActual(counts, item);
+  }
+  return counts;
+}
+
 function resolveParalegalTargets(
   targets: PerformanceTarget[],
   personId: string,
@@ -486,6 +548,11 @@ export function buildPersonScorecardBundle(input: {
   trendWeeks?: number;
   /** weekStart → metric actuals from performance_week_pairs (Individual sheet). */
   historicActualsByWeek?: Map<string, HistoricWeekActuals>;
+  /**
+   * Attorney Output board Committed rows for this week (DF lit + Results plan +
+   * deliverables). When set, Expected uses this list so scoring matches the board.
+   */
+  attorneyBoardCommitted?: PerformanceDeliverable[];
 }): PersonScorecardBundle {
   const trendWeeks = input.trendWeeks ?? 13;
   const historic = input.historicActualsByWeek;
@@ -539,12 +606,14 @@ export function buildPersonScorecardBundle(input: {
   const lastFromPairs = attorneyCountsFromHistoric(historic?.get(input.lastWeekStart));
   const lastCounts =
     lastFromPairs ?? countAttorneyCompletions(input.deliverables, input.personId, input.lastWeekStart);
-  const expectedCounts = countAttorneyExpected(
-    input.deliverables,
-    input.commitments,
-    input.personId,
-    input.weekStart,
-  );
+  const expectedCounts = input.attorneyBoardCommitted
+    ? countAttorneyExpectedFromBoard(input.attorneyBoardCommitted, input.weekStart)
+    : countAttorneyExpected(
+        input.deliverables,
+        input.commitments,
+        input.personId,
+        input.weekStart,
+      );
   const thisWeekDoneCounts = countAttorneyCompletions(
     input.deliverables,
     input.personId,

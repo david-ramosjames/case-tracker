@@ -1,4 +1,4 @@
-import { identityFromCreateInput } from "@/lib/performance/identity";
+import { buildIdentityKey, identityFromCreateInput } from "@/lib/performance/identity";
 import { createPerformanceClient } from "@/lib/performance/db";
 import {
   type CreateDeliverableInput,
@@ -87,17 +87,19 @@ export async function findOpenDuplicateDeliverable(input: {
   caseId: string | null | undefined;
   deliverableType: string;
   identityKey: string;
+  excludeId?: string | null;
 }): Promise<PerformanceDeliverable | null> {
   if (!input.caseId) return null;
   const client = await createPerformanceClient();
-  const { data, error } = await client
+  let query = client
     .from("performance_deliverables")
     .select("*")
     .eq("case_id", input.caseId)
     .eq("deliverable_type", input.deliverableType)
     .eq("identity_key", input.identityKey)
-    .in("workflow_status", ["backlog", "committed"])
-    .maybeSingle();
+    .in("workflow_status", ["backlog", "committed"]);
+  if (input.excludeId) query = query.neq("id", input.excludeId);
+  const { data, error } = await query.maybeSingle();
   if (error) throw error;
   return data ? rowToDeliverable(data as UnknownRow) : null;
 }
@@ -449,6 +451,9 @@ export async function updateDeliverable(input: {
   deliverableId: string;
   notes?: string | null;
   requestedCompletionDate?: string | null;
+  deliverableType?: PerformanceDeliverable["deliverableType"];
+  hearingType?: string | null;
+  documentLabel?: string | null;
   actorUserId?: string | null;
 }): Promise<PerformanceDeliverable> {
   const client = await createPerformanceClient();
@@ -488,6 +493,57 @@ export async function updateDeliverable(input: {
       eventPayload.rescheduleCount = current.rescheduleCount + 1;
     }
   }
+
+  const nextType = input.deliverableType ?? current.deliverableType;
+  const nextHearing =
+    input.hearingType !== undefined ? input.hearingType?.trim() || null : current.hearingType;
+  const nextDocument =
+    input.documentLabel !== undefined
+      ? input.documentLabel?.trim() || null
+      : current.documentLabel;
+  const nextNotesForIdentity =
+    input.notes !== undefined ? (input.notes?.trim() ? input.notes.trim() : null) : current.notes;
+  const classificationChanged =
+    input.deliverableType !== undefined ||
+    input.hearingType !== undefined ||
+    input.documentLabel !== undefined;
+
+  if (classificationChanged) {
+    const { identityKey, identityLabel } = buildIdentityKey({
+      deliverableType: nextType,
+      hearingType: nextHearing,
+      documentLabel: nextDocument,
+      litPersonName: current.litPersonName,
+      roundNumber: current.roundNumber,
+      recipientLabel: current.recipientLabel,
+      docketEventId: current.docketEventId,
+      notes: nextNotesForIdentity,
+    });
+    const duplicate = await findOpenDuplicateDeliverable({
+      caseId: current.caseId,
+      deliverableType: nextType,
+      identityKey,
+      excludeId: current.id,
+    });
+    if (duplicate) throw new DuplicateDeliverableError(duplicate);
+
+    if (input.deliverableType !== undefined && input.deliverableType !== current.deliverableType) {
+      patch.deliverable_type = input.deliverableType;
+      eventPayload.deliverableType = input.deliverableType;
+    }
+    if (input.hearingType !== undefined) {
+      patch.hearing_type = nextHearing;
+      eventPayload.hearingType = nextHearing;
+    }
+    if (input.documentLabel !== undefined) {
+      patch.document_label = nextDocument;
+      eventPayload.documentLabel = nextDocument;
+    }
+    patch.identity_key = identityKey;
+    patch.identity_label = identityLabel;
+    eventPayload.identityKey = identityKey;
+  }
+
   if (Object.keys(eventPayload).length === 0) {
     return current;
   }
@@ -498,7 +554,12 @@ export async function updateDeliverable(input: {
     .eq("id", input.deliverableId)
     .select("*")
     .single();
-  if (error) throw error;
+  if (error) {
+    if (error.code === "23505") {
+      throw new Error("An open deliverable with this identity already exists on the case.");
+    }
+    throw error;
+  }
 
   const deliverable = rowToDeliverable(data as UnknownRow);
   await appendEvent({

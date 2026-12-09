@@ -31,7 +31,7 @@ export function isAttorneyOnlyBoardType(type: PerformanceDeliverableType) {
   return type === "settlement" || type === "disbursement" || LIT_COMPLETED_TYPES.includes(type);
 }
 
-/** Dismissed as not completed / removed — still shown on the week board, not counted. */
+/** Dismissed as not completed / removed — still shown on the week board (pinned). */
 export function isNotCompletedBoardDismiss(
   d: Pick<PerformanceDeliverable, "workflowStatus" | "cancelReason" | "notes">,
 ) {
@@ -44,6 +44,8 @@ export function isNotCompletedBoardDismiss(
     reason.includes("removed from board")
   );
 }
+
+const NOT_COMPLETED_DISMISS_REASON = "Dismissed from weekly goal progress — not completed";
 
 function boardDayForDismissed(
   d: PerformanceDeliverable,
@@ -186,12 +188,19 @@ function fromDocketEvent(input: {
   completedAt: string | null;
   /** Paralegal scheduling credit uses lit_event_scheduled; attorneys use attendance type. */
   asScheduledCredit?: boolean;
+  /** When set, row is a pinned “not completed” dismiss stub. */
+  notCompletedDismiss?: { dismissedAt?: string | null; reason?: string | null };
 }): PerformanceDeliverable {
   const day = eventDay(input.event);
   const created =
     asDateText(input.event.createdAt) || (day ? `${day}T12:00:00.000Z` : new Date().toISOString());
   const attendanceType = classifyLitDeliverableType(input.event.title, input.event.eventKind);
   const type = input.asScheduledCredit ? "lit_event_scheduled" : attendanceType;
+  const dismissReason = input.notCompletedDismiss?.reason?.trim() || NOT_COMPLETED_DISMISS_REASON;
+  const dismissedAt = asDateText(input.notCompletedDismiss?.dismissedAt) || created;
+  const titleNote = input.event.title?.trim()
+    ? `${input.event.title.trim()} — From DocketFlow calendar`
+    : "From DocketFlow calendar";
   const row = syntheticBase({
     id: `docket:${input.event.id}`,
     caseId: input.record.shared.id,
@@ -200,7 +209,7 @@ function fromDocketEvent(input: {
     deliverableType: type,
     attorneyUserId: input.record.shared.attorneyId,
     assigneeUserId: input.record.shared.paralegalId,
-    workflowStatus: input.workflowStatus,
+    workflowStatus: input.notCompletedDismiss ? "cancelled" : input.workflowStatus,
     plannedDate: day || null,
     completedAt: input.completedAt,
     createdAt: created,
@@ -208,19 +217,20 @@ function fromDocketEvent(input: {
     docketEventId: input.event.id,
     documentLabel: input.event.title || null,
     // Keep the DF title in notes so same-day / same-case depos don't look identical on the board.
-    notes: input.event.title?.trim()
-      ? `${input.event.title.trim()} — From DocketFlow calendar`
-      : "From DocketFlow calendar",
+    notes: input.notCompletedDismiss ? dismissReason : titleNote,
     identityKey: `docket:${input.event.id}`,
     identityLabel: input.event.title || "Litigation event",
   });
+  const withMeta = input.notCompletedDismiss
+    ? { ...row, cancelReason: dismissReason, updatedAt: dismissedAt, notes: dismissReason }
+    : row;
   if (input.asScheduledCredit) {
     const kind =
       input.event.eventKind?.trim() ||
       (attendanceType === "hearing_trial" ? "trial" : attendanceType);
-    return { ...row, hearingType: kind };
+    return { ...withMeta, hearingType: kind };
   }
-  return row;
+  return withMeta;
 }
 
 function fromSettlement(input: {
@@ -326,6 +336,8 @@ export function buildAttorneyBoardBuckets(input: {
   currentWeekStart?: string | null;
   /** Durable UI dismissals for DocketFlow synthetic rows. */
   dismissedDocketEventIds?: Set<string> | null;
+  /** Earliest dismiss timestamp (ISO) per DocketFlow event — drives Monday-noon committed scoring. */
+  dismissedAtByDocketId?: Map<string, string> | null;
 }): AttorneyBoardBuckets {
   const weekPlus1 = shiftWeekStart(input.weekStart, 1);
   const weekPlus2 = shiftWeekStart(input.weekStart, 2);
@@ -353,6 +365,7 @@ export function buildAttorneyBoardBuckets(input: {
       .map((d) => d.docketEventId as string),
   );
   for (const id of input.dismissedDocketEventIds ?? []) dismissedDocketIds.add(id);
+  const dismissedAtByDocketId = input.dismissedAtByDocketId ?? new Map<string, string>();
 
   // Verified completed lit events + closing metrics (confirmation / Case Tracker sync).
   for (const d of input.deliverables) {
@@ -429,10 +442,38 @@ export function buildAttorneyBoardBuckets(input: {
     const seenGroupBuckets = new Set<number>();
     const eventGroups = groupLitEventsPerEvent(attendanceEvents);
     for (const [groupIndex, group] of eventGroups.entries()) {
-      // Already verified/completed or removed from the board — skip the whole event.
-      if (
-        group.some((e) => doneAttendanceDocketIds.has(e.id) || dismissedDocketIds.has(e.id))
-      ) {
+      // Already verified/completed — skip the whole event.
+      if (group.some((e) => doneAttendanceDocketIds.has(e.id))) {
+        continue;
+      }
+      // Dismissed / not completed: keep a pinned stub on this week’s committed list.
+      const dismissedEvent = group.find((e) => dismissedDocketIds.has(e.id));
+      if (dismissedEvent) {
+        if (seenGroupBuckets.has(groupIndex)) continue;
+        const day = eventDay(dismissedEvent);
+        if (day && isDateInWeek(day, input.weekStart)) {
+          const alreadyPinned = input.deliverables.some(
+            (d) =>
+              d.docketEventId === dismissedEvent.id &&
+              isNotCompletedBoardDismiss(d) &&
+              d.attorneyUserId === input.personId,
+          );
+          if (!alreadyPinned) {
+            committed.push(
+              fromDocketEvent({
+                event: dismissedEvent,
+                record,
+                workflowStatus: "cancelled",
+                completedAt: null,
+                notCompletedDismiss: {
+                  dismissedAt: dismissedAtByDocketId.get(dismissedEvent.id) ?? null,
+                  reason: NOT_COMPLETED_DISMISS_REASON,
+                },
+              }),
+            );
+          }
+          seenGroupBuckets.add(groupIndex);
+        }
         continue;
       }
       for (const event of group) {
@@ -535,12 +576,15 @@ export function buildAttorneyBoardBuckets(input: {
     if (!historic && d.workflowStatus === "backlog") backlog.push(d);
   }
 
-  // Marked not completed — stay visible on the event week so dismissals aren't invisible.
+  // Marked not completed — stay visible on the event week (pinned) so dismissals aren't invisible.
   for (const d of input.deliverables) {
     if (d.attorneyUserId !== input.personId) continue;
     if (!isNotCompletedBoardDismiss(d)) continue;
     const day = boardDayForDismissed(d, input.eventsByCaseId);
-    if (day && isDateInWeek(day, input.weekStart)) committed.push(d);
+    if (!(day && isDateInWeek(day, input.weekStart))) continue;
+    const dismissedAt =
+      (d.docketEventId && dismissedAtByDocketId.get(d.docketEventId)) || d.updatedAt;
+    committed.push(dismissedAt && dismissedAt !== d.updatedAt ? { ...d, updatedAt: dismissedAt } : d);
   }
 
   const sortFinished = (a: PerformanceDeliverable, b: PerformanceDeliverable) =>

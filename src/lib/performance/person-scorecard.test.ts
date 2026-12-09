@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { buildPersonScorecardBundle, formatAttainmentPct } from "./person-scorecard";
+import {
+  buildPersonScorecardBundle,
+  countAttorneyExpectedFromBoard,
+  countsTowardMondayNoonCommitted,
+  formatAttainmentPct,
+} from "./person-scorecard";
 import { type PerformanceCommitment, type PerformanceDeliverable } from "@/lib/performance/types";
+import { chicagoWallTimeToUtcDate } from "@/lib/performance/weeks";
 
 function deliverable(
   partial: Partial<PerformanceDeliverable> &
@@ -245,5 +251,142 @@ describe("person scorecard", () => {
     assert.ok(last?.overall != null && last.overall > 0);
     assert.ok(prior?.overall != null && prior.overall > 0);
     assert.equal(bundle.lastWeek.rows.find((r) => r.key === "lawsuit_filed")?.actual, 2);
+  });
+
+  it("attorney expected this week counts board synthetics (disbursements + docket lit completed)", () => {
+    const weekStart = "2026-12-07";
+    const lastWeekStart = "2026-11-30";
+    const attorneyId = "ryan";
+    const boardCommitted: PerformanceDeliverable[] = [
+      deliverable({
+        id: "disbursement-plan:1593",
+        deliverableType: "disbursement",
+        assigneeUserId: "para",
+        attorneyUserId: attorneyId,
+        workflowStatus: "committed",
+        caseNumber: "1593",
+        plannedDate: "2026-12-10",
+        notes: "Results plan: This Week",
+      }),
+      deliverable({
+        id: "disbursement-plan:1181",
+        deliverableType: "disbursement",
+        assigneeUserId: "para",
+        attorneyUserId: attorneyId,
+        workflowStatus: "committed",
+        caseNumber: "1181",
+        plannedDate: "2026-12-11",
+        notes: "Results plan: This Week",
+      }),
+      deliverable({
+        id: "docket:hearing-1",
+        deliverableType: "hearing",
+        assigneeUserId: "para",
+        attorneyUserId: attorneyId,
+        workflowStatus: "committed",
+        caseNumber: "1555",
+        clientNameSnapshot: "Israel Mejia",
+        plannedDate: "2026-12-10",
+        docketEventId: "hearing-1",
+        notes: "Hearing on Def MTQ - RT — From DocketFlow calendar",
+      }),
+      deliverable({
+        id: "docket:depo-1",
+        deliverableType: "deposition",
+        assigneeUserId: "para",
+        attorneyUserId: attorneyId,
+        workflowStatus: "committed",
+        caseNumber: "1363",
+        plannedDate: "2026-12-11",
+        docketEventId: "depo-1",
+        notes: "P's Elizabeth Alejo's Deposition - RT — From DocketFlow calendar",
+      }),
+      deliverable({
+        id: "docket:depo-2",
+        deliverableType: "deposition",
+        assigneeUserId: "para",
+        attorneyUserId: attorneyId,
+        workflowStatus: "committed",
+        caseNumber: "1363",
+        plannedDate: "2026-12-11",
+        docketEventId: "depo-2",
+        notes: "P's Nathan Salinas Deposition - RT — From DocketFlow calendar",
+      }),
+    ];
+
+    const counts = countAttorneyExpectedFromBoard(boardCommitted, weekStart);
+    assert.equal(counts.disbursement, 2);
+    assert.equal(counts.lit_completed_combined, 3);
+    assert.equal(counts.settlement, 0);
+
+    const bundle = buildPersonScorecardBundle({
+      role: "attorney",
+      personId: attorneyId,
+      weekStart,
+      lastWeekStart,
+      deliverables: [],
+      commitments: [],
+      targets: [],
+      attorneyBoardCommitted: boardCommitted,
+    });
+
+    const expected = bundle.thisWeekExpected;
+    assert.equal(expected.rows.find((r) => r.key === "disbursement")?.actual, 2);
+    assert.equal(expected.rows.find((r) => r.key === "lit_completed_combined")?.actual, 3);
+    assert.equal(expected.rows.find((r) => r.key === "settlement")?.actual, 0);
+  });
+
+  it("Monday-noon freeze: pre-noon dismiss drops from Committed; post-noon dismiss stays", () => {
+    const weekStart = "2026-12-07";
+    const afterFreeze = chicagoWallTimeToUtcDate(weekStart, 15, 0);
+    const preNoonDismiss = deliverable({
+      id: "docket:hearing-pre",
+      deliverableType: "hearing",
+      assigneeUserId: "para",
+      attorneyUserId: "ryan",
+      workflowStatus: "cancelled",
+      docketEventId: "hearing-pre",
+      plannedDate: "2026-12-10",
+      cancelReason: "Dismissed from weekly goal progress — not completed",
+      notes: "Dismissed from weekly goal progress — not completed",
+      // Monday 10:24 CT = 16:24Z
+      updatedAt: "2026-12-07T16:24:49.295Z",
+      createdAt: "2026-12-01T12:00:00.000Z",
+    });
+    const postNoonDismiss = deliverable({
+      id: "docket:hearing-post",
+      deliverableType: "hearing",
+      assigneeUserId: "para",
+      attorneyUserId: "ryan",
+      workflowStatus: "cancelled",
+      docketEventId: "hearing-post",
+      plannedDate: "2026-12-10",
+      cancelReason: "Dismissed from weekly goal progress — not completed",
+      notes: "Dismissed from weekly goal progress — not completed",
+      // Monday 1:00 PM CT = 19:00Z
+      updatedAt: "2026-12-07T19:00:00.000Z",
+      createdAt: "2026-12-01T12:00:00.000Z",
+    });
+    const lateAdd = deliverable({
+      id: "docket:depo-late",
+      deliverableType: "deposition",
+      assigneeUserId: "para",
+      attorneyUserId: "ryan",
+      workflowStatus: "committed",
+      docketEventId: "depo-late",
+      plannedDate: "2026-12-11",
+      createdAt: "2026-12-08T18:00:00.000Z",
+    });
+
+    assert.equal(countsTowardMondayNoonCommitted(preNoonDismiss, weekStart, afterFreeze), false);
+    assert.equal(countsTowardMondayNoonCommitted(postNoonDismiss, weekStart, afterFreeze), true);
+    assert.equal(countsTowardMondayNoonCommitted(lateAdd, weekStart, afterFreeze), false);
+
+    const counts = countAttorneyExpectedFromBoard(
+      [preNoonDismiss, postNoonDismiss, lateAdd],
+      weekStart,
+      afterFreeze,
+    );
+    assert.equal(counts.lit_completed_combined, 1);
   });
 });

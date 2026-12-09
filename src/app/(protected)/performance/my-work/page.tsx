@@ -83,8 +83,13 @@ export default async function PerformanceParalegalsPage({
       ? listProgressDismissalsForPerson(selectedPerson.id).catch(() => ({
           candidateIds: new Set<string>(),
           docketEventIds: new Set<string>(),
+          docketDismissedAt: new Map<string, string>(),
         }))
-      : Promise.resolve({ candidateIds: new Set<string>(), docketEventIds: new Set<string>() }),
+      : Promise.resolve({
+          candidateIds: new Set<string>(),
+          docketEventIds: new Set<string>(),
+          docketDismissedAt: new Map<string, string>(),
+        }),
   ]);
 
   const historicActualsByWeek = selectedPerson

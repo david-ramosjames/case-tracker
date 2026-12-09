@@ -12,6 +12,8 @@ import {
   ChevronRight,
   CircleHelp,
   Loader2,
+  Plus,
+  X,
 } from "lucide-react";
 import { AutoProgressPanel } from "@/components/performance/auto-progress-panel";
 import { CasePicker } from "@/components/performance/case-picker";
@@ -214,6 +216,44 @@ function boardTypeLabel(d: PerformanceDeliverable): string | null {
   return null;
 }
 
+/** Identify-form category for an existing row (Edit). */
+function editCategoryFromDeliverable(
+  d: PerformanceDeliverable,
+): ParalegalCategoryKey | AttorneyIdentifyCategoryKey {
+  if (isTrialScheduledDeliverable(d)) return "trial_scheduled";
+  if (d.deliverableType === "lit_event_scheduled") return "lit_event_scheduled";
+  if (
+    d.deliverableType === "deposition" ||
+    d.deliverableType === "mediation" ||
+    d.deliverableType === "hearing"
+  ) {
+    return "lit_event_scheduled";
+  }
+  const key = d.deliverableType as ParalegalCategoryKey | AttorneyIdentifyCategoryKey;
+  if (PARALEGAL_CATEGORIES.some((c) => c.key === key) || ATTORNEY_IDENTIFY_CATEGORIES.some((c) => c.key === key)) {
+    return key;
+  }
+  return "other";
+}
+
+function editLitKindFromDeliverable(d: PerformanceDeliverable): LitEventKind | "" {
+  if (isTrialScheduledDeliverable(d)) return "";
+  const hearing = d.hearingType?.trim();
+  if (hearing === "deposition" || hearing === "mediation" || hearing === "hearing") return hearing;
+  if (
+    d.deliverableType === "deposition" ||
+    d.deliverableType === "mediation" ||
+    d.deliverableType === "hearing"
+  ) {
+    return d.deliverableType;
+  }
+  return "";
+}
+
+function editSubTypeFromDeliverable(d: PerformanceDeliverable): string {
+  return d.documentLabel?.trim() ?? "";
+}
+
 function boardSubtypeLabel(d: PerformanceDeliverable): string | null {
   const label = d.documentLabel?.trim();
   if (!label) return null;
@@ -227,7 +267,7 @@ function statusLabel(
   mode: "thisWeek" | "backlog",
   opts?: { isCurrentWeek?: boolean },
 ) {
-  if (isNotCompletedBoardDismiss(d)) return "Not completed";
+  if (isNotCompletedBoardDismiss(d)) return "Removed";
   if (mode === "thisWeek" && d.workflowStatus === "done") return "Done";
   if (d.workflowStatus === "backlog") return "In progress";
   if (d.workflowStatus === "committed") {
@@ -338,8 +378,15 @@ export function MyWorkView({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftNotes, setDraftNotes] = useState("");
   const [draftExpectedDate, setDraftExpectedDate] = useState("");
+  const [draftCategory, setDraftCategory] = useState<
+    ParalegalCategoryKey | AttorneyIdentifyCategoryKey
+  >("other");
+  const [draftLitEventKind, setDraftLitEventKind] = useState<LitEventKind | "">("");
+  const [draftSubType, setDraftSubType] = useState("");
   const [showTypeCol, setShowTypeCol] = useState(false);
   const [showSubtypeCol, setShowSubtypeCol] = useState(false);
+  /** Floating Add work panel on attorney/paralegal Output boards. */
+  const [addWorkOpen, setAddWorkOpen] = useState(false);
   /** Hidden synthetic DocketFlow rows after Remove (until refresh rebuilds buckets). */
   const [hiddenSyntheticIds, setHiddenSyntheticIds] = useState<Set<string>>(() => new Set());
   const [boardSort, setBoardSort] = useState<
@@ -607,6 +654,8 @@ export function MyWorkView({
         ) {
           return false;
         }
+        // Dismissed / removed stubs stay on Output boards only — not Identify.
+        if (isNotCompletedBoardDismiss(d)) return false;
         if (inWeek(d.identifiedAt, weekStart)) return true;
         // Next week (planning ahead): items added during the current week show up here when
         // they are expected / committed in that week, so the table isn't blank.
@@ -754,6 +803,8 @@ export function MyWorkView({
         requestedCompletionDate: "",
         notes: "",
       }));
+      // Board buckets come from the server — refresh so the new row shows in Committed / In progress.
+      if (panel === "board") router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Create failed");
     } finally {
@@ -816,18 +867,56 @@ export function MyWorkView({
     }
   }
 
+  function resolveEditClassificationFields() {
+    const category = draftCategory;
+    if (isSetTrialIdentifyCategory(category)) {
+      return {
+        deliverableType: "lit_event_scheduled" as const,
+        hearingType: "trial" as const,
+        documentLabel: null as string | null,
+      };
+    }
+    if (category === "lit_event_scheduled") {
+      if (!draftLitEventKind) throw new Error("Select a Type for the lit event.");
+      if (draftLitEventKind === "deposition" && !draftSubType.trim()) {
+        throw new Error("Select a Sub-type for the deposition.");
+      }
+      if (draftLitEventKind === "hearing" && !draftSubType.trim()) {
+        throw new Error("Enter a Sub-type for the hearing.");
+      }
+      const subType = draftSubType.trim() || null;
+      return {
+        deliverableType: "lit_event_scheduled" as const,
+        hearingType: draftLitEventKind,
+        documentLabel:
+          draftLitEventKind === "deposition" || draftLitEventKind === "hearing" ? subType : null,
+      };
+    }
+    return {
+      deliverableType: category as PerformanceDeliverableType,
+      hearingType: null as string | null,
+      documentLabel: null as string | null,
+    };
+  }
+
   function startEditRow(d: PerformanceDeliverable) {
     if (isSyntheticBoardDeliverable(d.id)) return;
     if (d.workflowStatus === "done" || d.workflowStatus === "cancelled") return;
     setEditingId(d.id);
     setDraftNotes(d.notes ?? "");
     setDraftExpectedDate(expectedCompletionYmd(d) ?? "");
+    setDraftCategory(editCategoryFromDeliverable(d));
+    setDraftLitEventKind(editLitKindFromDeliverable(d));
+    setDraftSubType(editSubTypeFromDeliverable(d));
   }
 
   function cancelEditRow() {
     setEditingId(null);
     setDraftNotes("");
     setDraftExpectedDate("");
+    setDraftCategory("other");
+    setDraftLitEventKind("");
+    setDraftSubType("");
   }
 
   async function saveEditRow(id: string) {
@@ -844,9 +933,26 @@ export function MyWorkView({
       setError("Expected completion date is required.");
       return;
     }
+    let classification: ReturnType<typeof resolveEditClassificationFields>;
+    try {
+      classification = resolveEditClassificationFields();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid category/type");
+      return;
+    }
+    if (!nextNotes) {
+      setError("Add notes with further details.");
+      return;
+    }
+
     const notesChanged = nextNotes !== previousNotes;
     const dateChanged = nextDate !== previousDate;
-    if (!notesChanged && !dateChanged) {
+    const typeChanged = classification.deliverableType !== current.deliverableType;
+    const hearingChanged = (classification.hearingType ?? null) !== (current.hearingType ?? null);
+    const documentChanged =
+      (classification.documentLabel ?? null) !== (current.documentLabel ?? null);
+    const classificationChanged = typeChanged || hearingChanged || documentChanged;
+    if (!notesChanged && !dateChanged && !classificationChanged) {
       cancelEditRow();
       return;
     }
@@ -858,8 +964,15 @@ export function MyWorkView({
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...(notesChanged ? { notes: nextNotes || null } : {}),
+          ...(notesChanged || classificationChanged ? { notes: nextNotes || null } : {}),
           ...(dateChanged ? { requestedCompletionDate: nextDate } : {}),
+          ...(classificationChanged
+            ? {
+                deliverableType: classification.deliverableType,
+                hearingType: classification.hearingType,
+                documentLabel: classification.documentLabel,
+              }
+            : {}),
         }),
       });
       const body = (await res.json()) as { deliverable?: PerformanceDeliverable; error?: string };
@@ -959,7 +1072,7 @@ export function MyWorkView({
     if (!d.docketEventId || !d.caseId) return;
     if (
       !window.confirm(
-        "Mark this DocketFlow calendar item as not completed? It won’t count toward weekly goals, but it will stay on that week’s board as Not completed.",
+        "Mark this DocketFlow calendar item as not completed? It stays on that week’s board (pinned at the bottom). If you dismiss after Monday noon CT, it still counts toward Committed for the week; before Monday noon it drops from the locked plan.",
       )
     ) {
       return;
@@ -1023,7 +1136,7 @@ export function MyWorkView({
   async function cancelItem(id: string) {
     if (
       !window.confirm(
-        "Mark this as not completed? It won’t count toward weekly goals, but it will stay on that week’s board as Not completed.",
+        "Mark this as not completed? It stays on that week’s board (pinned at the bottom). After Monday noon CT it still counts toward Committed; before Monday noon it drops from the locked plan.",
       )
     ) {
       return;
@@ -1186,7 +1299,7 @@ export function MyWorkView({
           let raw = "";
           if (key === "status") {
             // Mode-independent so both headers list the same Status choices.
-            if (isNotCompletedBoardDismiss(d)) raw = "Not completed";
+            if (isNotCompletedBoardDismiss(d)) raw = "Removed";
             else if (d.workflowStatus === "done") raw = "Done";
             else if (d.workflowStatus === "backlog") raw = "In progress";
             else if (d.workflowStatus === "committed") {
@@ -1371,45 +1484,123 @@ export function MyWorkView({
                     )}
                   </TableCell>
                   <TableCell
-                    className="truncate"
+                    className={cn(isEditing ? "overflow-visible" : "truncate")}
                     title={
-                      isNotCompleted
-                        ? d.cancelReason || d.notes || "Marked not completed — does not count"
-                        : isTrialSet
-                          ? "Trial setting — counts under Trials Set, not Lit Events"
-                          : category
+                      isEditing
+                        ? undefined
+                        : isNotCompleted
+                          ? d.cancelReason || d.notes || "Marked not completed — does not count"
+                          : isTrialSet
+                            ? "Trial setting — counts under Trials Set, not Lit Events"
+                            : category
                     }
                   >
-                    <div className="flex items-center gap-1.5 font-medium">
-                      {isHold ? (
-                        <span className="inline-flex h-5 shrink-0 items-center rounded-full border border-solid border-amber-600 bg-amber-200 px-2 text-[11px] font-semibold leading-none text-amber-950">
-                          HOLD
+                    {isEditing ? (
+                      <div className="flex min-w-[10rem] flex-col gap-1">
+                        <select
+                          className="h-8 w-full rounded-md border px-1.5 text-xs"
+                          value={draftCategory}
+                          disabled={busyId === d.id}
+                          onChange={(e) => {
+                            setDraftCategory(
+                              e.target.value as ParalegalCategoryKey | AttorneyIdentifyCategoryKey,
+                            );
+                            setDraftLitEventKind("");
+                            setDraftSubType("");
+                          }}
+                        >
+                          {(isAttorney ? ATTORNEY_IDENTIFY_CATEGORIES : PARALEGAL_CATEGORIES).map(
+                            (t) => (
+                              <option key={t.key} value={t.key}>
+                                {t.label}
+                              </option>
+                            ),
+                          )}
+                        </select>
+                        {isLitEventIdentifyCategory(draftCategory) ? (
+                          <select
+                            className="h-8 w-full rounded-md border px-1.5 text-xs"
+                            value={draftLitEventKind}
+                            disabled={busyId === d.id}
+                            onChange={(e) => {
+                              setDraftLitEventKind(e.target.value as LitEventKind | "");
+                              setDraftSubType("");
+                            }}
+                          >
+                            <option value="">Type…</option>
+                            {LIT_EVENT_KINDS.map((t) => (
+                              <option key={t.key} value={t.key}>
+                                {t.label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : null}
+                        {isLitEventIdentifyCategory(draftCategory) &&
+                        draftLitEventKind === "deposition" ? (
+                          <select
+                            className="h-8 w-full rounded-md border px-1.5 text-xs"
+                            value={draftSubType}
+                            disabled={busyId === d.id}
+                            onChange={(e) => setDraftSubType(e.target.value)}
+                          >
+                            <option value="">Sub-type…</option>
+                            {DEPOSITION_PARTY_ROLES.map((role) => (
+                              <option key={role} value={role}>
+                                {role}
+                              </option>
+                            ))}
+                          </select>
+                        ) : null}
+                        {isLitEventIdentifyCategory(draftCategory) &&
+                        draftLitEventKind === "hearing" ? (
+                          <Input
+                            className="h-8 text-xs"
+                            value={draftSubType}
+                            disabled={busyId === d.id}
+                            placeholder="Hearing sub-type"
+                            onChange={(e) => setDraftSubType(e.target.value)}
+                          />
+                        ) : null}
+                        {isSetTrialIdentifyCategory(draftCategory) ? (
+                          <p className="text-[10px] leading-tight text-muted-foreground">
+                            Counts under Trials Set
+                          </p>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 font-medium">
+                        {isHold ? (
+                          <span className="inline-flex h-5 shrink-0 items-center rounded-full border border-solid border-amber-600 bg-amber-200 px-2 text-[11px] font-semibold leading-none text-amber-950">
+                            HOLD
+                          </span>
+                        ) : null}
+                        <span
+                          className={cn(
+                            "inline-flex h-5 max-w-full items-center justify-center truncate rounded-full px-2 text-[11px] font-semibold leading-none",
+                            boardCategoryBubbleClass(d),
+                            (isDoneThisWeek || isNotCompleted) && "opacity-60 line-through",
+                          )}
+                          title={
+                            isTrialSet
+                              ? "Trial setting — counts under Trials Set, not Lit Events"
+                              : undefined
+                          }
+                        >
+                          {category}
                         </span>
-                      ) : null}
-                      <span
-                        className={cn(
-                          "inline-flex h-5 max-w-full items-center justify-center truncate rounded-full px-2 text-[11px] font-semibold leading-none",
-                          boardCategoryBubbleClass(d),
-                          (isDoneThisWeek || isNotCompleted) && "opacity-60 line-through",
-                        )}
-                        title={
-                          isTrialSet
-                            ? "Trial setting — counts under Trials Set, not Lit Events"
-                            : undefined
-                        }
-                      >
-                        {category}
-                      </span>
-                    </div>
+                      </div>
+                    )}
                   </TableCell>
                   {showTypeCol ? (
                     <TableCell className="truncate text-xs text-muted-foreground" title={typeText ?? undefined}>
-                      {typeText ?? "—"}
+                      {isEditing && isLitEventIdentifyCategory(draftCategory)
+                        ? litEventKindLabel(draftLitEventKind) || "—"
+                        : (typeText ?? "—")}
                     </TableCell>
                   ) : null}
                   {showSubtypeCol ? (
                     <TableCell className="truncate text-xs text-muted-foreground" title={subtypeText ?? undefined}>
-                      {subtypeText ?? "—"}
+                      {isEditing ? draftSubType.trim() || "—" : (subtypeText ?? "—")}
                     </TableCell>
                   ) : null}
                   <TableCell className="truncate">
@@ -1514,10 +1705,10 @@ export function MyWorkView({
                     ) : isNotCompleted ? (
                       <Badge
                         variant="outline"
-                        className="h-5 justify-center border-rose-400 bg-rose-100 px-1.5 py-0 text-[10px] font-medium leading-none text-rose-950"
+                        className="h-5 w-full justify-center border-rose-400 bg-rose-100 px-1.5 py-0 text-center text-[10px] font-medium leading-none text-rose-950"
                         title={d.cancelReason || d.notes || "Does not count toward weekly goals"}
                       >
-                        Not completed
+                        Removed
                       </Badge>
                     ) : (
                       <Badge
@@ -1664,6 +1855,171 @@ export function MyWorkView({
 
   const creating = busyId?.startsWith("create:") ?? false;
 
+  const identifyFormFields = (layout: "page" | "float") => (
+    <>
+      <div className={layout === "page" ? "md:col-span-2 lg:col-span-1" : undefined}>
+        <CasePicker
+          cases={visibleCases}
+          value={form.caseId}
+          onChange={(caseId) => setForm((f) => ({ ...f, caseId }))}
+          coverOthers={coverOthers}
+          onCoverOthersChange={(next) => {
+            setCoverOthers(next);
+            setForm((f) => ({ ...f, caseId: "" }));
+          }}
+          mineLabel="Showing my cases"
+          coverLabel="Showing all cases (cover)"
+        />
+      </div>
+      <label className="space-y-1 text-sm">
+        <span className="font-medium">Category</span>
+        <select
+          className="w-full rounded-md border px-3 py-2"
+          value={form.category}
+          onChange={(e) =>
+            setForm((f) => ({
+              ...f,
+              category: e.target.value as ParalegalCategoryKey | AttorneyIdentifyCategoryKey,
+              litEventKind: "",
+              subType: "",
+            }))
+          }
+        >
+          {(isAttorney ? ATTORNEY_IDENTIFY_CATEGORIES : PARALEGAL_CATEGORIES).map((t) => (
+            <option key={t.key} value={t.key}>
+              {t.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {isLitEventIdentifyCategory(form.category) ? (
+        <div className="space-y-1 text-sm">
+          <label className="block space-y-1">
+            <span className="font-medium">Type</span>
+            <select
+              className="w-full rounded-md border px-3 py-2"
+              value={form.litEventKind}
+              onChange={(e) =>
+                setForm((f) => ({
+                  ...f,
+                  litEventKind: e.target.value as LitEventKind | "",
+                  subType: "",
+                }))
+              }
+            >
+              <option value="">Select…</option>
+              {LIT_EVENT_KINDS.map((t) => (
+                <option key={t.key} value={t.key}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      ) : null}
+      {isSetTrialIdentifyCategory(form.category) ? (
+        <p
+          className={cn(
+            "text-xs text-slate-600",
+            layout === "page" && "md:col-span-2 lg:col-span-3",
+          )}
+        >
+          Counts under Trials Set on the board — not Lit Events.
+        </p>
+      ) : null}
+      {isLitEventIdentifyCategory(form.category) && form.litEventKind === "deposition" ? (
+        <label className="space-y-1 text-sm">
+          <span className="font-medium">Sub-type</span>
+          <select
+            className="w-full rounded-md border px-3 py-2"
+            value={form.subType}
+            onChange={(e) => setForm((f) => ({ ...f, subType: e.target.value }))}
+          >
+            <option value="">Select…</option>
+            {DEPOSITION_PARTY_ROLES.map((role) => (
+              <option key={role} value={role}>
+                {role}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : null}
+      {isLitEventIdentifyCategory(form.category) && form.litEventKind === "hearing" ? (
+        <label className="space-y-1 text-sm">
+          <span className="font-medium">Sub-type</span>
+          <Input
+            value={form.subType}
+            onChange={(e) => setForm((f) => ({ ...f, subType: e.target.value }))}
+            placeholder="Type of hearing"
+          />
+        </label>
+      ) : null}
+      <label className="space-y-1 text-sm">
+        <span className="inline-flex items-center gap-1.5 font-medium">
+          Expected Completion Date
+          <span
+            className="inline-flex text-muted-foreground"
+            title="Required. A date in the current week commits the item for this week; a later date puts it in progress for future weeks."
+          >
+            <CircleHelp className="h-3.5 w-3.5" aria-hidden />
+            <span className="sr-only">
+              Required. A date in the current week commits the item for this week; a later date puts it in
+              progress for future weeks.
+            </span>
+          </span>
+        </span>
+        <Input
+          type="date"
+          required
+          value={form.requestedCompletionDate}
+          onChange={(e) => setForm((f) => ({ ...f, requestedCompletionDate: e.target.value }))}
+        />
+        {form.requestedCompletionDate ? (
+          <p className="text-xs text-muted-foreground">
+            ({requestedDatePlacementNote(form.requestedCompletionDate, weekStart, isIdentifyFutureWeek)})
+          </p>
+        ) : (
+          <p className="text-xs text-muted-foreground">Required — chooses this week vs in progress.</p>
+        )}
+      </label>
+      <label
+        className={cn("space-y-1 text-sm", layout === "page" && "md:col-span-2 lg:col-span-3")}
+      >
+        <span className="font-medium">Notes</span>
+        <Input
+          value={form.notes}
+          onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+          placeholder="Further details"
+        />
+      </label>
+      <div
+        className={cn(
+          "flex flex-wrap items-end gap-2",
+          layout === "page" && "md:col-span-2 lg:col-span-3",
+        )}
+      >
+        <Button
+          disabled={creating || !form.caseId || !form.requestedCompletionDate}
+          onClick={() => {
+            const dest = destinationFromRequestedDate(form.requestedCompletionDate, weekStart);
+            void createItem(dest);
+          }}
+        >
+          {busyId === "create:this_week" || busyId === "create:backlog" ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : null}
+          {form.requestedCompletionDate
+            ? destinationFromRequestedDate(form.requestedCompletionDate, weekStart) === "this_week"
+              ? isIdentifyFutureWeek
+                ? "Add to next week"
+                : "Add to this week"
+              : "Add to in progress"
+            : "Add"}
+        </Button>
+      </div>
+    </>
+  );
+
   const identifyForm = (
     <Card>
       <CardHeader>
@@ -1675,154 +2031,7 @@ export function MyWorkView({
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-        <div className="md:col-span-2 lg:col-span-1">
-          <CasePicker
-            cases={visibleCases}
-            value={form.caseId}
-            onChange={(caseId) => setForm((f) => ({ ...f, caseId }))}
-            coverOthers={coverOthers}
-            onCoverOthersChange={(next) => {
-              setCoverOthers(next);
-              setForm((f) => ({ ...f, caseId: "" }));
-            }}
-            mineLabel="Showing my cases"
-            coverLabel="Showing all cases (cover)"
-          />
-        </div>
-        <label className="space-y-1 text-sm">
-          <span className="font-medium">Category</span>
-          <select
-            className="w-full rounded-md border px-3 py-2"
-            value={form.category}
-            onChange={(e) =>
-              setForm((f) => ({
-                ...f,
-                category: e.target.value as ParalegalCategoryKey | AttorneyIdentifyCategoryKey,
-                litEventKind: "",
-                subType: "",
-              }))
-            }
-          >
-            {(isAttorney ? ATTORNEY_IDENTIFY_CATEGORIES : PARALEGAL_CATEGORIES).map((t) => (
-              <option key={t.key} value={t.key}>
-                {t.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {isLitEventIdentifyCategory(form.category) ? (
-          <div className="space-y-1 text-sm">
-            <label className="block space-y-1">
-              <span className="font-medium">Type</span>
-              <select
-                className="w-full rounded-md border px-3 py-2"
-                value={form.litEventKind}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    litEventKind: e.target.value as LitEventKind | "",
-                    subType: "",
-                  }))
-                }
-              >
-                <option value="">Select…</option>
-                {LIT_EVENT_KINDS.map((t) => (
-                  <option key={t.key} value={t.key}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        ) : null}
-        {isSetTrialIdentifyCategory(form.category) ? (
-          <p className="text-xs text-slate-600 md:col-span-2 lg:col-span-3">
-            Counts under Trials Set on the board — not Lit Events.
-          </p>
-        ) : null}
-        {isLitEventIdentifyCategory(form.category) && form.litEventKind === "deposition" ? (
-          <label className="space-y-1 text-sm">
-            <span className="font-medium">Sub-type</span>
-            <select
-              className="w-full rounded-md border px-3 py-2"
-              value={form.subType}
-              onChange={(e) => setForm((f) => ({ ...f, subType: e.target.value }))}
-            >
-              <option value="">Select…</option>
-              {DEPOSITION_PARTY_ROLES.map((role) => (
-                <option key={role} value={role}>
-                  {role}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-        {isLitEventIdentifyCategory(form.category) && form.litEventKind === "hearing" ? (
-          <label className="space-y-1 text-sm">
-            <span className="font-medium">Sub-type</span>
-            <Input
-              value={form.subType}
-              onChange={(e) => setForm((f) => ({ ...f, subType: e.target.value }))}
-              placeholder="Type of hearing"
-            />
-          </label>
-        ) : null}
-        <label className="space-y-1 text-sm">
-          <span className="inline-flex items-center gap-1.5 font-medium">
-            Expected Completion Date
-            <span
-              className="inline-flex text-muted-foreground"
-              title="Required. A date in the current week commits the item for this week; a later date puts it in progress for future weeks."
-            >
-              <CircleHelp className="h-3.5 w-3.5" aria-hidden />
-              <span className="sr-only">
-                Required. A date in the current week commits the item for this week; a later date puts it in
-                progress for future weeks.
-              </span>
-            </span>
-          </span>
-          <Input
-            type="date"
-            required
-            value={form.requestedCompletionDate}
-            onChange={(e) => setForm((f) => ({ ...f, requestedCompletionDate: e.target.value }))}
-          />
-          {form.requestedCompletionDate ? (
-            <p className="text-xs text-muted-foreground">
-              ({requestedDatePlacementNote(form.requestedCompletionDate, weekStart, isIdentifyFutureWeek)})
-            </p>
-          ) : (
-            <p className="text-xs text-muted-foreground">Required — chooses this week vs in progress.</p>
-          )}
-        </label>
-        <label className="space-y-1 text-sm md:col-span-2 lg:col-span-3">
-          <span className="font-medium">Notes</span>
-          <Input
-            value={form.notes}
-            onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
-            placeholder="Further details"
-          />
-        </label>
-        <div className="flex flex-wrap items-end gap-2 md:col-span-2 lg:col-span-3">
-          <Button
-            disabled={creating || !form.caseId || !form.requestedCompletionDate}
-            onClick={() => {
-              const dest = destinationFromRequestedDate(form.requestedCompletionDate, weekStart);
-              void createItem(dest);
-            }}
-          >
-            {busyId === "create:this_week" || busyId === "create:backlog" ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : null}
-            {form.requestedCompletionDate
-              ? destinationFromRequestedDate(form.requestedCompletionDate, weekStart) === "this_week"
-                ? isIdentifyFutureWeek
-                  ? "Add to next week"
-                  : "Add to this week"
-                : "Add to in progress"
-              : "Add"}
-          </Button>
-        </div>
+        {identifyFormFields("page")}
       </CardContent>
     </Card>
   );
@@ -1998,6 +2207,52 @@ export function MyWorkView({
               })}
             </CardContent>
           </Card>
+
+          {selectedPerson ? (
+            addWorkOpen ? (
+              <div className="fixed bottom-4 right-4 z-50 w-[min(100vw-2rem,24rem)] sm:bottom-6 sm:right-6">
+                <Card className="max-h-[min(85vh,40rem)] overflow-y-auto border-navy-200 shadow-2xl">
+                  <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0 pb-3">
+                    <div className="space-y-1">
+                      <CardTitle className="text-base">Add work</CardTitle>
+                      <CardDescription>
+                        Adding for {selectedPerson.name}
+                        {viewerContactId && selectedPerson.id === viewerContactId ? " (you)" : ""}.
+                        Stay open to add more, then close when done.
+                      </CardDescription>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 shrink-0"
+                      aria-label="Close add work"
+                      onClick={() => setAddWorkOpen(false)}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </CardHeader>
+                  <CardContent className="grid gap-3">
+                    {identifyFormFields("float")}
+                    {error ? <p className="text-sm text-rose-700">{error}</p> : null}
+                  </CardContent>
+                </Card>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                variant="pink"
+                className="fixed bottom-4 right-4 z-50 h-12 gap-2 rounded-full px-5 shadow-lg sm:bottom-6 sm:right-6"
+                onClick={() => {
+                  setError(null);
+                  setAddWorkOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" aria-hidden />
+                Add work
+              </Button>
+            )
+          ) : null}
         </>
       )}
     </div>

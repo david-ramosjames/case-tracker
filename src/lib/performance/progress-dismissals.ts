@@ -18,6 +18,8 @@ export type ProgressDismissalInput = {
 export type ProgressDismissalSets = {
   candidateIds: Set<string>;
   docketEventIds: Set<string>;
+  /** Earliest dismissed_at (ISO) per DocketFlow event id. */
+  docketDismissedAt: Map<string, string>;
 };
 
 /** Extra candidate ids that should also stay hidden for a docket-backed dismiss. */
@@ -37,22 +39,28 @@ export async function listProgressDismissalsForPerson(personId: string): Promise
   const client = await createPerformanceClient();
   const { data, error } = await client
     .from("performance_progress_dismissals")
-    .select("candidate_id, docket_event_id")
+    .select("candidate_id, docket_event_id, dismissed_at")
     .eq("person_id", personId);
   if (error) throw error;
 
   const candidateIds = new Set<string>();
   const docketEventIds = new Set<string>();
+  const docketDismissedAt = new Map<string, string>();
   for (const row of data ?? []) {
     const candidateId = typeof row.candidate_id === "string" ? row.candidate_id : "";
     if (candidateId) candidateIds.add(candidateId);
     const docketEventId = typeof row.docket_event_id === "string" ? row.docket_event_id : "";
+    const dismissedAt = typeof row.dismissed_at === "string" ? row.dismissed_at : "";
     if (docketEventId) {
       docketEventIds.add(docketEventId);
       for (const alias of docketDismissalAliases(docketEventId)) candidateIds.add(alias);
+      if (dismissedAt) {
+        const prev = docketDismissedAt.get(docketEventId);
+        if (!prev || dismissedAt < prev) docketDismissedAt.set(docketEventId, dismissedAt);
+      }
     }
   }
-  return { candidateIds, docketEventIds };
+  return { candidateIds, docketEventIds, docketDismissedAt };
 }
 
 /** Persist a UI dismissal in performance_progress_dismissals (source rows stay intact). */

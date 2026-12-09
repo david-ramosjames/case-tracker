@@ -83,8 +83,13 @@ export default async function PerformanceAttorneysPage({
       ? listProgressDismissalsForPerson(selectedAttorney.id).catch(() => ({
           candidateIds: new Set<string>(),
           docketEventIds: new Set<string>(),
+          docketDismissedAt: new Map<string, string>(),
         }))
-      : Promise.resolve({ candidateIds: new Set<string>(), docketEventIds: new Set<string>() }),
+      : Promise.resolve({
+          candidateIds: new Set<string>(),
+          docketEventIds: new Set<string>(),
+          docketDismissedAt: new Map<string, string>(),
+        }),
   ]);
 
   const historicActualsByWeek = selectedAttorney
@@ -95,19 +100,6 @@ export default async function PerformanceAttorneysPage({
         metrics: historyMetrics,
       })
     : undefined;
-
-  const scorecard = selectedAttorney
-    ? buildPersonScorecardBundle({
-        role: "attorney",
-        personId: selectedAttorney.id,
-        weekStart,
-        lastWeekStart,
-        deliverables,
-        commitments,
-        targets,
-        historicActualsByWeek,
-      })
-    : null;
 
   const caseOptions = sortCasesByNumber(
     (selectedAttorney ? attorneyRecords : records)
@@ -143,12 +135,27 @@ export default async function PerformanceAttorneysPage({
         eventsByCaseId,
         currentWeekStart,
         dismissedDocketEventIds: progressDismissals.docketEventIds,
+        dismissedAtByDocketId: progressDismissals.docketDismissedAt,
       });
     } catch {
       // Keep the board up even if calendar/settlement board assembly fails.
       boardBuckets = { finished: [], committed: [], backlog: [] };
     }
   }
+
+  const scorecard = selectedAttorney
+    ? buildPersonScorecardBundle({
+        role: "attorney",
+        personId: selectedAttorney.id,
+        weekStart,
+        lastWeekStart,
+        deliverables,
+        commitments,
+        targets,
+        historicActualsByWeek,
+        attorneyBoardCommitted: boardBuckets?.committed,
+      })
+    : null;
 
   return (
     <AttorneyView

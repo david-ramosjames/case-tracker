@@ -68,6 +68,7 @@ export async function POST(request: Request) {
       listProgressDismissalsForPerson(personId).catch(() => ({
         candidateIds: new Set<string>(),
         docketEventIds: new Set<string>(),
+        docketDismissedAt: new Map<string, string>(),
       })),
     ]);
 

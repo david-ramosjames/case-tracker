@@ -622,4 +622,39 @@ describe("buildAttorneyBoardBuckets", () => {
     assert.equal(buckets.committed.some((r) => r.id === "d-mediation-skip"), true);
     assert.equal(buckets.finished.some((r) => r.id === "d-mediation-skip"), false);
   });
+
+  it("pins DocketFlow dismissals on committed even without a cancelled deliverable row", () => {
+    const weekStart = "2026-12-07";
+    const lastWeekStart = "2026-11-30";
+    const personId = "atty";
+    const buckets = buildAttorneyBoardBuckets({
+      weekStart,
+      lastWeekStart,
+      currentWeekStart: weekStart,
+      personId,
+      deliverables: [],
+      commitments: [],
+      records: [record({ id: "c1555", caseNumber: "1555", attorneyId: personId })],
+      eventsByCaseId: {
+        c1555: [
+          event({
+            id: "39ef70df",
+            date: "2026-12-10",
+            title: "Hearing on Def MTQ - RT",
+            caseId: "c1555",
+            createdAt: "2026-12-01T15:00:00.000Z",
+          }),
+        ],
+      },
+      dismissedDocketEventIds: new Set(["39ef70df"]),
+      dismissedAtByDocketId: new Map([["39ef70df", "2026-12-07T16:24:49.295Z"]]),
+    });
+    const row = buckets.committed.find((r) => r.id === "docket:39ef70df");
+    assert.ok(row);
+    assert.equal(row!.workflowStatus, "cancelled");
+    assert.equal(isNotCompletedBoardDismiss(row!), true);
+    assert.equal(row!.updatedAt, "2026-12-07T16:24:49.295Z");
+    // Pinned after open/done rows.
+    assert.equal(buckets.committed[buckets.committed.length - 1]?.id, "docket:39ef70df");
+  });
 });

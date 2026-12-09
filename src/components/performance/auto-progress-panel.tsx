@@ -307,7 +307,7 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
       ? `Are you sure you want to delete this event?\n\n"${candidate.label}" on ${candidate.caseNumber} will be removed from DocketFlow for everyone (including Google Calendar when linked), and marked not completed on the board.`
       : earlySignal
         ? "Remove this early signal from the list? It won’t show again after refresh. Source data stays in the database."
-        : "Mark this as not completed? It won’t count toward weekly goals, but it will stay on that week’s board as Not completed.";
+        : "Mark this as not completed? It stays on that week’s board (pinned). After Monday noon CT it still counts toward Committed; before Monday noon it drops from the locked plan.";
     if (!window.confirm(confirmText)) {
       return;
     }
@@ -364,7 +364,7 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
           ? `Deleted ${candidate.label} on ${candidate.caseNumber} from DocketFlow — removed for everyone and marked not completed.`
           : earlySignal
             ? `Removed ${candidate.label} on ${candidate.caseNumber} from the list.`
-            : `Marked ${candidate.label} on ${candidate.caseNumber} as not completed — visible on the week board, not counted.`,
+            : `Marked ${candidate.label} on ${candidate.caseNumber} as not completed — stays on the week board (pinned).`,
       );
       if (deleteDocketEvent) onApplied?.([]);
     } catch (err) {
