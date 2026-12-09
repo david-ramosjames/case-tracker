@@ -46,13 +46,24 @@ function groupRows(rows: ScoreMetricRow[]) {
   return groups;
 }
 
-function ScoreTable({ card, valueLabel }: { card: PersonWeekScorecard; valueLabel: string }) {
+function ScoreTable({
+  card,
+  valueLabel,
+  doneLabel = "Done",
+}: {
+  card: PersonWeekScorecard;
+  valueLabel: string;
+  doneLabel?: string;
+}) {
   const groups = groupRows(card.rows);
+  const showDone = card.rows.some((row) => row.done != null);
+  const colSpan = showDone ? 4 : 3;
   const weightHint =
     card.role === "attorney"
       ? "Sections: Pre-Lit 20% · Litigation 40% · Closing 40% (Disengagements shown, not scored)"
       : "Sections: Pre-Lit · Litigation · Scheduling (1/3 each)";
   const overallStatus = overallGoalStatus(card.overall);
+  const doneOverallStatus = overallGoalStatus(card.doneOverall ?? null);
 
   return (
     <div className="space-y-2">
@@ -62,6 +73,7 @@ function ScoreTable({ card, valueLabel }: { card: PersonWeekScorecard; valueLabe
             <TableHead>Metric</TableHead>
             <TableHead className="text-center">Target</TableHead>
             <TableHead className="text-center">{valueLabel}</TableHead>
+            {showDone ? <TableHead className="text-center">{doneLabel}</TableHead> : null}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -72,7 +84,7 @@ function ScoreTable({ card, valueLabel }: { card: PersonWeekScorecard; valueLabe
                   key={`group-${group.name}`}
                   className="border-t-2 border-slate-200 bg-slate-50 hover:bg-slate-50"
                 >
-                  <TableCell colSpan={3} className="py-2">
+                  <TableCell colSpan={colSpan} className="py-2">
                     <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-700">
                       {group.name}
                     </span>
@@ -83,6 +95,10 @@ function ScoreTable({ card, valueLabel }: { card: PersonWeekScorecard; valueLabe
                 const status = row.countsTowardScore
                   ? goalStatus(row.actual, row.target)
                   : ("neutral" as const);
+                const doneStatus =
+                  showDone && row.countsTowardScore
+                    ? goalStatus(row.done ?? 0, row.target)
+                    : ("neutral" as const);
                 return (
                   <TableRow key={row.key}>
                     <TableCell className="pl-4">
@@ -97,6 +113,11 @@ function ScoreTable({ card, valueLabel }: { card: PersonWeekScorecard; valueLabe
                     <TableCell className={cn("text-center tabular-nums", valueCellClass(status))}>
                       {row.actual}
                     </TableCell>
+                    {showDone ? (
+                      <TableCell className={cn("text-center tabular-nums", valueCellClass(doneStatus))}>
+                        {row.done ?? 0}
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 );
               }),
@@ -108,6 +129,11 @@ function ScoreTable({ card, valueLabel }: { card: PersonWeekScorecard; valueLabe
             <TableCell className={cn("text-center tabular-nums", valueCellClass(overallStatus))}>
               {formatAttainmentPct(card.overall)}
             </TableCell>
+            {showDone ? (
+              <TableCell className={cn("text-center tabular-nums", valueCellClass(doneOverallStatus))}>
+                {formatAttainmentPct(card.doneOverall ?? null)}
+              </TableCell>
+            ) : null}
           </TableRow>
         </TableBody>
       </Table>
@@ -253,17 +279,23 @@ export function PersonScorecardView({
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Expected this week</CardDescription>
-            <CardTitle
-              className={cn("text-xl", titleClass(overallGoalStatus(bundle.thisWeekExpected.overall)))}
-            >
-              {formatAttainmentPct(bundle.thisWeekExpected.overall)}
+            <CardTitle className="text-xl">
+              <span className={titleClass(overallGoalStatus(bundle.thisWeekExpected.overall))}>
+                {formatAttainmentPct(bundle.thisWeekExpected.overall)} committed
+              </span>
+              <span className="mx-2 text-slate-300" aria-hidden>
+                ·
+              </span>
+              <span className={titleClass(overallGoalStatus(bundle.thisWeekExpected.doneOverall ?? null))}>
+                {formatAttainmentPct(bundle.thisWeekExpected.doneOverall ?? null)} done
+              </span>
             </CardTitle>
             <p className="text-sm text-muted-foreground">
-              From items committed for {bundle.thisWeekExpected.weekLabel}
+              Target vs committed plan vs live done for {bundle.thisWeekExpected.weekLabel}
             </p>
           </CardHeader>
           <CardContent className="overflow-x-auto">
-            <ScoreTable card={bundle.thisWeekExpected} valueLabel="Committed" />
+            <ScoreTable card={bundle.thisWeekExpected} valueLabel="Committed" doneLabel="Done" />
           </CardContent>
         </Card>
       </div>

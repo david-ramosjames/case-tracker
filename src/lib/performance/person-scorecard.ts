@@ -13,7 +13,7 @@ import {
   type PerformanceDeliverable,
   type PerformanceTarget,
 } from "@/lib/performance/types";
-import { formatWeekRangeLabel, shiftWeekStart, weekEndFromStart } from "@/lib/performance/weeks";
+import { formatWeekRangeLabel, isDateInWeek, shiftWeekStart, weekEndFromStart } from "@/lib/performance/weeks";
 
 export const PARALEGAL_SCORE_METRICS = [
   { key: "demand_sent" as const, label: "Demands Sent", group: "Pre-Lit", groupWeightLabel: "1/3" },
@@ -103,7 +103,13 @@ export type ScoreMetricRow = {
   group?: string;
   groupWeightLabel?: string;
   target: number | null;
+  /** Primary value column: Actual (past weeks) or Committed (expected this week). */
   actual: number;
+  /**
+   * Live completions for the week (Expected this week only).
+   * Lets Target / Committed / Done sit in one progressing view.
+   */
+  done?: number;
   ratio: number | null;
   countsTowardScore: boolean;
 };
@@ -114,6 +120,8 @@ export type PersonWeekScorecard = {
   role: "paralegal" | "attorney";
   rows: ScoreMetricRow[];
   overall: number | null;
+  /** Overall attainment from live Done counts (Expected this week). */
+  doneOverall?: number | null;
 };
 
 export type PersonScorecardBundle = {
@@ -214,7 +222,33 @@ export function countAttorneyCompletions(
   return counts;
 }
 
-/** Expected = items committed for the week (still open or already done). */
+function expectedCompletionDay(item: PerformanceDeliverable) {
+  return (item.requestedCompletionDate ?? item.plannedDate ?? "").slice(0, 10);
+}
+
+/**
+ * Expected this week = the board’s Committed plan, not completions-only.
+ * Counts:
+ * - anything with a non-cancelled commitment for this week (open or already done)
+ * - open workflowStatus=committed rows (including roll-forward from earlier weeks)
+ * - open backlog rows whose expected completion falls in this week
+ */
+function isExpectedForWeek(
+  item: PerformanceDeliverable,
+  committedIdsThisWeek: Set<string>,
+  weekStart: string,
+) {
+  if (committedIdsThisWeek.has(item.id)) return true;
+  if (item.workflowStatus === "done" || item.workflowStatus === "cancelled") return false;
+  if (item.workflowStatus === "committed") return true;
+  const expected = expectedCompletionDay(item);
+  if (item.workflowStatus === "backlog" && expected && isDateInWeek(expected, weekStart)) {
+    return true;
+  }
+  return false;
+}
+
+/** Expected = this week’s committed plan (matches My Work Committed, not Actual). */
 export function countParalegalExpected(
   deliverables: PerformanceDeliverable[],
   commitments: PerformanceCommitment[],
@@ -227,7 +261,7 @@ export function countParalegalExpected(
   const counts = emptyParalegalCounts();
   for (const item of deliverables) {
     if (!belongsToPerson(item, personId, "paralegal")) continue;
-    if (!committedIds.has(item.id)) continue;
+    if (!isExpectedForWeek(item, committedIds, weekStart)) continue;
     addParalegalActual(counts, item);
   }
   return counts;
@@ -245,7 +279,7 @@ export function countAttorneyExpected(
   const counts = emptyAttorneyCounts();
   for (const item of deliverables) {
     if (!belongsToPerson(item, personId, "attorney")) continue;
-    if (!committedIds.has(item.id)) continue;
+    if (!isExpectedForWeek(item, committedIds, weekStart)) continue;
     addAttorneyActual(counts, item);
   }
   return counts;
@@ -303,12 +337,11 @@ function resolveAttorneyTargets(
   return out;
 }
 
-function buildParalegalScorecard(
-  weekStart: string,
+function scoreParalegalCounts(
   counts: Record<ParalegalMetricKey, number>,
   goals: Record<ParalegalMetricKey, number>,
-): PersonWeekScorecard {
-  const scored = scoreParalegalWeek({
+) {
+  return scoreParalegalWeek({
     actualDemands: counts.demand_sent,
     targetDemands: goals.demand_sent,
     actualLawsuit: counts.lawsuit_filed,
@@ -318,30 +351,13 @@ function buildParalegalScorecard(
     actualLitEventsScheduled: counts.lit_event_scheduled,
     targetLitEventsScheduled: goals.lit_event_scheduled,
   });
-  return {
-    weekStart,
-    weekLabel: formatWeekRangeLabel(weekStart),
-    role: "paralegal",
-    rows: PARALEGAL_SCORE_METRICS.map((m) => ({
-      key: m.key,
-      label: m.label,
-      group: m.group,
-      groupWeightLabel: m.groupWeightLabel,
-      target: goals[m.key],
-      actual: counts[m.key],
-      ratio: goals[m.key] > 0 ? counts[m.key] / goals[m.key] : null,
-      countsTowardScore: true,
-    })),
-    overall: scored.overall,
-  };
 }
 
-function buildAttorneyScorecard(
-  weekStart: string,
+function scoreAttorneyCounts(
   counts: Record<AttorneyMetricKey, number>,
   goals: Record<AttorneyTargetMetricKey, number>,
-): PersonWeekScorecard {
-  const scored = scoreAttorneyWeek({
+) {
+  return scoreAttorneyWeek({
     actualDemands: counts.demand_sent,
     targetDemands: goals.demand_sent,
     actualLawsuit: counts.lawsuit_filed,
@@ -355,6 +371,44 @@ function buildAttorneyScorecard(
     actualDisbursements: counts.disbursement,
     targetDisbursements: goals.disbursement,
   });
+}
+
+function buildParalegalScorecard(
+  weekStart: string,
+  counts: Record<ParalegalMetricKey, number>,
+  goals: Record<ParalegalMetricKey, number>,
+  doneCounts?: Record<ParalegalMetricKey, number>,
+): PersonWeekScorecard {
+  const scored = scoreParalegalCounts(counts, goals);
+  const doneScored = doneCounts ? scoreParalegalCounts(doneCounts, goals) : null;
+  return {
+    weekStart,
+    weekLabel: formatWeekRangeLabel(weekStart),
+    role: "paralegal",
+    rows: PARALEGAL_SCORE_METRICS.map((m) => ({
+      key: m.key,
+      label: m.label,
+      group: m.group,
+      groupWeightLabel: m.groupWeightLabel,
+      target: goals[m.key],
+      actual: counts[m.key],
+      done: doneCounts ? doneCounts[m.key] : undefined,
+      ratio: goals[m.key] > 0 ? counts[m.key] / goals[m.key] : null,
+      countsTowardScore: true,
+    })),
+    overall: scored.overall,
+    doneOverall: doneScored?.overall ?? null,
+  };
+}
+
+function buildAttorneyScorecard(
+  weekStart: string,
+  counts: Record<AttorneyMetricKey, number>,
+  goals: Record<AttorneyTargetMetricKey, number>,
+  doneCounts?: Record<AttorneyMetricKey, number>,
+): PersonWeekScorecard {
+  const scored = scoreAttorneyCounts(counts, goals);
+  const doneScored = doneCounts ? scoreAttorneyCounts(doneCounts, goals) : null;
 
   const ratioByKey: Record<AttorneyTargetMetricKey, number | null> = {
     demand_sent: scored.demands,
@@ -378,11 +432,13 @@ function buildAttorneyScorecard(
         groupWeightLabel: m.groupWeightLabel,
         target: countsTowardScore ? goals[m.key as AttorneyTargetMetricKey] : null,
         actual: counts[m.key],
+        done: doneCounts ? doneCounts[m.key] : undefined,
         ratio: countsTowardScore ? ratioByKey[m.key as AttorneyTargetMetricKey] : null,
         countsTowardScore,
       };
     }),
     overall: scored.overall,
+    doneOverall: doneScored?.overall ?? null,
   };
 }
 
@@ -446,6 +502,11 @@ export function buildPersonScorecardBundle(input: {
       input.personId,
       input.weekStart,
     );
+    const thisWeekDoneCounts = countParalegalCompletions(
+      input.deliverables,
+      input.personId,
+      input.weekStart,
+    );
     const completedWeeks: PersonWeekScorecard[] = [];
     const trend: PersonScorecardBundle["trend"] = [];
     for (let i = trendWeeks - 1; i >= 0; i -= 1) {
@@ -462,7 +523,12 @@ export function buildPersonScorecardBundle(input: {
     const lastWeek = buildParalegalScorecard(input.lastWeekStart, lastCounts, lastGoals);
     return {
       lastWeek,
-      thisWeekExpected: buildParalegalScorecard(input.weekStart, expectedCounts, thisGoals),
+      thisWeekExpected: buildParalegalScorecard(
+        input.weekStart,
+        expectedCounts,
+        thisGoals,
+        thisWeekDoneCounts,
+      ),
       completedWeeks: completedWeeks.length > 0 ? completedWeeks : [lastWeek],
       trend,
     };
@@ -476,6 +542,11 @@ export function buildPersonScorecardBundle(input: {
   const expectedCounts = countAttorneyExpected(
     input.deliverables,
     input.commitments,
+    input.personId,
+    input.weekStart,
+  );
+  const thisWeekDoneCounts = countAttorneyCompletions(
+    input.deliverables,
     input.personId,
     input.weekStart,
   );
@@ -494,7 +565,12 @@ export function buildPersonScorecardBundle(input: {
   const lastWeek = buildAttorneyScorecard(input.lastWeekStart, lastCounts, lastGoals);
   return {
     lastWeek,
-    thisWeekExpected: buildAttorneyScorecard(input.weekStart, expectedCounts, thisGoals),
+    thisWeekExpected: buildAttorneyScorecard(
+      input.weekStart,
+      expectedCounts,
+      thisGoals,
+      thisWeekDoneCounts,
+    ),
     completedWeeks: completedWeeks.length > 0 ? completedWeeks : [lastWeek],
     trend,
   };

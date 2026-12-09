@@ -29,6 +29,7 @@ import {
   LIT_EVENT_KINDS,
   PARALEGAL_CATEGORIES,
   isLitEventIdentifyCategory,
+  isSetTrialIdentifyCategory,
   litEventKindLabel,
   performanceCategoryBubbleClass,
   type AttorneyIdentifyCategoryKey,
@@ -65,10 +66,6 @@ import {
 import { type AppUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-function deliverableStartYmd(d: PerformanceDeliverable) {
-  return asYmdPrefix(d.createdAt) || asYmdPrefix(d.identifiedAt);
-}
-
 /** Created/identified timestamp used for new vs carryover (Monday noon CT). */
 function deliverableCreatedStamp(d: PerformanceDeliverable) {
   return asDateText(d.createdAt) || asDateText(d.identifiedAt);
@@ -89,12 +86,32 @@ function formatExpectedMd(ymd: string | null | undefined) {
   return match ? `${match[2]}-${match[3]}` : ymd;
 }
 
-/** Days from create/start until complete (finished) or today (still open). */
-function daysSinceStarted(d: PerformanceDeliverable, todayYmd = chicagoTodayYmd()) {
-  const start = deliverableStartYmd(d);
-  if (!start) return null;
+/** Open work whose expected day is before today (Chicago) — date needs a future update. */
+function isPastExpectedOpen(
+  d: PerformanceDeliverable,
+  expectedYmd: string | null | undefined,
+  todayYmd = chicagoTodayYmd(),
+) {
+  if (!expectedYmd || !/^\d{4}-\d{2}-\d{2}/.test(expectedYmd)) return false;
+  if (d.workflowStatus === "done" || d.workflowStatus === "cancelled") return false;
+  if (d.workflowStatus !== "backlog" && d.workflowStatus !== "committed") return false;
+  return expectedYmd.slice(0, 10) < todayYmd;
+}
+
+/** Original planned due day (immutable first plan); falls back to current expected. */
+function originalPlannedYmd(d: PerformanceDeliverable) {
+  return asYmdPrefix(d.plannedDate) ?? asYmdPrefix(d.requestedCompletionDate);
+}
+
+/**
+ * Days since the original planned due date (not create date, not the adjusted Expected).
+ * Stays stable when Expected is moved forward; counts from first-due → today/complete.
+ */
+function daysSinceOriginalDue(d: PerformanceDeliverable, todayYmd = chicagoTodayYmd()) {
+  const original = originalPlannedYmd(d);
+  if (!original) return null;
   const end = asYmdPrefix(d.completedAt) || todayYmd;
-  return Math.max(0, daysBetweenYmd(start, end));
+  return Math.max(0, daysBetweenYmd(original, end));
 }
 
 type CaseOption = {
@@ -633,6 +650,18 @@ export function MyWorkView({
   function resolveCreateFields() {
     const category = form.category;
 
+    if (isSetTrialIdentifyCategory(category)) {
+      if (!form.notes.trim()) throw new Error("Add notes with further details.");
+      return {
+        deliverableType: "lit_event_scheduled" as const,
+        hearingType: "trial" as const,
+        documentLabel: null,
+        litPersonName: null,
+        roundNumber: null,
+        notes: form.notes.trim(),
+      };
+    }
+
     if (category === "lit_event_scheduled") {
       if (!form.litEventKind) throw new Error("Select a Type for the lit event.");
       if (form.litEventKind === "deposition" && !form.subType.trim()) {
@@ -645,7 +674,7 @@ export function MyWorkView({
       const subType = form.subType.trim() || null;
       return {
         deliverableType: "lit_event_scheduled" as const,
-        hearingType: form.litEventKind === "trial" ? "trial" : form.litEventKind,
+        hearingType: form.litEventKind,
         documentLabel:
           form.litEventKind === "deposition" || form.litEventKind === "hearing" ? subType : null,
         litPersonName: null,
@@ -1095,7 +1124,7 @@ export function MyWorkView({
         case "client":
           return d.clientNameSnapshot ?? "";
         case "started": {
-          const ageDays = daysSinceStarted(d);
+          const ageDays = daysSinceOriginalDue(d);
           return ageDays == null ? "" : `${ageDays}d`;
         }
         case "expectedCompletion":
@@ -1193,8 +1222,8 @@ export function MyWorkView({
         return mode === "thisWeek" ? compareByExpectedCompletionDate(a, b) : 0;
       }
       if (sort.key === "started") {
-        const aDays = daysSinceStarted(a) ?? -1;
-        const bDays = daysSinceStarted(b) ?? -1;
+        const aDays = daysSinceOriginalDue(a) ?? -1;
+        const bDays = daysSinceOriginalDue(b) ?? -1;
         return sort.dir === "asc" ? aDays - bDays : bDays - aDays;
       }
       if (sort.key === "freshness") {
@@ -1274,7 +1303,7 @@ export function MyWorkView({
               {SortHead({ col: "caseNumber", label: "Case #", className: "w-[4.25rem]" })}
               {SortHead({ col: "client", label: "Client", className: "w-[8rem]" })}
               {SortHead({ col: "started", label: "Days", className: "w-[3.25rem]" })}
-              {SortHead({ col: "expectedCompletion", label: "Expected", className: "w-[5.25rem]" })}
+              {SortHead({ col: "expectedCompletion", label: "Expected", className: "w-[7rem]" })}
               {SortHead({ col: "status", label: "Status", className: "w-[5.5rem]" })}
               {SortHead({ col: "notes", label: "Notes", className: "min-w-[14rem]" })}
               <TableHead className="h-auto w-[5.75rem] align-top" />
@@ -1282,8 +1311,12 @@ export function MyWorkView({
           </TableHeader>
           <TableBody>
             {sorted.map((d, index) => {
-              const startYmd = deliverableStartYmd(d);
-              const ageDays = daysSinceStarted(d);
+              const ageDays = daysSinceOriginalDue(d);
+              const originalYmd = originalPlannedYmd(d);
+              const expectedYmd = expectedCompletionYmd(d);
+              const expectedPast = isPastExpectedOpen(d, expectedYmd);
+              const originalDiffers =
+                Boolean(originalYmd && expectedYmd && originalYmd !== expectedYmd);
               const isDoneThisWeek = mode === "thisWeek" && d.workflowStatus === "done";
               const isNotCompleted = isNotCompletedBoardDismiss(d);
               const canAct =
@@ -1391,32 +1424,82 @@ export function MyWorkView({
                   <TableCell className="truncate" title={d.clientNameSnapshot ?? undefined}>
                     {d.clientNameSnapshot ?? "—"}
                   </TableCell>
-                  <TableCell className="text-xs tabular-nums font-medium" title={startYmd ?? undefined}>
+                  <TableCell
+                    className="text-xs tabular-nums font-medium"
+                    title={
+                      originalYmd
+                        ? `Days since originally planned due (${formatExpectedMd(originalYmd)})`
+                        : undefined
+                    }
+                  >
                     {ageDays != null ? `${ageDays}d` : "—"}
                   </TableCell>
                   <TableCell className="relative z-10 overflow-visible text-center text-xs tabular-nums">
                     {isEditing ? (
-                      <Input
-                        type="date"
-                        className="mx-auto h-8 w-[9.5rem] min-w-0 text-xs"
-                        value={draftExpectedDate}
-                        disabled={busyId === d.id}
-                        onChange={(e) => setDraftExpectedDate(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            void saveEditRow(d.id);
-                          }
-                          if (e.key === "Escape") {
-                            e.preventDefault();
-                            cancelEditRow();
-                          }
-                        }}
-                      />
+                      <div className="space-y-0.5">
+                        <Input
+                          type="date"
+                          className={cn(
+                            "mx-auto h-8 w-[9.5rem] min-w-0 text-xs",
+                            draftExpectedDate && draftExpectedDate < chicagoTodayYmd()
+                              ? "border-rose-400 text-rose-800"
+                              : "",
+                          )}
+                          value={draftExpectedDate}
+                          disabled={busyId === d.id}
+                          onChange={(e) => setDraftExpectedDate(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              void saveEditRow(d.id);
+                            }
+                            if (e.key === "Escape") {
+                              e.preventDefault();
+                              cancelEditRow();
+                            }
+                          }}
+                        />
+                        {originalYmd ? (
+                          <p className="text-[10px] leading-tight text-muted-foreground">
+                            Original {formatExpectedMd(originalYmd)}
+                          </p>
+                        ) : null}
+                        {draftExpectedDate && draftExpectedDate < chicagoTodayYmd() ? (
+                          <p className="text-[10px] font-medium leading-tight text-rose-700">
+                            Pick a future date
+                          </p>
+                        ) : null}
+                      </div>
                     ) : (
-                      <span className="block text-center" title={expectedCompletionYmd(d) ?? undefined}>
-                        {formatExpectedMd(expectedCompletionYmd(d)) ?? "—"}
-                      </span>
+                      <div
+                        className="text-center"
+                        title={
+                          expectedPast
+                            ? `${expectedYmd ?? ""} — expected date is in the past; update to a future date`
+                            : originalDiffers
+                              ? `Expected ${expectedYmd}; original ${originalYmd}`
+                              : (expectedYmd ?? undefined)
+                        }
+                      >
+                        <span
+                          className={cn(
+                            "block",
+                            expectedPast ? "font-semibold text-rose-700" : undefined,
+                          )}
+                        >
+                          {formatExpectedMd(expectedYmd) ?? "—"}
+                        </span>
+                        {originalDiffers ? (
+                          <span className="mt-0.5 block text-[10px] leading-tight text-muted-foreground">
+                            Orig {formatExpectedMd(originalYmd)}
+                          </span>
+                        ) : null}
+                        {expectedPast ? (
+                          <span className="mt-0.5 block text-[10px] font-medium leading-tight text-rose-700">
+                            Update to a future date
+                          </span>
+                        ) : null}
+                      </div>
                     )}
                   </TableCell>
                   <TableCell className="align-middle">
@@ -1650,13 +1733,12 @@ export function MyWorkView({
                 ))}
               </select>
             </label>
-            {form.litEventKind === "trial" ? (
-              <p className="text-xs text-slate-600">
-                Trial settings show as <span className="font-medium">Trial Set</span> on the board and
-                count under Trials Set — not Lit Events.
-              </p>
-            ) : null}
           </div>
+        ) : null}
+        {isSetTrialIdentifyCategory(form.category) ? (
+          <p className="text-xs text-slate-600 md:col-span-2 lg:col-span-3">
+            Counts under Trials Set on the board — not Lit Events.
+          </p>
         ) : null}
         {isLitEventIdentifyCategory(form.category) && form.litEventKind === "deposition" ? (
           <label className="space-y-1 text-sm">

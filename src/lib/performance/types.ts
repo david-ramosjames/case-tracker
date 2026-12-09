@@ -36,7 +36,9 @@ export type PerformanceDeliverable = {
   identifiedAt: string;
   identifiedBy: string | null;
   workflowStatus: PerformanceWorkflowStatus;
+  /** Current expected completion day — editable; can move forward over time. */
   requestedCompletionDate: string | null;
+  /** Original planned due day — set once and kept for Days / first-due tracking. */
   plannedDate: string | null;
   completedAt: string | null;
   completionSource: "manual" | "confirmed_event" | "system" | null;

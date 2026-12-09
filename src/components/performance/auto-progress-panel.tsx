@@ -159,13 +159,41 @@ function evidenceLinkLabel(candidate: AutoProgressCandidate) {
   return "View ↗";
 }
 
+/** Schedule / completed / trial lit rows with a DocketFlow calendar id can be deleted for everyone. */
+function canDeleteDocketLitEvent(candidate: AutoProgressCandidate) {
+  if (!candidate.docketEventId?.trim() || !candidate.caseId?.trim()) return false;
+  switch (candidate.deliverableType) {
+    case "lit_event_scheduled":
+    case "deposition":
+    case "mediation":
+    case "hearing":
+    case "hearing_trial":
+      return true;
+    default:
+      return false;
+  }
+}
+
 export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Props) {
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** Row currently waiting on DocketFlow delete (can take a few seconds). */
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [needsConfirm, setNeedsConfirm] = useState<AutoProgressCandidate[]>([]);
   const [applied, setApplied] = useState<Array<{ kind: string; caseNumber: string }>>([]);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+
+  // Keep them on the page while DocketFlow finishes Google + calendar delete.
+  useEffect(() => {
+    if (!deletingId) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [deletingId]);
 
   const sync = useCallback(async () => {
     if (!personId) return;
@@ -267,18 +295,30 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
     }
   }
 
-  async function dismiss(candidate: AutoProgressCandidate) {
+  async function dismiss(
+    candidate: AutoProgressCandidate,
+    opts?: { deleteDocketEvent?: boolean },
+  ) {
     if (!personId) return;
+    const deleteDocketEvent = Boolean(opts?.deleteDocketEvent);
     const earlySignal =
       !isConfirmableAutoProgress(candidate) && candidate.timing === "upcoming";
-    const confirmText = earlySignal
-      ? "Remove this early signal from the list? It won’t show again after refresh. Source data stays in the database."
-      : "Mark this as not completed? It won’t count toward weekly goals, but it will stay on that week’s board as Not completed.";
+    const confirmText = deleteDocketEvent
+      ? `Are you sure you want to delete this event?\n\n"${candidate.label}" on ${candidate.caseNumber} will be removed from DocketFlow for everyone (including Google Calendar when linked), and marked not completed on the board.`
+      : earlySignal
+        ? "Remove this early signal from the list? It won’t show again after refresh. Source data stays in the database."
+        : "Mark this as not completed? It won’t count toward weekly goals, but it will stay on that week’s board as Not completed.";
     if (!window.confirm(confirmText)) {
       return;
     }
     setBusyId(candidate.id);
+    if (deleteDocketEvent) setDeletingId(candidate.id);
     setError(null);
+    setMessage(
+      deleteDocketEvent
+        ? `Deleting “${candidate.label}” from DocketFlow… stay on this page (Google Calendar cleanup can take a few seconds).`
+        : null,
+    );
     try {
       const res = await fetch("/api/performance/dismiss-progress", {
         method: "POST",
@@ -302,14 +342,17 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
               : candidate.eventDate || candidate.signalDate || null,
           attorneyUserId: candidate.attorneyUserId,
           assigneeUserId: candidate.assigneeUserId,
-          earlySignal,
-          reason: earlySignal
-            ? "Dismissed early signal from weekly goal progress"
-            : "Dismissed from weekly goal progress — not completed",
+          earlySignal: deleteDocketEvent ? false : earlySignal,
+          deleteDocketEvent,
+          reason: deleteDocketEvent
+            ? "Deleted DocketFlow event from weekly goal progress — not completed"
+            : earlySignal
+              ? "Dismissed early signal from weekly goal progress"
+              : "Dismissed from weekly goal progress — not completed",
         }),
       });
       const body = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(body.error ?? "Dismiss failed");
+      if (!res.ok) throw new Error(body.error ?? (deleteDocketEvent ? "Delete failed" : "Dismiss failed"));
 
       const dismissed = readDismissedIds(personId);
       dismissed.add(candidate.id);
@@ -317,14 +360,19 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
 
       setNeedsConfirm((prev) => prev.filter((c) => c.id !== candidate.id));
       setMessage(
-        earlySignal
-          ? `Removed ${candidate.label} on ${candidate.caseNumber} from the list.`
-          : `Marked ${candidate.label} on ${candidate.caseNumber} as not completed — visible on the week board, not counted.`,
+        deleteDocketEvent
+          ? `Deleted ${candidate.label} on ${candidate.caseNumber} from DocketFlow — removed for everyone and marked not completed.`
+          : earlySignal
+            ? `Removed ${candidate.label} on ${candidate.caseNumber} from the list.`
+            : `Marked ${candidate.label} on ${candidate.caseNumber} as not completed — visible on the week board, not counted.`,
       );
+      if (deleteDocketEvent) onApplied?.([]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Dismiss failed");
+      setError(err instanceof Error ? err.message : deleteDocketEvent ? "Delete failed" : "Dismiss failed");
+      if (deleteDocketEvent) setMessage(null);
     } finally {
       setBusyId(null);
+      setDeletingId(null);
     }
   }
 
@@ -341,7 +389,8 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
             the Event date or when you click). Confirm completed = the event actually took place
             (counts on the Event date). Early signal rows are not ready to count — Dismiss marks
             them not completed on that week’s board. Unconfirmed items from recent weeks stay until
-            Confirm or Dismiss.
+            Confirm or Dismiss. For cancelled lit events still on the calendar, Delete Event
+            removes them from DocketFlow for everyone.
           </CardDescription>
         </div>
         <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => void sync()}>
@@ -371,8 +420,32 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
           <p className="text-sm text-muted-foreground">No progress signals waiting for confirm or dismiss.</p>
         ) : null}
 
+        {deletingId ? (
+          <div
+            className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="flex items-center gap-2 font-medium">
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden />
+              Deleting from DocketFlow — stay on this page
+            </div>
+            <p className="mt-1 text-xs text-amber-900/80">
+              Removing Google Calendar copies can take a few seconds. Leaving now may interrupt the
+              delete.
+            </p>
+            <div
+              className="mt-2 h-1.5 overflow-hidden rounded-full bg-amber-100"
+              aria-hidden
+            >
+              <div className="h-full w-1/3 animate-pulse rounded-full bg-amber-500" />
+            </div>
+          </div>
+        ) : null}
+
         {orderedNeedsConfirm.map((candidate) => {
           const busy = busyId === candidate.id;
+          const deleting = deletingId === candidate.id;
           const canConfirm = isConfirmableAutoProgress(candidate);
           const upcoming = !canConfirm && candidate.timing === "upcoming";
           const excerpt = candidate.evidenceExcerpt?.trim() || "";
@@ -381,10 +454,14 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
             upcoming && excerpt && candidate.reason && candidate.reason !== excerpt;
           const isHold = titleLooksLikeHold(candidate.label) || titleLooksLikeHold(candidate.evidenceExcerpt);
           const isPretrial = !canConfirm && titleLooksLikePretrial(candidate.label);
+          const showDeleteEvent = canDeleteDocketLitEvent(candidate);
           return (
             <div
               key={candidate.id}
-              className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-slate-200 px-3 py-2"
+              className={cn(
+                "flex flex-wrap items-start justify-between gap-3 rounded-md border px-3 py-2",
+                deleting ? "border-amber-300 bg-amber-50/40" : "border-slate-200",
+              )}
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -441,21 +518,45 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
                 {showReasonUnderExcerpt ? (
                   <p className="text-xs text-muted-foreground">{candidate.reason}</p>
                 ) : null}
+                {deleting ? (
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-amber-900">
+                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+                    Deleting in DocketFlow…
+                  </p>
+                ) : null}
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
                 {canConfirm ? (
-                  <Button size="sm" disabled={busy} onClick={() => void confirm(candidate)}>
+                  <Button size="sm" disabled={busy || Boolean(deletingId)} onClick={() => void confirm(candidate)}>
                     {confirmActionLabel(candidate)}
                   </Button>
                 ) : null}
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={busy}
+                  disabled={busy || Boolean(deletingId)}
                   onClick={() => void dismiss(candidate)}
                 >
                   Dismiss
                 </Button>
+                {showDeleteEvent ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="border-rose-300 text-rose-800 hover:bg-rose-50"
+                    disabled={busy || Boolean(deletingId)}
+                    onClick={() => void dismiss(candidate, { deleteDocketEvent: true })}
+                  >
+                    {deleting ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                        Deleting…
+                      </>
+                    ) : (
+                      "Delete Event"
+                    )}
+                  </Button>
+                ) : null}
               </div>
             </div>
           );

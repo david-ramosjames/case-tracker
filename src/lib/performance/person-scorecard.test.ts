@@ -116,6 +116,96 @@ describe("person scorecard", () => {
     assert.equal(formatAttainmentPct(bundle.lastWeek.overall), "111%");
   });
 
+  it("Expected this week counts open committed work, not only completions", () => {
+    const weekStart = "2026-12-07";
+    const lastWeekStart = "2026-11-30";
+    const personId = "para";
+    const deliverables: PerformanceDeliverable[] = [
+      deliverable({
+        id: "open-demand",
+        deliverableType: "demand_sent",
+        assigneeUserId: personId,
+        workflowStatus: "committed",
+      }),
+      deliverable({
+        id: "open-lawsuit",
+        deliverableType: "lawsuit_filed",
+        assigneeUserId: personId,
+        workflowStatus: "committed",
+      }),
+      deliverable({
+        id: "expected-discovery",
+        deliverableType: "discovery_responses",
+        assigneeUserId: personId,
+        workflowStatus: "backlog",
+        requestedCompletionDate: "2026-12-10",
+      }),
+      deliverable({
+        id: "done-lit",
+        deliverableType: "lit_event_scheduled",
+        assigneeUserId: personId,
+        workflowStatus: "done",
+        completedAt: "2026-12-08T18:00:00.000Z",
+      }),
+      deliverable({
+        id: "done-other-week",
+        deliverableType: "demand_sent",
+        assigneeUserId: personId,
+        workflowStatus: "done",
+        completedAt: "2026-12-08T18:00:00.000Z",
+      }),
+    ];
+    const commitments: PerformanceCommitment[] = [
+      {
+        id: "c1",
+        deliverableId: "open-demand",
+        weekStart: lastWeekStart,
+        committedBy: personId,
+        committedAt: "2026-12-01T12:00:00.000Z",
+        plannedDate: null,
+        outcome: "promised",
+        movedToWeekStart: null,
+        mondaySnapshotId: null,
+        cancelReason: null,
+      },
+      {
+        id: "c2",
+        deliverableId: "done-lit",
+        weekStart,
+        committedBy: personId,
+        committedAt: "2026-12-07T12:00:00.000Z",
+        plannedDate: null,
+        outcome: "completed",
+        movedToWeekStart: null,
+        mondaySnapshotId: null,
+        cancelReason: null,
+      },
+    ];
+    const bundle = buildPersonScorecardBundle({
+      role: "paralegal",
+      personId,
+      weekStart,
+      lastWeekStart,
+      deliverables,
+      commitments,
+      targets: [],
+    });
+    assert.equal(bundle.thisWeekExpected.rows.find((r) => r.key === "demand_sent")?.actual, 1);
+    assert.equal(bundle.thisWeekExpected.rows.find((r) => r.key === "lawsuit_filed")?.actual, 1);
+    assert.equal(bundle.thisWeekExpected.rows.find((r) => r.key === "discovery_responses")?.actual, 1);
+    assert.equal(bundle.thisWeekExpected.rows.find((r) => r.key === "lit_event_scheduled")?.actual, 1);
+    // Completions without a this-week commitment do not inflate Expected.
+    assert.equal(
+      bundle.thisWeekExpected.rows.find((r) => r.key === "demand_sent")?.actual,
+      1,
+    );
+    // Live Done counts all completions in the week (committed or not).
+    assert.equal(bundle.thisWeekExpected.rows.find((r) => r.key === "lit_event_scheduled")?.done, 1);
+    assert.equal(bundle.thisWeekExpected.rows.find((r) => r.key === "demand_sent")?.done, 1);
+    assert.equal(bundle.thisWeekExpected.rows.find((r) => r.key === "lawsuit_filed")?.done, 0);
+    assert.ok(bundle.thisWeekExpected.doneOverall != null);
+  });
+
   it("uses historic pair actuals for 13-week attainment trend", () => {
     const weekStart = "2026-11-16";
     const lastWeekStart = "2026-11-09";

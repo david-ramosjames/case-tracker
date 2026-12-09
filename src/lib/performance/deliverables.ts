@@ -181,7 +181,8 @@ export async function createDeliverable(
       identified_by: input.identifiedBy ?? actorUserId ?? null,
       workflow_status: "backlog",
       requested_completion_date: input.requestedCompletionDate ?? null,
-      planned_date: input.plannedDate ?? null,
+      // Original planned due — set once at create (falls back to first expected date).
+      planned_date: input.plannedDate ?? input.requestedCompletionDate ?? null,
       lit_person_name: input.litPersonName ?? null,
       hearing_type: input.hearingType ?? null,
       document_label: input.documentLabel ?? null,
@@ -237,13 +238,19 @@ export async function commitDeliverableToWeek(input: {
     throw new Error("Cannot commit a closed deliverable.");
   }
 
+  const commitmentPlanned =
+    input.plannedDate ?? current.requestedCompletionDate ?? current.plannedDate;
+  // Deliverable.plannedDate is the original due — never overwrite once set.
+  const originalPlanned =
+    current.plannedDate ?? input.plannedDate ?? current.requestedCompletionDate ?? null;
+
   const { data: commitmentRow, error: commitError } = await client
     .from("performance_commitments")
     .insert({
       deliverable_id: input.deliverableId,
       week_start: weekStart,
       committed_by: input.actorUserId ?? null,
-      planned_date: input.plannedDate ?? current.requestedCompletionDate,
+      planned_date: commitmentPlanned,
       outcome: "promised",
     })
     .select("*")
@@ -254,7 +261,7 @@ export async function commitDeliverableToWeek(input: {
     .from("performance_deliverables")
     .update({
       workflow_status: "committed",
-      planned_date: input.plannedDate ?? current.requestedCompletionDate,
+      planned_date: originalPlanned,
       updated_at: new Date().toISOString(),
     })
     .eq("id", input.deliverableId)
@@ -299,27 +306,36 @@ export async function moveCommitmentToWeek(input: {
     })
     .eq("id", input.fromCommitmentId);
 
+  const movePlanned = input.plannedDate ?? current.requestedCompletionDate ?? current.plannedDate;
+  const originalPlanned = current.plannedDate ?? movePlanned ?? null;
+
   const { data: commitmentRow, error: commitError } = await client
     .from("performance_commitments")
     .insert({
       deliverable_id: input.deliverableId,
       week_start: input.toWeekStart,
       committed_by: input.actorUserId ?? null,
-      planned_date: input.plannedDate ?? current.plannedDate,
+      planned_date: movePlanned,
       outcome: "promised",
     })
     .select("*")
     .single();
   if (commitError) throw commitError;
 
+  const deliverablePatch: Record<string, unknown> = {
+    workflow_status: "committed",
+    planned_date: originalPlanned,
+    reschedule_count: current.rescheduleCount + 1,
+    updated_at: new Date().toISOString(),
+  };
+  // Current expected can move with the week; original plannedDate stays fixed above.
+  if (input.plannedDate) {
+    deliverablePatch.requested_completion_date = input.plannedDate;
+  }
+
   const { data: updated, error: updateError } = await client
     .from("performance_deliverables")
-    .update({
-      workflow_status: "committed",
-      planned_date: input.plannedDate ?? current.plannedDate,
-      reschedule_count: current.rescheduleCount + 1,
-      updated_at: new Date().toISOString(),
-    })
+    .update(deliverablePatch)
     .eq("id", input.deliverableId)
     .select("*")
     .single();
@@ -357,6 +373,13 @@ export async function completeDeliverable(input: {
       .from("performance_commitments")
       .update({ outcome: "completed" })
       .eq("id", input.commitmentId);
+  } else {
+    // Auto-complete / import paths often omit commitmentId — close any open promise.
+    await client
+      .from("performance_commitments")
+      .update({ outcome: "completed" })
+      .eq("deliverable_id", input.deliverableId)
+      .eq("outcome", "promised");
   }
 
   const { data, error } = await client
@@ -454,9 +477,12 @@ export async function updateDeliverable(input: {
       throw new Error("Expected completion must be YYYY-MM-DD.");
     }
     patch.requested_completion_date = nextDate;
-    // Keep planned_date in sync so board / commitments read the same target day.
-    patch.planned_date = nextDate;
+    // Keep original planned_date fixed so Days / first-due stay stable while Expected moves.
+    if (!current.plannedDate && nextDate) {
+      patch.planned_date = nextDate;
+    }
     eventPayload.requestedCompletionDate = nextDate;
+    eventPayload.originalPlannedDate = current.plannedDate ?? nextDate;
     if (nextDate !== current.requestedCompletionDate) {
       patch.reschedule_count = current.rescheduleCount + 1;
       eventPayload.rescheduleCount = current.rescheduleCount + 1;
@@ -595,6 +621,26 @@ export async function listAllOpenDeliverables() {
     .select("*")
     .in("workflow_status", ["backlog", "committed"])
     .order("identified_at", { ascending: false });
+  if (error) throw error;
+  return ((data ?? []) as UnknownRow[]).map(rowToDeliverable);
+}
+
+/** Open backlog/committed rows for a case (optionally filtered by deliverable type). */
+export async function listOpenDeliverablesForCase(input: {
+  caseId: string;
+  deliverableTypes?: PerformanceDeliverable["deliverableType"][];
+}) {
+  const client = await createPerformanceClient();
+  let query = client
+    .from("performance_deliverables")
+    .select("*")
+    .eq("case_id", input.caseId)
+    .in("workflow_status", ["backlog", "committed"])
+    .not("identity_key", "like", "ui-dismiss:%");
+  if (input.deliverableTypes && input.deliverableTypes.length > 0) {
+    query = query.in("deliverable_type", input.deliverableTypes);
+  }
+  const { data, error } = await query.order("identified_at", { ascending: false });
   if (error) throw error;
   return ((data ?? []) as UnknownRow[]).map(rowToDeliverable);
 }

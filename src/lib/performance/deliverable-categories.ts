@@ -5,6 +5,7 @@ export const PARALEGAL_CATEGORIES = [
   { key: "demand_sent" as const, label: "Demand" },
   { key: "lawsuit_filed" as const, label: "Lawsuit" },
   { key: "lit_event_scheduled" as const, label: "Schedule Lit Event" },
+  { key: "trial_scheduled" as const, label: "Set Trial" },
   { key: "discovery_responses" as const, label: "Discovery Responses" },
   { key: "aso" as const, label: "ASO" },
   { key: "other" as const, label: "Other" },
@@ -20,6 +21,7 @@ export const ATTORNEY_IDENTIFY_CATEGORIES = [
   { key: "demand_sent" as const, label: "Demand" },
   { key: "lawsuit_filed" as const, label: "Lawsuit" },
   { key: "lit_event_scheduled" as const, label: "Schedule Lit Event" },
+  { key: "trial_scheduled" as const, label: "Set Trial" },
   { key: "settlement" as const, label: "Settlement" },
   { key: "discovery_responses" as const, label: "Discovery Responses" },
   { key: "aso" as const, label: "ASO" },
@@ -28,20 +30,30 @@ export const ATTORNEY_IDENTIFY_CATEGORIES = [
 
 export type AttorneyIdentifyCategoryKey = (typeof ATTORNEY_IDENTIFY_CATEGORIES)[number]["key"];
 
-/** Form categories that collect lit event Type / Sub-type fields. */
+/** Form categories that collect lit event Type / Sub-type fields (not Set Trial). */
 export function isLitEventIdentifyCategory(category: string) {
   return category === "lit_event_scheduled";
 }
 
-/** Type field under Schedule / Completed Lit Event. */
+/** Identify Work category that creates a trial setting. */
+export function isSetTrialIdentifyCategory(category: string) {
+  return category === "trial_scheduled";
+}
+
+/** Type field under Schedule Lit Event (Trial is its own Set Trial category). */
 export const LIT_EVENT_KINDS = [
   { key: "deposition", label: "Deposition" },
   { key: "mediation", label: "Mediation" },
   { key: "hearing", label: "Hearing" },
-  { key: "trial", label: "Trial" },
 ] as const;
 
-export type LitEventKind = (typeof LIT_EVENT_KINDS)[number]["key"];
+/** All hearing_type values we still recognize on stored rows, including trial. */
+export const LIT_EVENT_KIND_LABELS = [
+  ...LIT_EVENT_KINDS,
+  { key: "trial" as const, label: "Trial" },
+] as const;
+
+export type LitEventKind = (typeof LIT_EVENT_KIND_LABELS)[number]["key"];
 
 /** Sub-type when Type is Deposition (stored on documentLabel). */
 export const DEPOSITION_PARTY_ROLES = ["Defendant", "Corp Rep", "Expert", "Plaintiff", "Other"] as const;
@@ -58,13 +70,13 @@ export function completedLitEventDeliverableType(kind: LitEventKind): Performanc
 export const ATTORNEY_OUTPUT_TYPES: Array<{
   key: PerformanceDeliverableType;
   label: string;
-}> = ATTORNEY_IDENTIFY_CATEGORIES.map((c) => ({
+}> = ATTORNEY_IDENTIFY_CATEGORIES.filter((c) => c.key !== "trial_scheduled").map((c) => ({
   key: c.key as PerformanceDeliverableType,
   label: c.label,
 }));
 
 export function litEventKindLabel(kind: string | null | undefined) {
-  return LIT_EVENT_KINDS.find((k) => k.key === kind)?.label ?? kind ?? null;
+  return LIT_EVENT_KIND_LABELS.find((k) => k.key === kind)?.label ?? kind ?? null;
 }
 
 /**

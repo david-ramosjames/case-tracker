@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { unauthorizedResponse, requireApiSession } from "@/lib/auth/api";
 import { findContactForSession } from "@/lib/auth/access";
+import { requestDocketFlowEventDelete } from "@/lib/docketflow/calendar-reconcile";
 import { canViewPerformance } from "@/lib/performance/access";
 import {
   cancelDeliverable,
@@ -17,6 +18,7 @@ import { errorMessage } from "@/lib/utils";
  * Dismiss a weekly-goal / board signal from the UI (source rows kept).
  * Always records a durable performance_progress_dismissals row for the person.
  * Stage suggestions / docket stubs are still updated when present so other surfaces stay consistent.
+ * Optional deleteDocketEvent removes the calendar row in DocketFlow for everyone.
  */
 export async function POST(request: Request) {
   try {
@@ -45,6 +47,11 @@ export async function POST(request: Request) {
       reason?: string | null;
       /** When true, only hide from progress UI — do not dismiss the Slack suggestion row. */
       earlySignal?: boolean;
+      /**
+       * When true, also delete the DocketFlow calendar event (Google + case_events)
+       * so a cancelled item is removed for everyone — not only dismissed here.
+       */
+      deleteDocketEvent?: boolean;
     };
 
     if (!body.candidateId) {
@@ -56,6 +63,32 @@ export async function POST(request: Request) {
     const actorUserId = contact?.id ?? sessionUser.id;
     const personId = body.personId?.trim() || contact?.id || sessionUser.id;
     const dismissReason = body.reason?.trim() || "Dismissed from weekly goal progress";
+    const deleteDocketEvent = Boolean(body.deleteDocketEvent);
+
+    if (deleteDocketEvent) {
+      if (!body.caseId?.trim() || !body.docketEventId?.trim()) {
+        return NextResponse.json(
+          { error: "caseId and docketEventId are required to delete a DocketFlow event." },
+          { status: 400 },
+        );
+      }
+      const deleted = await requestDocketFlowEventDelete({
+        caseId: body.caseId.trim(),
+        eventId: body.docketEventId.trim(),
+        actorUserId,
+        actorEmail: sessionUser.email ?? contact?.email ?? null,
+      });
+      if (!deleted.ok) {
+        return NextResponse.json(
+          {
+            error:
+              deleted.error ||
+              "Could not delete the DocketFlow event. Nothing was dismissed — try again or delete it in DocketFlow.",
+          },
+          { status: deleted.status && deleted.status >= 400 ? deleted.status : 502 },
+        );
+      }
+    }
 
     await recordProgressDismissal({
       personId,
@@ -105,7 +138,12 @@ export async function POST(request: Request) {
       }
     }
 
-    return NextResponse.json({ ok: true, candidateId: body.candidateId, personId });
+    return NextResponse.json({
+      ok: true,
+      candidateId: body.candidateId,
+      personId,
+      docketEventDeleted: deleteDocketEvent,
+    });
   } catch (error) {
     return NextResponse.json({ error: errorMessage(error) }, { status: 400 });
   }
