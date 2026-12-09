@@ -768,6 +768,10 @@ export async function approveAndSendSmsPendingApproval(approvalId: string) {
       sentAt: new Date().toISOString(),
       errorMessage: null,
     });
+    if (claimed.contactGapStep != null) {
+      const { finalizeContactGapAfterSend } = await import("@/lib/sms/contact-gap-workflow");
+      await finalizeContactGapAfterSend({ ...claimed, messageBody });
+    }
     return { sent: true as const, quoMessageId };
   } catch (sendError) {
     const message = sendError instanceof Error ? sendError.message : "SMS send failed.";

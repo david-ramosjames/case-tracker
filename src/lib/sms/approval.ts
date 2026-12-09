@@ -22,6 +22,11 @@ export async function rejectSmsPendingApproval(
   const claimed = await claimSmsPendingApproval(approval.id, "rejected");
   if (!claimed) return { rejected: false as const };
 
+  if (claimed.contactGapStep != null || approval.contactGapStep != null) {
+    const { finalizeContactGapAfterReject } = await import("@/lib/sms/contact-gap-workflow");
+    await finalizeContactGapAfterReject(claimed.contactGapStep != null ? claimed : approval);
+  }
+
   if (claimed.slackChannelId && claimed.slackThreadTs) {
     await postSlackMessage({
       channel: claimed.slackChannelId,

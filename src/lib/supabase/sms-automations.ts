@@ -54,6 +54,11 @@ export type SmsPendingApproval = {
   createdAt: string;
   updatedAt: string;
   sentAt: string | null;
+  /** Contact-gap playlist index when queued (1–12). */
+  contactGapStep?: number | null;
+  contactGapOf?: number | null;
+  /** Days-without-contact checkpoint (25, 50, …). */
+  contactGapCheckpoint?: number | null;
 };
 
 type AutomationRow = {
@@ -144,6 +149,9 @@ type ApprovalRow = {
   created_at: string;
   updated_at: string;
   sent_at: string | null;
+  contact_gap_step?: number | null;
+  contact_gap_of?: number | null;
+  contact_gap_checkpoint?: number | null;
 };
 
 function rowToApproval(row: ApprovalRow): SmsPendingApproval {
@@ -169,6 +177,9 @@ function rowToApproval(row: ApprovalRow): SmsPendingApproval {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     sentAt: row.sent_at,
+    contactGapStep: row.contact_gap_step ?? null,
+    contactGapOf: row.contact_gap_of ?? null,
+    contactGapCheckpoint: row.contact_gap_checkpoint ?? null,
   };
 }
 
@@ -332,7 +343,18 @@ export async function deleteSmsAutomation(id: string) {
 }
 
 export async function createSmsPendingApproval(
-  input: Omit<SmsPendingApproval, "id" | "status" | "slackChannelId" | "slackThreadTs" | "quoMessageId" | "errorMessage" | "createdAt" | "updatedAt" | "sentAt">,
+  input: Omit<
+    SmsPendingApproval,
+    | "id"
+    | "status"
+    | "slackChannelId"
+    | "slackThreadTs"
+    | "quoMessageId"
+    | "errorMessage"
+    | "createdAt"
+    | "updatedAt"
+    | "sentAt"
+  >,
 ): Promise<SmsPendingApproval> {
   const admin = requireAdmin();
   const now = new Date().toISOString();
@@ -352,6 +374,9 @@ export async function createSmsPendingApproval(
       from_stage: input.fromStage,
       to_stage: input.toStage,
       status: "pending",
+      contact_gap_step: input.contactGapStep ?? null,
+      contact_gap_of: input.contactGapOf ?? null,
+      contact_gap_checkpoint: input.contactGapCheckpoint ?? null,
       updated_at: now,
     })
     .select("*")

@@ -162,6 +162,7 @@ function formatAllJobLines(body: Record<string, unknown>): string[] {
         skipped?: number;
         error?: string;
         staleRejections?: { rejected?: number; stale?: number; maxAgeDays?: number };
+        contactGap?: { queued?: number; matched?: number; skipped?: number };
       }
     | undefined;
   if (smsTimeTriggers?.error) {
@@ -174,6 +175,12 @@ function formatAllJobLines(body: Record<string, unknown>): string[] {
     lines.push(
       `SMS time-in-stage: ${smsTimeTriggers.queued ?? 0} queued (${smsTimeTriggers.matched ?? 0} matched, ${smsTimeTriggers.skipped ?? 0} skipped)`,
     );
+    const gap = smsTimeTriggers.contactGap;
+    if (gap) {
+      lines.push(
+        `SMS contact-gap: ${gap.queued ?? 0} queued (${gap.matched ?? 0} matched, ${gap.skipped ?? 0} skipped)`,
+      );
+    }
   }
 
   const errors = body.errors as { step: string; error: unknown }[] | undefined;

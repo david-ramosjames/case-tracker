@@ -98,8 +98,9 @@ const JOB_ROWS: JobRow[] = [
   },
   {
     step: "smsTimeTriggers",
-    title: "SMS time-in-stage",
-    description: "Queue Slack approvals for time-based SMS automations (e.g. LOP Care 24h after signing while in Onboarding).",
+    title: "SMS time-in-stage + contact gap",
+    description:
+      "Queue Slack approvals for time-based SMS automations and the 25-day Client Contact gap sequence (rotating 12 scripts).",
   },
 ];
 
@@ -266,7 +267,12 @@ function formatJobResult(step: DailyJobStep, body: Record<string, unknown>): str
     const scope = filter?.caseNumber ? ` for case ${filter.caseNumber}` : "";
     if (result.reason === "slack_disabled") return "Slack is not configured.";
     if (result.reason === "no_time_automations") return "No enabled time-in-stage SMS automations.";
-    return `Queued ${result.queued ?? 0} SMS approval(s)${scope} (${result.matched ?? 0} case/automation match(es), ${result.skipped ?? 0} skipped, ${result.automations ?? 0} automation(s)).`;
+    const contactGap = result.contactGap as { queued?: number; matched?: number } | undefined;
+    const gapNote =
+      contactGap != null
+        ? ` Contact-gap: ${contactGap.queued ?? 0} queued (${contactGap.matched ?? 0} matched).`
+        : "";
+    return `Queued ${result.queued ?? 0} time-in-stage SMS approval(s)${scope} (${result.matched ?? 0} match(es), ${result.skipped ?? 0} skipped, ${result.automations ?? 0} automation(s)).${gapNote}`;
   }
 
   return "Completed.";
