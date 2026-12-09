@@ -94,7 +94,7 @@ const JOB_ROWS: JobRow[] = [
     step: "slackReminderCleanup",
     title: "Reminder cleanup",
     description:
-      "Delete Case Tracker completeness/freshness/legacy Slack posts older than 30 days. Runs on its own 8 PM–midnight Central cron (not the morning chain). Never deletes SMS, topic, stage, pulse, comments, or ops posts.",
+      "Delete Case Tracker completeness/freshness/legacy Slack posts older than 21 days. Runs on its own 8 PM–midnight Central cron (not the morning chain). Never deletes SMS, topic, stage, pulse, comments, or ops posts.",
   },
   {
     step: "smsTimeTriggers",

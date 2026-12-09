@@ -77,7 +77,7 @@ async function runMissingFields(options: DailyJobOptions) {
 
 async function runSlackReminderCleanup(options: DailyJobOptions) {
   return cleanupStaleCompletenessFreshnessPosts({
-    olderThanDays: 30,
+    olderThanDays: 21,
     dryRun: options.dryRun,
     // Leave headroom under Vercel maxDuration=800; resume via evening hour slots + cursor.
     maxMs: 600_000,

@@ -92,7 +92,7 @@ export function isFreshnessReminderPost(text: string) {
   return hasFreshnessCue && (hasScore || text.includes("Open in Case Tracker"));
 }
 
-/** Legacy bundled reminder (`*Case tracker update needed*`) — eligible for 30-day cleanup only. */
+/** Legacy bundled reminder (`*Case tracker update needed*`) — eligible for 21-day cleanup only. */
 export function isLegacyCaseTrackerUpdateNeededPost(text: string) {
   if (isProtectedSlackBotPost(text)) return false;
   return /\*?Case tracker update needed\*?/i.test(text);
@@ -117,7 +117,7 @@ export function settledUndisbursedFingerprint(text: string): string | null {
   return bullets.join("|");
 }
 
-/** Targets for the 30-day stale cleanup job. */
+/** Targets for the 21-day stale cleanup job. */
 export function isStaleCleanupTargetPost(text: string) {
   if (!text.trim() || isProtectedSlackBotPost(text)) return false;
   return (
@@ -322,7 +322,7 @@ export async function cleanupStaleCompletenessFreshnessPosts(options?: {
   startCursor?: number;
   persistCursor?: boolean;
 }): Promise<ReminderCleanupResult> {
-  const olderThanDays = options?.olderThanDays ?? 30;
+  const olderThanDays = options?.olderThanDays ?? 21;
   const dryRun = Boolean(options?.dryRun);
   const persistCursor = options?.persistCursor ?? !dryRun;
   const maxMs = options?.maxMs ?? 600_000;
