@@ -25,7 +25,6 @@ import { buildStagePatchFromConfirmation, isPulseStageOwnedByDisbursingSheet, sh
 import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
 import { getCaseById, updateTrackerEntry } from "@/lib/supabase/services";
 import { findCaseByStageUpdateThread } from "@/lib/slack/channels";
-import { getStageSlackOptions } from "@/lib/slack/enum-replies";
 import {
   describePulseItemApply,
   type PulseFanOutResult,
@@ -45,78 +44,10 @@ import {
   setDailyPulseLastTs,
   wasPulseItemHandled,
 } from "@/lib/supabase/stage-suggestions";
-import { type CaseStage } from "@/lib/types";
+import { buildStageConfirmationMessage } from "@/lib/slack/stage-confirmation-message";
 import { errorMessage } from "@/lib/utils";
 
-function stageDisplay(stage: CaseStage) {
-  const labels: Record<CaseStage, string> = {
-    Onboarding: "Onboarding",
-    Txt: "Treatment",
-    Dmd: "Demand",
-    Lit: "Litigation",
-    Settled: "Settled",
-    Disengaged: "Disengaged",
-    Terminated: "Terminated",
-    Referred: "Referred",
-  };
-  return labels[stage] ?? stage;
-}
-
-export function buildStageConfirmationMessage(input: {
-  suggestedStage: CaseStage;
-  confidence: string;
-  appUrl: string;
-  caseId: string;
-  topicMentions?: string;
-  markDisbursed?: boolean;
-  discoveryResponses?: boolean;
-  currentStage?: CaseStage;
-}) {
-  const stage = stageDisplay(input.suggestedStage);
-  const confidence = input.confidence.toLowerCase();
-  const lines: string[] = [];
-
-  if (input.topicMentions) {
-    lines.push(input.topicMentions);
-  }
-
-  lines.push("*Pending pulse update — the case tracker has not been changed yet.*");
-
-  if (input.discoveryResponses) {
-    lines.push(
-      `Pulse suggests: *Discovery responses* (${confidence} confidence)`,
-      "",
-      "Reply in this thread with ✅ or `confirmed` to count Discovery Responses in Weekly Performance.",
-      "Reply `no` or `dismiss` to ignore — no change will be made.",
-      "This does not change case stage.",
-    );
-  } else {
-    if (input.currentStage && input.currentStage !== input.suggestedStage) {
-      lines.push(`Current tracker stage: *${stageDisplay(input.currentStage)}*`);
-    }
-
-    if (input.markDisbursed) {
-      lines.push(
-        `Pulse suggests: *${stage}* and *Disbursed: Yes* (${confidence} confidence)`,
-        "",
-        "Reply in this thread with ✅ or `confirmed` to apply this to the case tracker.",
-        "Reply `no` or `dismiss` to ignore — no change will be made.",
-      );
-    } else {
-      lines.push(
-        `Pulse suggests: *${stage}* (${confidence} confidence)`,
-        "",
-        "Reply in this thread with ✅, `confirmed`, or the correct stage (e.g. `status: Litigation`) to apply.",
-        "Reply `no` or `dismiss` to ignore — no change will be made.",
-      );
-    }
-
-    lines.push(`Valid stages: ${getStageSlackOptions().map((option) => `\`${option}\``).join(" · ")}`);
-  }
-
-  lines.push(`<${input.appUrl}/cases/${input.caseId}|Open in Case Tracker>`);
-  return lines.join("\n");
-}
+export { buildStageConfirmationMessage } from "@/lib/slack/stage-confirmation-message";
 
 export async function postStageConfirmationForSuggestion(
   suggestionId: string,
@@ -144,14 +75,8 @@ export async function postStageConfirmationForSuggestion(
     paralegalSlackUserId: record?.paralegal.slackUserId,
   });
   const text = buildStageConfirmationMessage({
-    suggestedStage: item.suggestedStage ?? record?.tracker.caseStage ?? "Onboarding",
-    confidence: item.confidence,
     appUrl,
-    caseId,
     topicMentions,
-    markDisbursed: item.pulseSignal === "disbursed",
-    discoveryResponses: item.pulseSignal === "discovery_responses",
-    currentStage: record?.tracker.caseStage,
   });
 
   const posted = await postSlackMessage({ channel: channelId, text });
