@@ -1,7 +1,35 @@
 /** Client Contact days-without-contact SMS playlist (rotating 12 scripts). */
 
-export const CONTACT_GAP_CHECKPOINT_DAYS = 25;
+export const DEFAULT_CONTACT_GAP_CHECKPOINT_DAYS = 28;
+export const DEFAULT_CONTACT_GAP_MIN_CASE_AGE_DAYS = 65;
 export const CONTACT_GAP_SCRIPT_COUNT = 12;
+
+/** @deprecated Use DEFAULT_CONTACT_GAP_CHECKPOINT_DAYS */
+export const CONTACT_GAP_CHECKPOINT_DAYS = DEFAULT_CONTACT_GAP_CHECKPOINT_DAYS;
+
+export type ContactGapSettings = {
+  enabled: boolean;
+  checkpointDays: number;
+  minCaseAgeDays: number;
+  /** Skip these attorneys (same pattern as other SMS automations). */
+  excludedAttorneyContactIds: string[];
+};
+
+export type ContactGapScript = {
+  step: number;
+  enabled: boolean;
+  messageEn: string;
+  messageEs: string;
+  youtubeUrlEn: string | null;
+  youtubeUrlEs: string | null;
+};
+
+export const DEFAULT_CONTACT_GAP_SETTINGS: ContactGapSettings = {
+  enabled: true,
+  checkpointDays: DEFAULT_CONTACT_GAP_CHECKPOINT_DAYS,
+  minCaseAgeDays: DEFAULT_CONTACT_GAP_MIN_CASE_AGE_DAYS,
+  excludedAttorneyContactIds: [],
+};
 
 export type ContactGapStateSnapshot = {
   nextStep: number;
@@ -12,18 +40,29 @@ export type ContactGapStateSnapshot = {
 };
 
 /**
- * Highest 25-day checkpoint that is due for `days` without contact.
- * 0–24 → 0, 25–49 → 25, 50–74 → 50, …
+ * Highest checkpoint that is due for `days` without contact.
+ * With checkpointDays=28: 0–27 → 0, 28–55 → 28, 56–83 → 56, …
  */
-export function contactGapDueCheckpoint(days: number | null | undefined) {
-  if (days == null || !Number.isFinite(days) || days < CONTACT_GAP_CHECKPOINT_DAYS) return 0;
-  return Math.floor(days / CONTACT_GAP_CHECKPOINT_DAYS) * CONTACT_GAP_CHECKPOINT_DAYS;
+export function contactGapDueCheckpoint(
+  days: number | null | undefined,
+  checkpointDays = DEFAULT_CONTACT_GAP_CHECKPOINT_DAYS,
+) {
+  const step = Math.max(1, Math.trunc(checkpointDays) || DEFAULT_CONTACT_GAP_CHECKPOINT_DAYS);
+  if (days == null || !Number.isFinite(days) || days < step) return 0;
+  return Math.floor(days / step) * step;
 }
 
 /** After sending `step`, return the next playlist index (wraps 12 → 1). */
 export function advanceContactGapStep(step: number) {
   const current = Math.min(CONTACT_GAP_SCRIPT_COUNT, Math.max(1, Math.trunc(step) || 1));
   return current >= CONTACT_GAP_SCRIPT_COUNT ? 1 : current + 1;
+}
+
+export function caseAgeDays(createdAt: string | null | undefined, now = Date.now()) {
+  if (!createdAt) return null;
+  const ms = Date.parse(createdAt);
+  if (!Number.isFinite(ms)) return null;
+  return Math.floor((now - ms) / (1000 * 60 * 60 * 24));
 }
 
 /**
@@ -34,6 +73,7 @@ export function resolveContactGapQueueAction(input: {
   daysWithoutContact: number | null;
   lastInteractionAt: string | null;
   state: ContactGapStateSnapshot | null;
+  checkpointDays?: number;
 }): {
   action: "skip" | "queue";
   reason?: string;
@@ -42,13 +82,19 @@ export function resolveContactGapQueueAction(input: {
   gapAnchorInteractionAt?: string | null;
   resetGap?: boolean;
 } {
+  const checkpointDays = Math.max(
+    1,
+    Math.trunc(input.checkpointDays ?? DEFAULT_CONTACT_GAP_CHECKPOINT_DAYS) ||
+      DEFAULT_CONTACT_GAP_CHECKPOINT_DAYS,
+  );
+
   // No qualifying contact on record → treat as first checkpoint due (same as Client Contact “Never”).
   const days =
     input.daysWithoutContact == null && !input.lastInteractionAt
-      ? CONTACT_GAP_CHECKPOINT_DAYS
+      ? checkpointDays
       : input.daysWithoutContact;
-  const due = contactGapDueCheckpoint(days);
-  if (due < CONTACT_GAP_CHECKPOINT_DAYS) {
+  const due = contactGapDueCheckpoint(days, checkpointDays);
+  if (due < checkpointDays) {
     return { action: "skip", reason: "below_checkpoint" };
   }
 
@@ -65,15 +111,12 @@ export function resolveContactGapQueueAction(input: {
     return { action: "skip", reason: "pending_approval", resetGap: anchorChanged };
   }
 
-  const nextCheckpoint = sentCheckpoint + CONTACT_GAP_CHECKPOINT_DAYS;
+  const nextCheckpoint = sentCheckpoint + checkpointDays;
   if (due < nextCheckpoint) {
     return { action: "skip", reason: "checkpoint_already_sent", resetGap: anchorChanged };
   }
 
-  const step = Math.min(
-    CONTACT_GAP_SCRIPT_COUNT,
-    Math.max(1, state?.nextStep ?? 1),
-  );
+  const step = Math.min(CONTACT_GAP_SCRIPT_COUNT, Math.max(1, state?.nextStep ?? 1));
 
   return {
     action: "queue",

@@ -10,12 +10,14 @@ import { isSmsActivePipelineCase } from "@/lib/sms/automation-match";
 import {
   CONTACT_GAP_SCRIPT_COUNT,
   advanceContactGapStep,
+  caseAgeDays,
   resolveContactGapQueueAction,
 } from "@/lib/sms/contact-gap";
 import {
   clearContactGapPending,
   findContactGapStateByPendingApproval,
   getContactGapScript,
+  getContactGapSettings,
   listContactGapScripts,
   listContactGapStatesForCases,
   markContactGapSent,
@@ -129,8 +131,9 @@ async function buildContactGapMessage(
 }
 
 /**
- * Daily: for active pipeline cases past 25/50/75… days without qualifying contact,
- * queue the next rotating playlist SMS for Slack approval.
+ * Daily: for active pipeline cases past N / 2N / 3N… days without qualifying contact
+ * (and older than min case age), queue the next rotating playlist SMS for Slack approval.
+ * Settings live on /client-sms (checkpoint days, min case age, attorney exclusions).
  */
 export async function processSmsContactGapAutomations(options?: {
   dryRun?: boolean;
@@ -140,23 +143,33 @@ export async function processSmsContactGapAutomations(options?: {
     return { queued: 0, matched: 0, skipped: 0, reason: "slack_disabled" as const };
   }
 
+  const settings = await getContactGapSettings();
+  if (!settings.enabled) {
+    return { queued: 0, matched: 0, skipped: 0, reason: "disabled" as const };
+  }
+
   const scripts = await listContactGapScripts();
   const enabledSteps = new Set(scripts.filter((s) => s.enabled).map((s) => s.step));
   if (enabledSteps.size === 0) {
     return { queued: 0, matched: 0, skipped: 0, reason: "no_scripts" as const };
   }
 
+  const excludedAttorneys = new Set(settings.excludedAttorneyContactIds);
   const caseFilter = options?.caseNumber?.trim();
   const caseKey = caseFilter ? cleanCaseNumber(caseFilter) : null;
-  let records = (await getCases()).filter(isSmsActivePipelineCase);
+  let records = (await getCases()).filter((record) => {
+    if (!isSmsActivePipelineCase(record)) return false;
+    if (excludedAttorneys.has(record.shared.attorneyId)) return false;
+    const age = caseAgeDays(record.shared.createdAt);
+    if (age == null || age < settings.minCaseAgeDays) return false;
+    return true;
+  });
   if (caseKey) {
     records = records.filter((record) => cleanCaseNumber(record.shared.caseNumber) === caseKey);
   }
 
   const summaries = await listClientContactSummaries(records.map((r) => r.shared.caseNumber));
   const states = await listContactGapStatesForCases(records.map((r) => r.shared.id));
-  const qualifyingReady = true; // summaries already use qualifying stamps when ledger is ready
-  void qualifyingReady;
 
   let queued = 0;
   let matched = 0;
@@ -188,6 +201,7 @@ export async function processSmsContactGapAutomations(options?: {
         daysWithoutContact: days,
         lastInteractionAt: dates.lastInteraction,
         state,
+        checkpointDays: settings.checkpointDays,
       });
 
       if (decision.action !== "queue" || decision.step == null || decision.checkpoint == null) {

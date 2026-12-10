@@ -1,17 +1,15 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   CONTACT_GAP_SCRIPT_COUNT,
+  DEFAULT_CONTACT_GAP_SETTINGS,
+  type ContactGapScript,
+  type ContactGapSettings,
   type ContactGapStateSnapshot,
 } from "@/lib/sms/contact-gap";
 
-export type ContactGapScript = {
-  step: number;
-  enabled: boolean;
-  messageEn: string;
-  messageEs: string;
-  youtubeUrlEn: string | null;
-  youtubeUrlEs: string | null;
-};
+export type { ContactGapScript };
+
+const SETTINGS_KEY = "sms_contact_gap";
 
 type ScriptRow = {
   step: number;
@@ -204,4 +202,113 @@ export async function findContactGapStateByPendingApproval(approvalId: string) {
     .maybeSingle();
   if (error) throw new Error(error.message);
   return data ? rowToState(data as StateRow) : null;
+}
+
+function asStringArray(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === "string" && Boolean(item.trim()));
+}
+
+export function normalizeContactGapSettings(raw: unknown): ContactGapSettings {
+  const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const checkpointDays = Number(value.checkpoint_days ?? DEFAULT_CONTACT_GAP_SETTINGS.checkpointDays);
+  const minCaseAgeDays = Number(value.min_case_age_days ?? DEFAULT_CONTACT_GAP_SETTINGS.minCaseAgeDays);
+  return {
+    enabled: value.enabled === false ? false : true,
+    checkpointDays:
+      Number.isFinite(checkpointDays) && checkpointDays >= 1
+        ? Math.round(checkpointDays)
+        : DEFAULT_CONTACT_GAP_SETTINGS.checkpointDays,
+    minCaseAgeDays:
+      Number.isFinite(minCaseAgeDays) && minCaseAgeDays >= 0
+        ? Math.round(minCaseAgeDays)
+        : DEFAULT_CONTACT_GAP_SETTINGS.minCaseAgeDays,
+    excludedAttorneyContactIds: asStringArray(value.excluded_attorney_contact_ids),
+  };
+}
+
+export async function getContactGapSettings(): Promise<ContactGapSettings> {
+  const admin = requireAdmin();
+  const { data, error } = await admin
+    .from("case_tracker_settings")
+    .select("value")
+    .eq("key", SETTINGS_KEY)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return normalizeContactGapSettings(data?.value);
+}
+
+export async function updateContactGapSettings(
+  input: Partial<ContactGapSettings>,
+): Promise<ContactGapSettings> {
+  const current = await getContactGapSettings();
+  const next: ContactGapSettings = {
+    enabled: input.enabled ?? current.enabled,
+    checkpointDays: input.checkpointDays ?? current.checkpointDays,
+    minCaseAgeDays: input.minCaseAgeDays ?? current.minCaseAgeDays,
+    excludedAttorneyContactIds:
+      input.excludedAttorneyContactIds ?? current.excludedAttorneyContactIds,
+  };
+  if (!Number.isFinite(next.checkpointDays) || next.checkpointDays < 1) {
+    throw new Error("Checkpoint days must be at least 1.");
+  }
+  if (!Number.isFinite(next.minCaseAgeDays) || next.minCaseAgeDays < 0) {
+    throw new Error("Minimum case age must be 0 or more days.");
+  }
+
+  const admin = requireAdmin();
+  const value = {
+    enabled: next.enabled,
+    checkpoint_days: Math.round(next.checkpointDays),
+    min_case_age_days: Math.round(next.minCaseAgeDays),
+    excluded_attorney_contact_ids: [...new Set(next.excludedAttorneyContactIds.filter(Boolean))],
+  };
+  const { error } = await admin.from("case_tracker_settings").upsert(
+    {
+      key: SETTINGS_KEY,
+      value,
+      description:
+        "Client Contact gap SMS sequence: checkpoint days, min case age, attorney exclusions.",
+    },
+    { onConflict: "key" },
+  );
+  if (error) throw new Error(error.message);
+  return normalizeContactGapSettings(value);
+}
+
+export async function updateContactGapScript(input: {
+  step: number;
+  enabled?: boolean;
+  messageEn?: string;
+  messageEs?: string;
+  youtubeUrlEn?: string | null;
+  youtubeUrlEs?: string | null;
+}): Promise<ContactGapScript> {
+  if (input.step < 1 || input.step > CONTACT_GAP_SCRIPT_COUNT) {
+    throw new Error(`Step must be between 1 and ${CONTACT_GAP_SCRIPT_COUNT}.`);
+  }
+  const admin = requireAdmin();
+  const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (input.enabled !== undefined) patch.enabled = input.enabled;
+  if (input.messageEn !== undefined) patch.message_en = input.messageEn.trim();
+  if (input.messageEs !== undefined) patch.message_es = input.messageEs.trim();
+  if (input.youtubeUrlEn !== undefined) patch.youtube_url_en = input.youtubeUrlEn?.trim() || null;
+  if (input.youtubeUrlEs !== undefined) patch.youtube_url_es = input.youtubeUrlEs?.trim() || null;
+
+  const { data, error } = await admin
+    .from("sms_contact_gap_scripts")
+    .update(patch)
+    .eq("step", input.step)
+    .select("step, enabled, message_en, message_es, youtube_url_en, youtube_url_es")
+    .single();
+  if (error) throw new Error(error.message);
+  const row = data as ScriptRow;
+  return {
+    step: row.step,
+    enabled: row.enabled,
+    messageEn: row.message_en,
+    messageEs: row.message_es,
+    youtubeUrlEn: row.youtube_url_en,
+    youtubeUrlEs: row.youtube_url_es,
+  };
 }

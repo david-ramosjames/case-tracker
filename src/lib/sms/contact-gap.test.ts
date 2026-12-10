@@ -2,18 +2,25 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   advanceContactGapStep,
+  caseAgeDays,
   contactGapDueCheckpoint,
   resolveContactGapQueueAction,
 } from "./contact-gap";
 
 describe("contact gap SMS playlist", () => {
-  it("maps days to 25-day checkpoints", () => {
+  it("maps days to 28-day checkpoints by default", () => {
     assert.equal(contactGapDueCheckpoint(null), 0);
-    assert.equal(contactGapDueCheckpoint(24), 0);
-    assert.equal(contactGapDueCheckpoint(25), 25);
-    assert.equal(contactGapDueCheckpoint(49), 25);
-    assert.equal(contactGapDueCheckpoint(50), 50);
-    assert.equal(contactGapDueCheckpoint(75), 75);
+    assert.equal(contactGapDueCheckpoint(27), 0);
+    assert.equal(contactGapDueCheckpoint(28), 28);
+    assert.equal(contactGapDueCheckpoint(55), 28);
+    assert.equal(contactGapDueCheckpoint(56), 56);
+    assert.equal(contactGapDueCheckpoint(84), 84);
+  });
+
+  it("accepts a custom checkpoint interval", () => {
+    assert.equal(contactGapDueCheckpoint(24, 25), 0);
+    assert.equal(contactGapDueCheckpoint(25, 25), 25);
+    assert.equal(contactGapDueCheckpoint(50, 25), 50);
   });
 
   it("wraps playlist after step 12", () => {
@@ -22,15 +29,15 @@ describe("contact gap SMS playlist", () => {
     assert.equal(advanceContactGapStep(12), 1);
   });
 
-  it("queues step 1 at day 25 for a fresh gap", () => {
+  it("queues step 1 at day 28 for a fresh gap", () => {
     const result = resolveContactGapQueueAction({
-      daysWithoutContact: 25,
+      daysWithoutContact: 28,
       lastInteractionAt: "2026-11-14T12:00:00.000Z",
       state: null,
     });
     assert.equal(result.action, "queue");
     assert.equal(result.step, 1);
-    assert.equal(result.checkpoint, 25);
+    assert.equal(result.checkpoint, 28);
   });
 
   it("skips while a pending approval owns the checkpoint", () => {
@@ -42,45 +49,45 @@ describe("contact gap SMS playlist", () => {
         gapAnchorInteractionAt: "2026-11-14T12:00:00.000Z",
         sentCheckpoint: 0,
         pendingApprovalId: "appr-1",
-        pendingCheckpoint: 25,
+        pendingCheckpoint: 28,
       },
     });
     assert.equal(result.action, "skip");
     assert.equal(result.reason, "pending_approval");
   });
 
-  it("queues day-50 with the next playlist step after day-25 was sent", () => {
+  it("queues day-56 with the next playlist step after day-28 was sent", () => {
     const result = resolveContactGapQueueAction({
-      daysWithoutContact: 52,
+      daysWithoutContact: 60,
       lastInteractionAt: "2026-11-14T12:00:00.000Z",
       state: {
         nextStep: 2,
         gapAnchorInteractionAt: "2026-11-14T12:00:00.000Z",
-        sentCheckpoint: 25,
+        sentCheckpoint: 28,
         pendingApprovalId: null,
         pendingCheckpoint: null,
       },
     });
     assert.equal(result.action, "queue");
     assert.equal(result.step, 2);
-    assert.equal(result.checkpoint, 50);
+    assert.equal(result.checkpoint, 56);
   });
 
-  it("after contact reset, queues day-25 again but keeps playlist cursor", () => {
+  it("after contact reset, queues day-28 again but keeps playlist cursor", () => {
     const result = resolveContactGapQueueAction({
-      daysWithoutContact: 26,
+      daysWithoutContact: 30,
       lastInteractionAt: "2026-12-01T12:00:00.000Z",
       state: {
         nextStep: 4,
         gapAnchorInteractionAt: "2026-10-01T12:00:00.000Z",
-        sentCheckpoint: 75,
+        sentCheckpoint: 84,
         pendingApprovalId: null,
         pendingCheckpoint: null,
       },
     });
     assert.equal(result.action, "queue");
     assert.equal(result.step, 4);
-    assert.equal(result.checkpoint, 25);
+    assert.equal(result.checkpoint, 28);
     assert.equal(result.resetGap, true);
   });
 
@@ -92,6 +99,13 @@ describe("contact gap SMS playlist", () => {
     });
     assert.equal(result.action, "queue");
     assert.equal(result.step, 1);
-    assert.equal(result.checkpoint, 25);
+    assert.equal(result.checkpoint, 28);
+  });
+
+  it("computes case age in whole days", () => {
+    const created = "2026-01-01T00:00:00.000Z";
+    const now = Date.parse("2026-03-07T00:00:00.000Z"); // 65 days later
+    assert.equal(caseAgeDays(created, now), 65);
+    assert.equal(caseAgeDays(null), null);
   });
 });

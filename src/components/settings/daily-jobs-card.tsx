@@ -100,7 +100,7 @@ const JOB_ROWS: JobRow[] = [
     step: "smsTimeTriggers",
     title: "SMS time-in-stage + contact gap",
     description:
-      "Queue Slack approvals for time-based SMS automations and the 25-day Client Contact gap sequence (rotating 12 scripts).",
+      "Queue Slack approvals for time-based SMS automations and the Client Contact check-in sequence (28-day checkpoints by default, rotating 12 scripts).",
   },
 ];
 

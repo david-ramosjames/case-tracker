@@ -19,7 +19,7 @@ export default async function ClientSmsPage() {
       <PageHeader
         eyebrow="Admin"
         title="Client SMS automations"
-        description="Configure Quo SMS messages by stage, attorney, signing delay, and case type. Each send is posted to Slack for approval before the client receives it."
+        description="Configure Quo SMS messages by stage, attorney, signing delay, and case type — plus the Client Contact check-in sequence. Each send is posted to Slack for approval before the client receives it."
       />
       <ClientSmsSettingsView users={users} />
     </>

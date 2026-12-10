@@ -1,4 +1,5 @@
--- Contact-gap SMS sequence: rotating 12 scripts on 25-day Client Contact checkpoints.
+-- Contact-gap SMS sequence: rotating 12 scripts on Client Contact checkpoints
+-- (default cadence 28 days; settings key sms_contact_gap; min case age 65 days).
 
 begin;
 
@@ -40,7 +41,7 @@ comment on column public.sms_pending_approvals.contact_gap_step is
 comment on column public.sms_pending_approvals.contact_gap_of is
   'Playlist length (12) for Slack “N of 12” labeling.';
 comment on column public.sms_pending_approvals.contact_gap_checkpoint is
-  'Days-without-contact checkpoint (25, 50, 75, …) that triggered this approval.';
+  'Days-without-contact checkpoint (28, 56, 84, … by default) that triggered this approval.';
 
 -- Placeholder copy — replace via SQL or a future settings UI before enabling in production.
 insert into public.sms_contact_gap_scripts (step, message_en, message_es, youtube_url_en, youtube_url_es)

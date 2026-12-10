@@ -10,6 +10,7 @@ import {
   SmsAutomationEditor,
   type AutomationFormState,
 } from "@/components/settings/sms-automation-editor";
+import { ContactGapSettingsCard } from "@/components/settings/contact-gap-settings-card";
 import { STAGE_SLACK_LABELS } from "@/lib/slack/enum-replies";
 import { type AppUser, type CaseStage } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -694,6 +695,8 @@ export function ClientSmsSettingsView({ users }: ClientSmsSettingsViewProps) {
           ) : null}
         </CardContent>
       </Card>
+
+      <ContactGapSettingsCard attorneys={allAttorneys} />
 
       <Card>
         <CardHeader>
