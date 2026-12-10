@@ -43,6 +43,13 @@ import {
   UNLOCK_LADDERS,
   type UnlockLadderDef,
 } from "@/lib/trophy/unlock-collections";
+import {
+  buildWeeklyWinners,
+  longestRun,
+  personWinHistory,
+  type PersonWin,
+  type WeeklyWinnersWeek,
+} from "@/lib/trophy/weekly-winners";
 
 export type TrophyPerson = {
   id: string;
@@ -57,6 +64,10 @@ export type TrophyWall = {
   people: TrophyPerson[];
   /** Prior-period unlock wins kept after the current month/week resets. */
   collectionWins: TrophyCollectionWin[];
+  /** Last week's team-wide winners only; older weeks load on demand. */
+  weeklyWinners: WeeklyWinnersWeek[];
+  /** This person's weekly wins from the history already loaded for streaks. */
+  personWins: PersonWin[];
   currentWeekStart: string;
   lastWeekStart: string;
   lastWeekLabel: string;
@@ -882,11 +893,24 @@ export function buildTrophyWall(input: {
     paraScore.detail = "__duplicate__";
   }
 
+  // Computed from the history already loaded for streaks — no extra queries.
+  const weeklyWinners = buildWeeklyWinners({
+    people: input.people,
+    bagsByPerson: input.bagsByPerson,
+    quoFacts: extras?.quoFacts ?? [],
+    spotlightsByWeek: extras?.spotlightsByWeek ?? new Map(),
+    currentWeekStart,
+    weeks: 25,
+  });
+
   return {
     viewerId: input.viewerId,
     person: input.person,
     people: input.people,
     collectionWins,
+    // Only last week ships with the wall; older weeks load on demand.
+    weeklyWinners: weeklyWinners.slice(0, 1),
+    personWins: personWinHistory(weeklyWinners, input.person.id),
     currentWeekStart,
     lastWeekStart,
     lastWeekLabel,
@@ -901,11 +925,13 @@ function streakState(
   progress?: { open: number | null; target: number; noun: string },
 ): AwardRuntimeState {
   const streak = streakFromNewest(bagsNewestFirst, predicate);
+  const best = Math.max(streak, longestRun(bagsNewestFirst, predicate));
   if (!progress) {
     return {
       earned: streak > 0,
       detail: streak > 0 ? `${streak} week${streak === 1 ? "" : "s"} active` : "Not active",
       value: String(streak),
+      best,
     };
   }
   const open = progress.open;
@@ -927,6 +953,7 @@ function streakState(
     current: open ?? undefined,
     target: progress.target,
     value: String(streak),
+    best,
   };
 }
 

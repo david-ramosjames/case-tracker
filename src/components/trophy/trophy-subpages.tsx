@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { CollectionShelf } from "@/components/trophy/collection-shelf";
+import { StreakCard, TRACKED_WEEKS } from "@/components/trophy/streak-card";
 import { TrophyBanner } from "@/components/trophy/trophy-banner";
+import { useWeeklyWinners, WeeklyWinnersPanel } from "@/components/trophy/weekly-winners-panel";
 import { AwardTile, SectionHeading } from "@/components/trophy/award-tile";
-import { awardState, awardsByKind } from "@/lib/trophy/catalog";
+import { awardState, awardsByKind, type AwardDef } from "@/lib/trophy/catalog";
 import { wallSections, wallVisibleStreaks, wallInactiveStreaks } from "@/lib/trophy/wall-view";
 import { type TrophyWall } from "@/lib/trophy/wall";
 import { cn } from "@/lib/utils";
@@ -39,36 +41,9 @@ export function TrophyStreaksPage({ wall }: { wall: TrophyWall }) {
     <div className="space-y-5">
       <TrophyBanner wall={wall} mode="streaks" />
       <div className="space-y-2">
-        {rows.map((award) => {
-          const state = awardState(award, wall.states);
-          return (
-            <div
-              key={award.id}
-              className={cn(
-                "rounded-[20px] border px-4 py-3",
-                state.earned
-                  ? "border-pink-200 bg-gradient-to-br from-[#fff7fb] to-white"
-                  : "border-[#e4dcc8] bg-[#fbf7ef]",
-              )}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-sm font-extrabold text-[#1a2450]">{award.title}</p>
-                  <p className="mt-1 text-xs font-semibold uppercase tracking-[0.14em] text-navy-800/45">
-                    Weekly goal
-                  </p>
-                  <p className="mt-0.5 text-sm text-navy-800/70">
-                    {streakGoalLabel(award.id, award.title)}
-                  </p>
-                </div>
-                <p className="text-sm font-extrabold tabular-nums text-[#6b4f12]">
-                  {state.value && Number(state.value) > 0 ? `${state.value} wk` : "—"}
-                </p>
-              </div>
-              <p className="mt-2 text-sm font-semibold text-[#5c5344]">{state.detail}</p>
-            </div>
-          );
-        })}
+        {rows.map((award) => (
+          <StreakRow key={award.id} award={award} wall={wall} />
+        ))}
         {!rows.length ? (
           <p className="rounded-[18px] border border-dashed border-[#d7cbb3] bg-[#fbf7ef] px-4 py-5 text-sm text-[#8a7b5f]">
             No streaks for this role set.
@@ -79,13 +54,28 @@ export function TrophyStreaksPage({ wall }: { wall: TrophyWall }) {
   );
 }
 
+function StreakRow({ award, wall }: { award: AwardDef; wall: TrophyWall }) {
+  const state = awardState(award, wall.states);
+  const count = Number(state.value ?? 0) || 0;
+  return (
+    <StreakCard
+      title={award.title}
+      goal={streakGoalLabel(award.id, award.title)}
+      count={count}
+      best={state.best ?? count}
+      detail={state.detail}
+      maxWeeks={TRACKED_WEEKS}
+    />
+  );
+}
+
 function streakGoalLabel(id: string, title: string) {
   if (id.includes("discovery-2")) return "Send 2 discovery responses this week";
   if (id.includes("lit-3") && id.includes("para")) return "Schedule 3 lit events this week";
   if (id.includes("lit-completed-3")) return "Complete 3 lit events this week";
   if (id.includes("lit-scheduled-4")) return "Schedule 4 lit events this week";
   if (id.includes("signed-5")) return "Sign 5 cases this week";
-  if (id.includes("over-100")) return "Score 100%+ this week";
+  if (id.includes("over-100")) return "Hit 100%+ on your weekly scorecard (every goal met)";
   if (id.includes("demands")) return "Send 1 demand this week";
   if (id.includes("lawsuits")) return "Send 1 lawsuit this week";
   if (id.includes("settlement")) return "Close 1 settlement this week";
@@ -137,57 +127,15 @@ export function TrophyTeamPage({ wall }: { wall: TrophyWall }) {
     return aActive - bActive || a.title.localeCompare(b.title);
   });
   const records = awardsByKind(teamAwards, "record");
-  const { champions, spotlight } = sections.winners;
+  const winners = useWeeklyWinners(wall.weeklyWinners, wall.lastWeekStart);
 
   return (
     <div className="space-y-5">
-      <TrophyBanner wall={wall} mode="team" />
+      <TrophyBanner wall={wall} mode="team" corner={winners.label} />
 
       <section id="winners" className="scroll-mt-4">
-        <SectionHeading title="Last week’s winners" note={wall.lastWeekLabel} />
-        <div className="overflow-hidden rounded-[20px] border border-[#f0d48a]/70 bg-[#fffaf0]">
-          {champions.map((award, index) => {
-            const state = awardState(award, wall.states);
-            return (
-              <div
-                key={award.id}
-                className={cn(
-                  "grid gap-1 px-4 py-3 sm:grid-cols-[minmax(0,1.4fr)_1fr_auto]",
-                  index > 0 && "border-t border-[#f0d48a]/45",
-                )}
-              >
-                <p className="text-sm font-extrabold text-[#1a2450]">
-                  {award.title}
-                  {state.badges?.length ? ` · ${state.badges.join(" + ")}` : ""}
-                </p>
-                <p className="text-sm font-semibold text-navy-800/70">
-                  {state.holder ?? state.detail}
-                </p>
-                <p className="text-sm font-extrabold tabular-nums text-[#6b4f12]">
-                  {state.value ?? ""}
-                </p>
-              </div>
-            );
-          })}
-          {spotlight ? (
-            <div className="grid gap-1 border-t border-[#f0d48a]/45 px-4 py-3 sm:grid-cols-[minmax(0,1.4fr)_1fr_auto]">
-              <p className="text-sm font-extrabold text-[#1a2450]">{spotlight.title}</p>
-              {(() => {
-                const state = awardState(spotlight, wall.states);
-                return (
-                  <>
-                    <p className="text-sm font-semibold text-navy-800/70">
-                      {state.holder ?? "Selection pending"}
-                    </p>
-                    <p className="text-sm font-extrabold tabular-nums text-[#6b4f12]">
-                      {state.holder ? "Spotlight" : "Selection pending"}
-                    </p>
-                  </>
-                );
-              })()}
-            </div>
-          ) : null}
-        </div>
+        <SectionHeading title="Weekly winners" note="Step back as far as you like — older weeks load when you open them" />
+        <WeeklyWinnersPanel winners={winners} highlightPersonId={wall.person.id} />
       </section>
 
       {sections.teamSpecials.length ? (
@@ -224,17 +172,17 @@ export function TrophyTeamPage({ wall }: { wall: TrophyWall }) {
         <div className="space-y-2">
           {teamStreakRows.map((award) => {
             const state = awardState(award, wall.states);
+            const count = Number(state.value ?? 0) || 0;
             return (
-              <div
+              <StreakCard
                 key={award.id}
-                className={cn(
-                  "rounded-[20px] border px-4 py-3",
-                  state.earned ? "border-pink-200 bg-white" : "border-[#e4dcc8] bg-[#fbf7ef]",
-                )}
-              >
-                <p className="text-sm font-extrabold text-[#1a2450]">{award.title}</p>
-                <p className="mt-1 text-sm font-semibold text-[#5c5344]">{state.detail}</p>
-              </div>
+                title={award.title}
+                goal={streakGoalLabel(award.id, award.title)}
+                count={count}
+                best={state.best ?? count}
+                detail={state.detail}
+                maxWeeks={TRACKED_WEEKS}
+              />
             );
           })}
           {!teamStreakRows.length ? (

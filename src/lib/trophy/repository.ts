@@ -67,13 +67,17 @@ export async function getSpotlightForWeek(weekStart: string): Promise<TrophySpot
   };
 }
 
-export async function listSpotlightsSince(weekStartFrom: string): Promise<TrophySpotlight[]> {
+export async function listSpotlightsSince(
+  weekStartFrom: string,
+  weekStartTo?: string,
+): Promise<TrophySpotlight[]> {
   const admin = requireAdmin();
-  const { data, error } = await admin
+  let query = admin
     .from("trophy_week_spotlights")
     .select("week_start, contact_id, note, assigned_at")
-    .gte("week_start", weekStartFrom)
-    .order("week_start", { ascending: false });
+    .gte("week_start", weekStartFrom);
+  if (weekStartTo) query = query.lte("week_start", weekStartTo);
+  const { data, error } = await query.order("week_start", { ascending: false });
   if (error) throw new Error(error.message);
   return (data ?? []).map((row) => ({
     weekStart: String(row.week_start).slice(0, 10),
@@ -208,12 +212,17 @@ export async function upsertHygieneSnapshots(rows: TrophyHygieneSnapshot[]) {
   if (error) throw new Error(error.message);
 }
 
-export async function listQuoWeekFactsSince(weekStartFrom: string): Promise<TrophyQuoWeekFact[]> {
+export async function listQuoWeekFactsSince(
+  weekStartFrom: string,
+  weekStartTo?: string,
+): Promise<TrophyQuoWeekFact[]> {
   const admin = requireAdmin();
-  const { data, error } = await admin
+  let query = admin
     .from("trophy_quo_week_facts")
     .select("week_start, contact_id, calls_answered, texts_sent, days_available_missed_over_5")
     .gte("week_start", weekStartFrom);
+  if (weekStartTo) query = query.lte("week_start", weekStartTo);
+  const { data, error } = await query;
   if (error) {
     if (/trophy_quo_week_facts|does not exist|schema cache/i.test(error.message)) return [];
     throw new Error(error.message);

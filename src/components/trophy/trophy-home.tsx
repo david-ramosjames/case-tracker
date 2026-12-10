@@ -4,7 +4,8 @@ import { CollectionShelf } from "@/components/trophy/collection-shelf";
 import { TrophyBanner } from "@/components/trophy/trophy-banner";
 import { TrophyEmblem } from "@/components/trophy/trophy-emblem";
 import { awardState } from "@/lib/trophy/catalog";
-import { wallSections } from "@/lib/trophy/wall-view";
+import { personShelfRoles, wallSections } from "@/lib/trophy/wall-view";
+import { titlesForRoles } from "@/lib/trophy/weekly-winners";
 import { type TrophyWall } from "@/lib/trophy/wall";
 import { cn } from "@/lib/utils";
 
@@ -55,6 +56,8 @@ export function TrophyHome({ wall }: { wall: TrophyWall }) {
           ))
         )}
       </section>
+
+      <WeeklyTitles wall={wall} />
 
       {sections.specials.length ? (
         <section className="space-y-2">
@@ -111,6 +114,62 @@ export function TrophyHome({ wall }: { wall: TrophyWall }) {
         </div>
       </section>
     </div>
+  );
+}
+
+function WeeklyTitles({ wall }: { wall: TrophyWall }) {
+  const roles = personShelfRoles(wall);
+  const latest = wall.weeklyWinners[0];
+  if (!latest) return null;
+  const baseTitle = (title: string) => title.split(" · ")[0]!;
+  const seenTitles = new Set<string>();
+  const titles = titlesForRoles(latest.rows, roles).filter((row) => {
+    const base = baseTitle(row.title);
+    if (seenTitles.has(base)) return false;
+    seenTitles.add(base);
+    return true;
+  });
+  const wins = wall.personWins;
+  if (!titles.length && !wins.length) return null;
+
+  return (
+    <section>
+      <SectionLabel
+        title="Weekly titles"
+        note="Wins over the last 25 weeks · older weeks on Team trophies"
+      />
+      <div className="grid gap-2 sm:grid-cols-2">
+        {titles.map((row) => {
+          const mine = wins.filter((win) => baseTitle(win.title) === baseTitle(row.title));
+          const count = mine.length;
+          return (
+            <div
+              key={row.key}
+              className={cn(
+                "rounded-[20px] border px-4 py-3",
+                count > 0 ? "border-[#f0d48a] bg-[#fffaf0]" : "border-[#e4dcc8] bg-[#fbf7ef]",
+              )}
+            >
+              <p className="text-sm font-extrabold text-[#1a2450]">{row.title}</p>
+              <p className="mt-1 text-sm font-semibold text-[#5c5344]">
+                {count > 0
+                  ? `Won ${count} time${count === 1 ? "" : "s"} · last ${mine[0]!.label}${mine[0]!.value ? ` (${mine[0]!.value})` : ""}`
+                  : "Not won yet — a new week starts every Monday"}
+              </p>
+            </div>
+          );
+        })}
+        {wins.some((win) => win.metric === "spotlight") ? (
+          <div className="rounded-[20px] border border-[#f0d48a] bg-[#fffaf0] px-4 py-3">
+            <p className="text-sm font-extrabold text-[#1a2450]">Bud Light Spotlight</p>
+            <p className="mt-1 text-sm font-semibold text-[#5c5344]">
+              Picked {wins.filter((win) => win.metric === "spotlight").length} time
+              {wins.filter((win) => win.metric === "spotlight").length === 1 ? "" : "s"}
+            </p>
+          </div>
+        ) : null}
+      </div>
+    </section>
   );
 }
 

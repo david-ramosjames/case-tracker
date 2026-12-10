@@ -10,9 +10,12 @@ import { personShelfRoles } from "@/lib/trophy/wall-view";
 export function TrophyBanner({
   wall,
   mode,
+  corner,
 }: {
   wall: TrophyWall;
   mode: "personal" | "team" | "streaks" | "records";
+  /** Small label pinned to the top-right (e.g. the week being viewed). */
+  corner?: string;
 }) {
   const roles = personShelfRoles(wall);
   const roleLabel = roles.map((role) => scopeLabel(role)).join(" · ");
@@ -48,6 +51,11 @@ export function TrophyBanner({
         </div>
       </div>
 
+      {corner ? (
+        <p className="absolute right-3 top-3 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-[#f0d48a] sm:right-4">
+          {corner}
+        </p>
+      ) : null}
       <div className="relative px-4 py-3.5 pr-16 sm:px-5 sm:py-4 sm:pr-24">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#f0d48a]">{title}</p>
         {mode === "personal" ? (
@@ -68,7 +76,7 @@ export function TrophyBanner({
           </div>
         ) : mode === "team" ? (
           <p className="mt-1 max-w-xl text-sm text-white/70">
-            Firm goals, last week’s winners, team streaks, and firm records.
+            Weekly winners, firm goals, team streaks, and firm records.
           </p>
         ) : mode === "streaks" ? (
           <div className="mt-1 flex flex-wrap items-end justify-between gap-3">

@@ -41,15 +41,20 @@ export function personShelfRoles(wall: TrophyWall): DemoRole[] {
   return roles.length ? roles : ["paralegal"];
 }
 
+/** Individual awards that every non-intake role can earn (no scorecard needed). */
+const UNIVERSAL_INDIVIDUAL_COLLECTION = "five-star-reviews|month|personal";
+
 export function awardsOnWall(wall: TrophyWall) {
   const roles = new Set(personShelfRoles(wall));
+  const scored = roles.has("paralegal") || roles.has("attorney");
+  const reviewEligible = scored || roles.has("legal_assistant");
   return AWARD_CATALOG.filter((award) => {
     if (award.scope === "team") return true;
     if (award.scope === "individual") {
       if (award.id === "ind-bud-light") return true;
-      return (
-        roles.has("paralegal") || roles.has("attorney") || roles.has("legal_assistant")
-      );
+      if (award.collectionKey === UNIVERSAL_INDIVIDUAL_COLLECTION) return reviewEligible;
+      // Weekly-scorecard awards (over 100%, perfect month/quarter, best score) need a scorecard.
+      return scored;
     }
     return roles.has(award.scope as DemoRole);
   });

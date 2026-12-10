@@ -123,6 +123,8 @@ export async function loadTrophyWall(input: {
       },
       people: [],
       collectionWins: [],
+      weeklyWinners: [],
+      personWins: [],
       currentWeekStart,
       lastWeekStart,
       lastWeekLabel: lastWeekStart,

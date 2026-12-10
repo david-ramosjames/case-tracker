@@ -537,6 +537,8 @@ export type AwardRuntimeState = {
   target?: number;
   /** Extra champion badges when one person holds overlapping titles. */
   badges?: string[];
+  /** Longest run in the available history (streaks only). */
+  best?: number;
 };
 
 export type TrophyCollectionWin = {
