@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   isGoalsImportDeliverable,
   boardOriginForWeek,
+  shouldOmitLateAddFromBoardWeek,
   isNewForBoardWeek,
   resolveBoardWeekStart,
   resolveCompletionIso,
@@ -32,9 +33,27 @@ describe("boardOriginForWeek (New / Late add / Carryover by created date)", () =
     assert.equal(boardOriginForWeek(null, week), "carryover");
   });
 
-  it("Late add: created at/after this Monday noon (identified after the meeting)", () => {
-    assert.equal(boardOriginForWeek(thisNoon, week), "late_add");
-    assert.equal(boardOriginForWeek(midThisWeek, week), "late_add");
+  it("Late add: created at/after this Monday noon with expected this week (or none)", () => {
+    assert.equal(boardOriginForWeek(thisNoon, week, null, "2026-12-09"), "late_add");
+    assert.equal(boardOriginForWeek(midThisWeek, week, null, "2026-12-11"), "late_add");
+    assert.equal(boardOriginForWeek(midThisWeek, week, null, null), "late_add");
+    assert.equal(
+      boardOriginForWeek(midThisWeek, week, null, null, "2026-12-10T18:00:00.000Z"),
+      "late_add",
+    );
+  });
+
+  it("omits late adds whose expected date is after this week; they are New next week", () => {
+    const created = midThisWeek;
+    assert.equal(shouldOmitLateAddFromBoardWeek(created, week, null, "2026-12-18"), true);
+    assert.equal(shouldOmitLateAddFromBoardWeek(created, week, null, "2026-12-21"), true);
+    assert.equal(shouldOmitLateAddFromBoardWeek(created, week, null, "2027-01-06"), true);
+    assert.equal(shouldOmitLateAddFromBoardWeek(created, week, null, "2026-12-11"), false);
+    assert.equal(shouldOmitLateAddFromBoardWeek(created, week, null, null), false);
+    // Next week: same create is New (not late), so do not omit — shows as New in Committed/In progress.
+    assert.equal(shouldOmitLateAddFromBoardWeek(created, "2026-12-14", null, "2026-12-18"), false);
+    assert.equal(boardOriginForWeek(created, "2026-12-14", null, "2026-12-18"), "new");
+    assert.equal(boardOriginForWeek(created, week, null, "2026-12-18"), "new");
   });
 
   it("ages New -> (Late add this week) -> New next week -> Carryover after", () => {

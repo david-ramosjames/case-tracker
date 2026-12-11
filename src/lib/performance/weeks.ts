@@ -270,8 +270,38 @@ export function isGoalsImportDeliverable(notes: unknown): boolean {
 }
 
 /**
+ * Post-meeting create with expected completion after this week → omit from this week's
+ * board entirely (Committed and In progress). It first appears next week as New.
+ * Done rows completed this week still show (system late completes with no expected date).
+ */
+export function shouldOmitLateAddFromBoardWeek(
+  createdAt: unknown,
+  weekStartYmd: string,
+  notes?: string | null,
+  expectedYmd?: string | null,
+  completedAt?: string | null,
+): boolean {
+  if (isGoalsImportDeliverable(notes)) return false;
+  if (!isLateAddForBoardWeek(createdAt, weekStartYmd)) return false;
+  const expected = asYmdPrefix(expectedYmd);
+  if (!expected) return false;
+  const weekEnd = weekEndFromStart(weekStartYmd);
+  if (expected <= weekEnd) return false;
+  const completed = asYmdPrefix(completedAt);
+  if (completed && completed >= weekStartYmd && completed <= weekEnd) return false;
+  return true;
+}
+
+/**
  * Board Origin for a row. Goals-sheet imports are always Carryover (they were last
  * week's sheet work even if the DB create stamp landed after prior Monday noon).
+ *
+ * Late add (Jon): created after this Monday noon AND
+ *   (1) expected completion is this week, OR
+ *   (2) no expected date and completed this week (system pickup), OR
+ *   (3) open with no expected date.
+ * Created after the meeting with expected after this week is omitted from the board
+ * (see shouldOmitLateAddFromBoardWeek) and shows as New next week.
  */
 export function boardOriginForWeek(
   createdAt: unknown,
@@ -279,24 +309,39 @@ export function boardOriginForWeek(
   notes?: string | null,
   /** Expected completion day (YYYY-MM-DD). Missing = system-created row with no expected date. */
   expectedYmd?: string | null,
+  completedAt?: string | null,
 ): BoardOrigin {
   if (isGoalsImportDeliverable(notes)) return "carryover";
-  if (isLateAddForBoardWeek(createdAt, weekStartYmd)) return "late_add";
+  if (isLateAddForBoardWeek(createdAt, weekStartYmd)) {
+    const expected = asYmdPrefix(expectedYmd);
+    const weekEnd = weekEndFromStart(weekStartYmd);
+    if (expected && expected > weekEnd) return "new";
+    if (expected && expected >= weekStartYmd && expected <= weekEnd) return "late_add";
+    if (!expected) {
+      const completed = asYmdPrefix(completedAt);
+      if (completed && completed >= weekStartYmd && completed <= weekEnd) return "late_add";
+      return "late_add";
+    }
+    return "late_add";
+  }
   if (isNewForBoardWeek(createdAt, weekStartYmd)) {
-    // Created for this meeting, but already past due before the week starts = carried work.
     const expected = asYmdPrefix(expectedYmd);
     if (expected && expected < weekStartYmd) return "carryover";
     return "new";
   }
   return "carryover";
 }
+
 export function isNewBoardOrigin(
   createdAt: unknown,
   weekStartYmd: string,
   notes?: string | null,
+  expectedYmd?: string | null,
+  completedAt?: string | null,
 ): boolean {
-  return boardOriginForWeek(createdAt, weekStartYmd, notes) === "new";
+  return boardOriginForWeek(createdAt, weekStartYmd, notes, expectedYmd, completedAt) === "new";
 }
+
 /** @deprecated Use isNewForBoardWeek — same Monday-noon New window. */
 export function isCreatedSinceWeekMondayNoon(createdAt: unknown, weekStartYmd: string): boolean {
   return isNewForBoardWeek(createdAt, weekStartYmd);
