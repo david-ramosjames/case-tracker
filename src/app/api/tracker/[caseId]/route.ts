@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { unauthorizedResponse, requireApiSession } from "@/lib/auth/api";
-import { deleteTrackerCase, updateSharedCaseFields, updateTrackerEntry } from "@/lib/supabase/services";
+import { syncDisbursementPlanDeliverable } from "@/lib/performance/disbursement-plan-deliverable";
+import { coerceDisbursementPlan } from "@/lib/results-workflow-ui";
+import { getCaseById, deleteTrackerCase, updateSharedCaseFields, updateTrackerEntry } from "@/lib/supabase/services";
 import { type CaseStatus, type DisbursementPartyOverrideInput, type ManualDisbursementInput, type SettlementResult, type TrackerUpdateInput } from "@/lib/types";
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ caseId: string }> }) {
@@ -40,6 +42,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ca
     };
     const changeInput = input.changeInput ?? trackerInput;
 
+    const nextPlan =
+      trackerInput.result && "disbursementPlan" in trackerInput.result
+        ? coerceDisbursementPlan(trackerInput.result.disbursementPlan)
+        : null;
+    const before = nextPlan != null ? await getCaseById(caseId).catch(() => null) : null;
+    const previousPlan = before
+      ? coerceDisbursementPlan(before.tracker.result.disbursementPlan)
+      : null;
+
     if (input.shared) {
       await updateSharedCaseFields(caseId, input.shared);
     }
@@ -50,6 +61,19 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ca
       markReviewed: input.markReviewed,
       changeInput,
     });
+
+    if (nextPlan != null && before) {
+      await syncDisbursementPlanDeliverable({
+        caseId,
+        caseNumber: before.shared.caseNumber,
+        clientName: before.shared.clientName,
+        attorneyUserId: before.shared.attorneyId,
+        paralegalUserId: before.shared.paralegalId,
+        plan: nextPlan,
+        previousPlan,
+        actorUserId: sessionUser.id,
+      }).catch(() => null);
+    }
 
     return NextResponse.json({ tracker, activity });
   } catch (error) {

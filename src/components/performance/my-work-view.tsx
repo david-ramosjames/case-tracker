@@ -1098,7 +1098,13 @@ export function MyWorkView({
     d: PerformanceDeliverable,
     plan: "This Week" | "Next Week",
   ) {
-    if (!d.caseId || !d.id.startsWith("disbursement-plan:")) return;
+    if (!d.caseId) return;
+    if (
+      !d.id.startsWith("disbursement-plan:") &&
+      !(d.deliverableType === "disbursement" && (d.notes ?? "").includes("Results plan:"))
+    ) {
+      return;
+    }
     setBusyId(d.id);
     setError(null);
     try {

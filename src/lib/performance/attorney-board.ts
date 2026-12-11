@@ -266,7 +266,11 @@ function fromDisbursementPlan(input: {
   plannedDate: string;
   workflowStatus: "committed" | "backlog";
 }): PerformanceDeliverable {
-  const iso = `${input.plannedDate}T18:00:00.000Z`;
+  // createdAt must be in the New window for the planned week (prior Monday noon → this Monday
+  // noon). Using the planned Monday itself made next-week views show Late add, since that stamp
+  // is exactly the meeting noon of the week being viewed.
+  const createdDay = shiftWeekStart(input.plannedDate, -1);
+  const createdIso = `${createdDay}T18:00:00.000Z`;
   const planLabel = input.workflowStatus === "committed" ? "This Week" : "Next Week";
   return syntheticBase({
     id: `disbursement-plan:${input.record.shared.id}`,
@@ -279,8 +283,8 @@ function fromDisbursementPlan(input: {
     workflowStatus: input.workflowStatus,
     plannedDate: input.plannedDate,
     completedAt: null,
-    createdAt: iso,
-    identifiedAt: iso,
+    createdAt: createdIso,
+    identifiedAt: createdIso,
     docketEventId: null,
     documentLabel: null,
     notes: `Results plan: ${planLabel}`,
