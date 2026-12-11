@@ -3,7 +3,7 @@ import {
   groupLitEventsPerEvent,
   isLitigationAttendanceEvent,
 } from "@/lib/performance/auto-progress";
-import { titleLooksLikeHold } from "@/lib/performance/hold-events";
+import { deliverableLooksLikeHold, titleLooksLikeHold } from "@/lib/performance/hold-events";
 import {
   type PerformanceCommitment,
   type PerformanceDeliverable,
@@ -100,7 +100,7 @@ function promoteExpectedInWeekToCommitted(
   const keepBacklog: PerformanceDeliverable[] = [];
   for (const d of backlog) {
     // HOLD placeholders stay in In progress — never auto-promote to Committed.
-    if (titleLooksLikeHold(d.documentLabel) || titleLooksLikeHold(d.identityLabel)) {
+    if (deliverableLooksLikeHold(d)) {
       keepBacklog.push(d);
       continue;
     }

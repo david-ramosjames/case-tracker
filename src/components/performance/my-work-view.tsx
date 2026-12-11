@@ -39,7 +39,7 @@ import {
   type LitEventKind,
   type ParalegalCategoryKey,
 } from "@/lib/performance/deliverable-categories";
-import { titleLooksLikeHold } from "@/lib/performance/hold-events";
+import { deliverableLooksLikeHold } from "@/lib/performance/hold-events";
 import { isTrialScheduledDeliverable } from "@/lib/performance/lit-event-kind";
 import {
   isNotCompletedBoardDismiss,
@@ -540,7 +540,7 @@ export function MyWorkView({
     const byId = new Map<string, PerformanceDeliverable>();
     for (const d of [...fromBuckets, ...fromDeliverables]) {
       if (!isOpenRow(d)) continue;
-      if (titleLooksLikeHold(d.documentLabel) || titleLooksLikeHold(d.identityLabel)) continue;
+      if (deliverableLooksLikeHold(d)) continue;
       if (!inWeek(expectedCompletionYmd(d), committedViewWeek)) continue;
       byId.set(d.id, d);
     }
@@ -1415,7 +1415,7 @@ export function MyWorkView({
               const category = boardCategoryLabel(d);
               const typeText = boardTypeLabel(d);
               const subtypeText = boardSubtypeLabel(d);
-              const isHold = titleLooksLikeHold(d.documentLabel) || titleLooksLikeHold(d.identityLabel);
+              const isHold = deliverableLooksLikeHold(d);
               const isNew = rowIsNew(d, mode);
               return (
                 <TableRow
