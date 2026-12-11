@@ -365,8 +365,8 @@ export async function parseGoalsTeamWorkbook(
     // Skip future / blank weeks (e.g. Week 46 with empty cells).
     if (!sawValue) continue;
 
-    // Do not invent trial_scheduled (or other non-sheet metrics) as 0 — Weekly history
-    // falls back to live Schedule Lit trial credits for those keys.
+    // Only persist sheet-provided columns — omitted keys stay unset so live pair
+    // actuals can fill gaps on firm history merge.
 
     rows.push({
       weekStart,

@@ -608,8 +608,9 @@ export function TeamView({
                   <CardTitle className="text-lg">Weekly history</CardTitle>
                   <CardDescription>
                     Firm totals are the sum of everyone’s Done board work that week (demands, lawsuits,
-                    discovery, lit events, trials set, attorney lit, closings, new cases). Em dash means
-                    that week has no seats or history yet.
+                    discovery, lit events, attorney lit, closings, new cases). Trial settings and ASOs are
+                    still captured when completed but are not reported here. Em dash means that week has no
+                    seats or history yet.
                   </CardDescription>
                 </div>
                 <Link href="/performance/history" className="text-sm font-medium text-pink-700 hover:underline">

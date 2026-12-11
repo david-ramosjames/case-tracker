@@ -105,15 +105,20 @@ function originalPlannedYmd(d: PerformanceDeliverable) {
   return asYmdPrefix(d.plannedDate) ?? asYmdPrefix(d.requestedCompletionDate);
 }
 
+/** Day the item was created (Chicago date prefix of created/identified stamp). */
+function createdYmd(d: PerformanceDeliverable) {
+  return asYmdPrefix(d.createdAt) || asYmdPrefix(d.identifiedAt);
+}
+
 /**
- * Days since the original planned due date (not create date, not the adjusted Expected).
- * Stays stable when Expected is moved forward; counts from first-due → today/complete.
+ * Age in days: today (or completion day) minus the day the item was created.
+ * Not tied to planned / expected dates, so carryover items keep aging.
  */
-function daysSinceOriginalDue(d: PerformanceDeliverable, todayYmd = chicagoTodayYmd()) {
-  const original = originalPlannedYmd(d);
-  if (!original) return null;
+function daysSinceCreated(d: PerformanceDeliverable, todayYmd = chicagoTodayYmd()) {
+  const created = createdYmd(d);
+  if (!created) return null;
   const end = asYmdPrefix(d.completedAt) || todayYmd;
-  return Math.max(0, daysBetweenYmd(original, end));
+  return Math.max(0, daysBetweenYmd(created, end));
 }
 
 type CaseOption = {
@@ -643,45 +648,6 @@ export function MyWorkView({
     futureWeekRows,
     expectedInViewWeek,
   ]);
-
-  const identifyEntries = useMemo(() => {
-    return boardDeliverables
-      .filter((d) => {
-        // Case Tracker auto-rows belong on Attorney scorecard/board — not Identify entry list.
-        if (
-          d.completionSource === "system" &&
-          (d.deliverableType === "settlement" || d.deliverableType === "disbursement")
-        ) {
-          return false;
-        }
-        // Dismissed / removed stubs stay on Output boards only — not Identify.
-        if (isNotCompletedBoardDismiss(d)) return false;
-        if (inWeek(d.identifiedAt, weekStart)) return true;
-        // Next week (planning ahead): items added during the current week show up here when
-        // they are expected / committed in that week, so the table isn't blank.
-        if (isIdentifyFutureWeek) {
-          if (d.workflowStatus === "done" || d.workflowStatus === "cancelled") return false;
-          return (
-            inWeek(expectedCompletionYmd(d), weekStart) ||
-            commitments.some(
-              (c) =>
-                c.deliverableId === d.id && c.weekStart === weekStart && c.outcome !== "cancelled",
-            )
-          );
-        }
-        // Current week: also show open prior-week entries so Origin New/Carryover is useful.
-        if (!isIdentifyCurrentWeek) return false;
-        if (d.workflowStatus !== "backlog" && d.workflowStatus !== "committed") return false;
-        const identifiedDay = asYmdPrefix(d.identifiedAt) || asYmdPrefix(d.createdAt);
-        return Boolean(identifiedDay && identifiedDay < weekStart);
-      })
-      .sort((a, b) => {
-        const aNew = isNewBoardTask(a, weekStart) ? 0 : 1;
-        const bNew = isNewBoardTask(b, weekStart) ? 0 : 1;
-        if (aNew !== bNew) return aNew - bNew;
-        return (b.identifiedAt ?? "").localeCompare(a.identifiedAt ?? "");
-      });
-  }, [boardDeliverables, commitments, weekStart, isIdentifyCurrentWeek, isIdentifyFutureWeek]);
 
   async function refresh() {
     if (!selectedPerson) return;
@@ -1237,7 +1203,7 @@ export function MyWorkView({
         case "client":
           return d.clientNameSnapshot ?? "";
         case "started": {
-          const ageDays = daysSinceOriginalDue(d);
+          const ageDays = daysSinceCreated(d);
           return ageDays == null ? "" : `${ageDays}d`;
         }
         case "expectedCompletion":
@@ -1335,8 +1301,8 @@ export function MyWorkView({
         return mode === "thisWeek" ? compareByExpectedCompletionDate(a, b) : 0;
       }
       if (sort.key === "started") {
-        const aDays = daysSinceOriginalDue(a) ?? -1;
-        const bDays = daysSinceOriginalDue(b) ?? -1;
+        const aDays = daysSinceCreated(a) ?? -1;
+        const bDays = daysSinceCreated(b) ?? -1;
         return sort.dir === "asc" ? aDays - bDays : bDays - aDays;
       }
       if (sort.key === "freshness") {
@@ -1424,7 +1390,8 @@ export function MyWorkView({
           </TableHeader>
           <TableBody>
             {sorted.map((d, index) => {
-              const ageDays = daysSinceOriginalDue(d);
+              const ageDays = daysSinceCreated(d);
+              const createdDay = createdYmd(d);
               const originalYmd = originalPlannedYmd(d);
               const expectedYmd = expectedCompletionYmd(d);
               const expectedPast = isPastExpectedOpen(d, expectedYmd);
@@ -1491,7 +1458,7 @@ export function MyWorkView({
                         : isNotCompleted
                           ? d.cancelReason || d.notes || "Marked not completed — does not count"
                           : isTrialSet
-                            ? "Trial setting — counts under Trials Set, not Lit Events"
+                            ? "Trial setting — tracked as Set Trial, not Lit Events"
                             : category
                     }
                   >
@@ -1563,7 +1530,7 @@ export function MyWorkView({
                         ) : null}
                         {isSetTrialIdentifyCategory(draftCategory) ? (
                           <p className="text-[10px] leading-tight text-muted-foreground">
-                            Counts under Trials Set
+                            Tracked as Set Trial
                           </p>
                         ) : null}
                       </div>
@@ -1582,7 +1549,7 @@ export function MyWorkView({
                           )}
                           title={
                             isTrialSet
-                              ? "Trial setting — counts under Trials Set, not Lit Events"
+                              ? "Trial setting — tracked as Set Trial, not Lit Events"
                               : undefined
                           }
                         >
@@ -1618,8 +1585,8 @@ export function MyWorkView({
                   <TableCell
                     className="text-xs tabular-nums font-medium"
                     title={
-                      originalYmd
-                        ? `Days since originally planned due (${formatExpectedMd(originalYmd)})`
+                      createdDay
+                        ? `Days since created (${formatExpectedMd(createdDay)}) — today minus created date`
                         : undefined
                     }
                   >
@@ -1924,7 +1891,7 @@ export function MyWorkView({
             layout === "page" && "md:col-span-2 lg:col-span-3",
           )}
         >
-          Counts under Trials Set on the board — not Lit Events.
+          Tracked as Set Trial on the board — not Lit Events (not reported on firm weekly totals).
         </p>
       ) : null}
       {isLitEventIdentifyCategory(form.category) && form.litEventKind === "deposition" ? (
@@ -2027,7 +1994,8 @@ export function MyWorkView({
         <CardDescription>
           {isAttorney ? "Attorney" : "Paralegal"} entry for{" "}
           {selectedPerson?.name ?? "selected person"}. Duplicate check runs across everyone — if the same item
-          already exists, creation is blocked.
+          already exists, creation is blocked. New items show on the Paralegal / Attorney boards (not listed
+          here).
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -2063,6 +2031,7 @@ export function MyWorkView({
               basePath={switcherPath}
               label={switcherLabel}
               query={panel === "identify" ? { week: weekStart } : undefined}
+              includeAll={panel === "board"}
             />
           ) : null}
         </div>
@@ -2072,55 +2041,6 @@ export function MyWorkView({
         <>
           {identifyForm}
           {error ? <p className="text-sm text-rose-700">{error}</p> : null}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-muted-foreground">Columns:</span>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-7 gap-1 px-2 text-xs"
-                onClick={() => setShowTypeCol((v) => !v)}
-              >
-                {showTypeCol ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                Type {showTypeCol ? "(shown)" : "(hidden)"}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-7 gap-1 px-2 text-xs"
-                onClick={() => setShowSubtypeCol((v) => !v)}
-              >
-                {showSubtypeCol ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                Subtype {showSubtypeCol ? "(shown)" : "(hidden)"}
-              </Button>
-            </div>
-          </div>
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                {isIdentifyCurrentWeek
-                  ? "Entries this week"
-                  : isIdentifyFutureWeek
-                    ? `Entries for next week (${weekStart})`
-                    : `Entries for week of ${weekStart}`}
-              </CardTitle>
-              <CardDescription>
-                {isIdentifyFutureWeek
-                  ? `Planning ahead: items added with an expected date in the week of ${weekStart} show here as you enter them`
-                  : `Items identified during the week of ${weekStart}`}
-                {isIdentifyCurrentWeek ? ", plus open carryover from earlier weeks" : ""}. Origin marks{" "}
-                <span className="font-medium text-navy-900">New</span> for user entries after the prior
-                Monday noon and before this week’s Monday noon; goals-sheet imports and earlier entries are{" "}
-                <span className="font-medium text-navy-900">Carryover</span>. Committed and In progress lists
-                live on the Paralegal and Attorney tabs.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="overflow-x-auto">
-              {renderWorkTable(identifyEntries, "thisWeek")}
-            </CardContent>
-          </Card>
         </>
       ) : (
         <>

@@ -75,7 +75,6 @@ describe("firm weekly rollup", () => {
         lawsuit_filed: 7,
         discovery_responses: 10,
         lit_event_scheduled: 15,
-        trial_scheduled: 2,
         deposition: 1,
         mediation: 1,
         hearing: 0,
@@ -90,12 +89,16 @@ describe("firm weekly rollup", () => {
     assert.equal(rollup.metrics.find((m) => m.key === "settlement")?.actual, 5);
     assert.equal(rollup.metrics.find((m) => m.key === "disbursement")?.actual, 3.5);
     assert.equal(rollup.metrics.find((m) => m.key === "new_case")?.actual, 10);
+    assert.equal(
+      rollup.metrics.some((m) => (m.key as string) === "trial_scheduled"),
+      false,
+    );
   });
 
-  it("keeps live trial_scheduled when Team sheet has no Trials Set column", () => {
+  it("keeps pair/live actuals when a sheet column is omitted", () => {
     const rollup = buildFirmWeekRollupFromPairActuals({
       weekStart: "2026-11-30",
-      pairActuals: { lit_event_scheduled: 4, trial_scheduled: 6, demand_sent: 1 },
+      pairActuals: { lit_event_scheduled: 4, demand_sent: 1, deposition: 3 },
       newCaseCount: 14,
       targets: [],
       firmSheetActuals: {
@@ -103,8 +106,7 @@ describe("firm weekly rollup", () => {
         lawsuit_filed: 0,
         discovery_responses: 0,
         lit_event_scheduled: 0,
-        // trial_scheduled intentionally omitted — sheet never had that column
-        deposition: 0,
+        // deposition intentionally omitted — keep pair/live value
         mediation: 0,
         hearing: 0,
         settlement: 0,
@@ -114,8 +116,8 @@ describe("firm weekly rollup", () => {
     });
     assert.equal(rollup.metrics.find((m) => m.key === "new_case")?.actual, 14);
     assert.equal(rollup.metrics.find((m) => m.key === "lit_event_scheduled")?.actual, 0);
-    assert.equal(rollup.metrics.find((m) => m.key === "trial_scheduled")?.actual, 6);
     assert.equal(rollup.metrics.find((m) => m.key === "demand_sent")?.actual, 0);
+    assert.equal(rollup.metrics.find((m) => m.key === "deposition")?.actual, 3);
   });
 
 });

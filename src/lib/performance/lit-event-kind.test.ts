@@ -87,7 +87,7 @@ describe("isTrialScheduledDeliverable", () => {
 });
 
 describe("firm lit events exclude trial settings", () => {
-  it("counts trials under trial_scheduled, not LIT EVENTS", () => {
+  it("keeps trial settings out of LIT EVENTS and does not report Trials Set", () => {
     const actuals = computeFirmWeekActuals({
       weekStart: "2026-12-01",
       records: [],
@@ -113,6 +113,6 @@ describe("firm lit events exclude trial settings", () => {
       ],
     });
     assert.equal(actuals.lit_event_scheduled, 2);
-    assert.equal(actuals.trial_scheduled, 1);
+    assert.equal("trial_scheduled" in actuals, false);
   });
 });

@@ -1,6 +1,8 @@
 import { findContactForSession, isAdminRole } from "@/lib/auth/access";
 import { requireSessionUser } from "@/lib/auth/session";
 import { MyWorkView } from "@/components/performance/my-work-view";
+import { StaffScorecardsReview } from "@/components/performance/staff-scorecards-review";
+import { PERSON_SWITCHER_ALL } from "@/components/performance/person-switcher";
 import { canBrowsePerformancePeople } from "@/lib/performance/access";
 import {
   buildParalegalBoardBuckets,
@@ -14,6 +16,7 @@ import {
 import { listProgressDismissalsForPerson } from "@/lib/performance/progress-dismissals";
 import { historicActualsByWeekForPerson } from "@/lib/performance/person-historic-actuals";
 import { buildPersonScorecardBundle } from "@/lib/performance/person-scorecard";
+import { buildStaffScorecardReview } from "@/lib/performance/staff-scorecards-review";
 import { hasContactRole } from "@/lib/contacts/roles";
 import { filterParalegals, sortCasesByNumber } from "@/lib/performance/staff-roles";
 import { listPerformanceTargets } from "@/lib/performance/targets";
@@ -46,13 +49,45 @@ export default async function PerformanceParalegalsPage({
   const canManualComplete = isAdminRole(sessionUser.role);
 
   const paralegals = filterParalegals(users);
+  const viewingAll = canBrowsePeople && params.person === PERSON_SWITCHER_ALL;
   let selectedPerson: AppUser | null =
     contact && hasContactRole(contact, "paralegal") ? contact : paralegals[0] ?? null;
-  if (canBrowsePeople && params.person) {
+  if (canBrowsePeople && params.person && !viewingAll) {
     selectedPerson = paralegals.find((u) => u.id === params.person) ?? selectedPerson;
   }
 
   const historyPairsPromise = listWeekPairsInRange(trendSince, lastWeekStart).catch(() => []);
+
+  if (viewingAll) {
+    const [commitments, targets, historyPairs] = await Promise.all([
+      listCommitmentsSince(trendSince),
+      listPerformanceTargets(),
+      historyPairsPromise,
+    ]);
+    const historyMetrics = await listWeekPairMetricsForPairs(historyPairs.map((p) => p.id)).catch(
+      () => [],
+    );
+    const items = await buildStaffScorecardReview({
+      role: "paralegal",
+      people: paralegals,
+      weekStart,
+      lastWeekStart,
+      trendSince,
+      commitments,
+      targets,
+      historyPairs,
+      historyMetrics,
+    });
+    return (
+      <StaffScorecardsReview
+        roleLabel="Paralegal"
+        people={paralegals}
+        items={items}
+        basePath="/performance/my-work"
+        switcherLabel="Paralegal"
+      />
+    );
+  }
 
   const [deliverables, commitments, targets, historyPairs] = await Promise.all([
     selectedPerson

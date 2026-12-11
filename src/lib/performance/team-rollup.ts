@@ -156,13 +156,6 @@ export function computeFirmWeekActuals(input: {
       weekEnd,
       { excludeTrialScheduled: true },
     ),
-    trial_scheduled: countDeliverableType(
-      input.deliverables,
-      ["lit_event_scheduled"],
-      input.weekStart,
-      weekEnd,
-      { onlyTrialScheduled: true },
-    ),
     deposition: countDeliverableType(input.deliverables, ["deposition"], input.weekStart, weekEnd),
     mediation: countDeliverableType(input.deliverables, ["mediation"], input.weekStart, weekEnd),
     hearing: countDeliverableType(
@@ -266,8 +259,7 @@ export function buildFirmWeekRollupFromPairActuals(input: {
   targets: PerformanceTarget[];
   /**
    * When set (Team sheet backfill), present sheet cells win over pair sums — including new_case.
-   * Metrics the Team sheet never tracks (e.g. trial_scheduled) stay on pair/live actuals so
-   * board Schedule Lit trial credits still show under TRIALS SET.
+   * Only override keys the sheet actually provided (do not invent zeros for omitted columns).
    */
   firmSheetActuals?: Partial<Record<FirmWeeklyMetricKey, number>> | null;
 }): FirmWeekRollup {
@@ -285,7 +277,6 @@ export function buildFirmWeekRollupFromPairActuals(input: {
   const sheet = input.firmSheetActuals;
   if (sheet) {
     for (const metric of FIRM_WEEKLY_METRICS) {
-      // Only override keys the sheet actually provided — do not invent 0 for TRIALS SET.
       if (sheet[metric.key] == null) continue;
       actuals[metric.key] = Number(sheet[metric.key]) || 0;
     }

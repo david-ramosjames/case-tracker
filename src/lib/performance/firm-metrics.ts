@@ -2,9 +2,9 @@ export const FIRM_WEEKLY_METRICS = [
   { key: "demand_sent", label: "DEMANDS", defaultTarget: 5 },
   { key: "lawsuit_filed", label: "LAWSUITS", defaultTarget: 5 },
   { key: "discovery_responses", label: "DISCOVERY", defaultTarget: 10 },
-  // Depo / mediation / hearing settings only — trial settings are trial_scheduled.
+  // Depo / mediation / hearing settings only — trial settings are still captured on boards
+  // (like ASO) but not reported as a firm weekly column.
   { key: "lit_event_scheduled", label: "LIT EVENTS", defaultTarget: 15 },
-  { key: "trial_scheduled", label: "TRIALS SET", defaultTarget: 0 },
   { key: "deposition", label: "DEPOSITIONS", defaultTarget: 4 },
   { key: "mediation", label: "MEDIATIONS", defaultTarget: 4 },
   { key: "hearing", label: "HEARINGS/TRIAL", defaultTarget: 4 },
@@ -27,7 +27,6 @@ export const FIRM_METRIC_GROUPS = [
       "lawsuit_filed",
       "discovery_responses",
       "lit_event_scheduled",
-      "trial_scheduled",
     ] as const,
   },
   {

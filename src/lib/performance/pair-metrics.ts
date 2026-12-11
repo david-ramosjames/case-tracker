@@ -23,7 +23,7 @@ export const PAIR_PARALEGAL_METRICS = [
   {
     key: "lit_event_scheduled" as const,
     label: "Events scheduled",
-    secondary: "Goal 3 · depo / mediation / hearing (trials tracked separately)",
+    secondary: "Goal 3 · depo / mediation / hearing (trials captured, not reported)",
     goal: DEFAULT_PARALEGAL_TARGETS.lit_event_scheduled,
   },
 ];
