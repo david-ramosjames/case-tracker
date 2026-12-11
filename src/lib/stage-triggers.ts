@@ -60,9 +60,10 @@ function stripSlackMarkdown(text: string) {
 export function detectPulseSignal(raw: string): PulseSignal | null {
   const normalized = stripSlackMarkdown(raw).toLowerCase();
   if (normalized.includes("disbursed")) return "disbursed";
-  // Discovery responses — weekly performance deliverable, not a stage change.
-  // Match Pulse labels ("Discovery responses — completed") and Slack excerpts
-  // ("P's Resp to D's ROGS & RFP", "Supplemental Responses served", "Ch. 18 Affidavits").
+  // Discovery / Disclosure — weekly performance deliverable, not a stage change.
+  // Match Pulse labels ("Discovery responses — completed", "Litigation · Disclosure — completed")
+  // and Slack excerpts ("P's Resp to D's ROGS & RFP", "p's initial disclosures eserved",
+  // "Served Pltfs' First Supplemental Disclosures", "Ch. 18 Affidavits").
   if (
     /\bdiscovery\b/.test(normalized) ||
     /\bdisclosures?\b/.test(normalized) ||
@@ -72,11 +73,11 @@ export function detectPulseSignal(raw: string): PulseSignal | null {
     /\brogs?\b/.test(normalized) ||
     /\bch\.?\s*18\b/.test(normalized) ||
     /\bchapter\s*18\b/.test(normalized) ||
-    /\bresponses?\s+(served|filed|sent|answered|submitted)\b/.test(normalized) ||
-    /\b(served|filed|sent|answered|submitted)\b.{0,40}\b(responses?|discovery|rogs?|rfps?|disclosures?)\b/.test(
+    /\bresponses?\s+(served|e-?served|eserved|filed|sent|answered|submitted)\b/.test(normalized) ||
+    /\b(served|e-?served|eserved|filed|sent|answered|submitted)\b.{0,40}\b(responses?|discovery|rogs?|rfps?|disclosures?)\b/.test(
       normalized,
     ) ||
-    /\b(responses?|discovery|rogs?|rfps?|disclosures?)\b.{0,40}\b(served|filed|sent|answered|submitted)\b/.test(
+    /\b(responses?|discovery|rogs?|rfps?|disclosures?)\b.{0,40}\b(served|e-?served|eserved|filed|sent|answered|submitted)\b/.test(
       normalized,
     )
   ) {
@@ -89,6 +90,9 @@ export function detectPulseSignal(raw: string): PulseSignal | null {
 export function parsePulseStageLabel(raw: string): CaseStage | null {
   const normalized = stripSlackMarkdown(raw).toLowerCase();
   if (!normalized) return null;
+  // Discovery / Disclosure completions are weekly-goal credits, never a stage move —
+  // even when Pulse prefixes them with "Litigation · Disclosure — completed".
+  if (detectPulseSignal(raw) === "discovery_responses") return null;
   if (normalized.includes("disengaged")) return "Disengaged";
   if (normalized.includes("terminated")) return "Terminated";
   if (normalized.includes("referred")) return "Referred";

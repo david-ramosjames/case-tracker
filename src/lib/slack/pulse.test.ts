@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseDailyPulseMessage } from "@/lib/slack/pulse";
-import { detectPulseSignal } from "@/lib/stage-triggers";
+import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
+import { detectPulseSignal, parsePulseStageLabel } from "@/lib/stage-triggers";
 
 describe("detectPulseSignal discovery", () => {
   it("matches common discovery labels and excerpts", () => {
@@ -12,9 +13,39 @@ describe("detectPulseSignal discovery", () => {
     assert.equal(detectPulseSignal("Ch. 18 Affidavits filed"), "discovery_responses");
   });
 
+  it("matches Disclosure completed examples from Pulse (e-served / eserved / supplemental)", () => {
+    assert.equal(
+      detectPulseSignal("Litigation · Disclosure — completed (high confidence) (e-served)"),
+      "discovery_responses",
+    );
+    assert.equal(
+      detectPulseSignal(
+        "Litigation · Disclosure — completed (high confidence) (served pltfs', supplemental disclosures)",
+      ),
+      "discovery_responses",
+    );
+    assert.equal(
+      detectPulseSignal("Litigation · Disclosure — completed (high confidence) (eserved, disclosures eserved)"),
+      "discovery_responses",
+    );
+    assert.equal(detectPulseSignal("p's initial disclosures eserved"), "discovery_responses");
+    assert.equal(
+      detectPulseSignal("Served Pltfs' First Supplemental Disclosures to Def and emailed copy to OC"),
+      "discovery_responses",
+    );
+  });
+
   it("does not treat a plain demand or lawsuit label as discovery", () => {
     assert.equal(detectPulseSignal("Demand — completed"), null);
     assert.equal(detectPulseSignal("Litigation — completed"), null);
+  });
+});
+
+describe("parsePulseStageLabel disclosure", () => {
+  it("does not treat Litigation · Disclosure as a Lit stage move", () => {
+    assert.equal(parsePulseStageLabel("Litigation · Disclosure — completed"), null);
+    assert.equal(parsePulseStageLabel("Disclosure — completed"), null);
+    assert.equal(parsePulseStageLabel("Litigation — completed"), "Lit");
   });
 });
 
@@ -29,6 +60,31 @@ https://ramosjames.slack.com/archives/C123/p1
     assert.equal(items[0]?.pulseSignal, "discovery_responses");
     assert.equal(items[0]?.suggestedStage, null);
     assert.match(items[0]?.excerpt || items[0]?.reason || "", /ROGS/i);
+  });
+
+  it("parses Litigation · Disclosure — completed as discovery credit, not Lit", () => {
+    const items = parseDailyPulseMessage(`Pulse — potential case status changes (disclosure catch-up)
+Completed / filed-sent-signed-served
+#angelcorona-3rd-1437 → Litigation · Disclosure — completed (high confidence) (e-served)
+"Initial disclosures and discovery to defendant were e-served through ProDoc"
+https://ramosjames.slack.com/archives/C123/p3
+#lorenagreen-1582 → Litigation · Disclosure — completed (high confidence) (eserved, disclosures eserved)
+"p's initial disclosures eserved"
+https://ramosjames.slack.com/archives/C123/p4
+`);
+    assert.equal(items.length, 2);
+    for (const item of items) {
+      assert.equal(item.pulseSignal, "discovery_responses");
+      assert.equal(item.suggestedStage, null);
+      assert.equal(
+        classifyStageSuggestionTiming({
+          excerpt: item.excerpt,
+          metadata: { pulse_label: item.pulseLabel, reason: item.reason },
+          confidence: item.confidence,
+        }),
+        "completed",
+      );
+    }
   });
 
   it("still parses Demand completed lines for stage + performance", () => {

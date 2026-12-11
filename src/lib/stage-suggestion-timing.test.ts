@@ -78,6 +78,18 @@ describe("stage-suggestion-timing", () => {
       ),
       "completed",
     );
+    assert.equal(
+      classifyStageSuggestionTiming(
+        signal({
+          excerpt: "p's initial disclosures eserved",
+          metadata: {
+            pulse_label: "Litigation · Disclosure — completed",
+            reason: "eserved, disclosures eserved",
+          },
+        }),
+      ),
+      "completed",
+    );
   });
 
   it("falls back to draft/prepare wording when label has no timing suffix", () => {

@@ -7,11 +7,11 @@ const UPCOMING_TEXT_RE =
   /\b(early\s+signal|drafted|draft\b|preparing|prepare|will\s+(send|file|draft|disengage)|about\s+to|pending|planning|to\s+be\s+(sent|filed)|not\s+yet)\b/i;
 
 const COMPLETED_TEXT_RE =
-  /\b(completed|sent\b|e-?filed\b|filed\b|served\b|signed\b|e-?mailed\b|mailed\b|answered\b|submitted\b|disbursed|nonsuit|non-?suit)\b/i;
+  /\b(completed|sent\b|e-?filed\b|filed\b|e-?served\b|eserved\b|served\b|signed\b|e-?mailed\b|mailed\b|answered\b|submitted\b|disbursed|nonsuit|non-?suit)\b/i;
 
 /** Past-tense filing/sending language in the note — wins over Pulse "early signal" labels. */
 const STRONG_COMPLETED_TEXT_RE =
-  /\b(e-?filed|filed|sent|served|signed|e-?mailed|mailed|answered|submitted|disbursed|nonsuit|non-?suit|completed)\b/i;
+  /\b(e-?filed|filed|sent|e-?served|eserved|served|signed|e-?mailed|mailed|answered|submitted|disbursed|nonsuit|non-?suit|completed)\b/i;
 
 const FUTURE_COMPLETION_TEXT_RE =
   /\b(will\s+(send|file|draft)|to\s+be\s+(sent|filed)|not\s+yet|about\s+to)\b/i;
