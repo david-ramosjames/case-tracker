@@ -2,76 +2,73 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   isGoalsImportDeliverable,
-  isNewBoardOrigin,
+  boardOriginForWeek,
   isNewForBoardWeek,
   resolveBoardWeekStart,
   resolveCompletionIso,
 } from "./weeks";
 
-describe("isNewForBoardWeek (prior Monday noon → this Monday noon)", () => {
-  // Week of Mon Dec 7, 2026 — noon CT = 18:00Z (CST).
+describe("boardOriginForWeek (New / Late add / Carryover by created date)", () => {
+  // Week of Mon Dec 7, 2026 — noon CT = 18:00Z (CST). Prior meeting 11/30 18:00Z.
   const week = "2026-12-07";
-  // Prior Monday noon 11/30 12:00 CT = 18:00Z.
   const priorNoon = "2026-11-30T18:00:00.000Z";
-  const justAfterPriorNoon = "2026-11-30T18:00:01.000Z";
+  const beforePriorNoon = "2026-11-30T17:59:00.000Z";
   const midPriorWeek = "2026-12-03T15:00:00.000Z";
   const justBeforeThisNoon = "2026-12-07T17:59:59.000Z";
   const thisNoon = "2026-12-07T18:00:00.000Z";
-  const midThisWeek = "2026-12-08T12:00:00.000Z";
-  const beforePriorNoon = "2026-11-30T17:59:00.000Z";
-  // 1520-style stamp: after 11/30 noon → New for week of 12/7.
-  const afterPriorNoonEvening = "2026-11-30T20:31:35.326627+00:00";
+  const midThisWeek = "2026-12-09T18:09:03.000Z";
 
-  it("marks New when entered after prior Monday noon and before this Monday noon", () => {
-    assert.equal(isNewForBoardWeek(priorNoon, week), true);
-    assert.equal(isNewForBoardWeek(justAfterPriorNoon, week), true);
+  it("New: created from prior Monday noon up to this Monday noon", () => {
+    assert.equal(boardOriginForWeek(priorNoon, week), "new");
+    assert.equal(boardOriginForWeek(midPriorWeek, week), "new");
+    assert.equal(boardOriginForWeek(justBeforeThisNoon, week), "new");
+    assert.equal(boardOriginForWeek("2026-11-30T20:31:35.326627+00:00", week), "new");
     assert.equal(isNewForBoardWeek(midPriorWeek, week), true);
-    assert.equal(isNewForBoardWeek(justBeforeThisNoon, week), true);
-    assert.equal(isNewForBoardWeek(afterPriorNoonEvening, week), true);
   });
 
-  it("marks Carryover when entered before prior Monday noon", () => {
-    assert.equal(isNewForBoardWeek(beforePriorNoon, week), false);
-    assert.equal(isNewForBoardWeek("2026-11-20T18:00:00.000Z", week), false);
+  it("Carryover: created before the prior Monday noon", () => {
+    assert.equal(boardOriginForWeek(beforePriorNoon, week), "carryover");
+    assert.equal(boardOriginForWeek("2026-11-20T18:00:00.000Z", week), "carryover");
+    assert.equal(boardOriginForWeek(null, week), "carryover");
   });
 
-  it("stays New when entered at/after this Monday noon (still New next week, Carryover after)", () => {
-    assert.equal(isNewForBoardWeek(thisNoon, week), true);
-    assert.equal(isNewForBoardWeek(midThisWeek, week), true);
-    // Same stamps are New when viewing next week (12/14).
-    assert.equal(isNewForBoardWeek(thisNoon, "2026-12-14"), true);
-    assert.equal(isNewForBoardWeek(midThisWeek, "2026-12-14"), true);
-    // And prior-window stamps become Carryover on 12/14.
-    assert.equal(isNewForBoardWeek(afterPriorNoonEvening, "2026-12-14"), false);
-    assert.equal(isNewForBoardWeek(midPriorWeek, "2026-12-14"), false);
-    // Created mid-week 12/9: New this week and next, Carryover the week after (12/21).
-    assert.equal(isNewForBoardWeek("2026-12-09T18:09:03.000Z", week), true);
-    assert.equal(isNewForBoardWeek("2026-12-09T18:09:03.000Z", "2026-12-14"), true);
-    assert.equal(isNewForBoardWeek("2026-12-09T18:09:03.000Z", "2026-12-21"), false);
-  });
-});
-
-describe("isNewBoardOrigin", () => {
-  const week = "2026-12-07";
-  const afterPriorNoon = "2026-11-30T20:31:35.326627+00:00";
-
-  it("uses the Monday-noon window for user-entered rows", () => {
-    assert.equal(isNewBoardOrigin(afterPriorNoon, week), true);
-    assert.equal(isNewBoardOrigin(afterPriorNoon, week, null), true);
-    assert.equal(isNewBoardOrigin(afterPriorNoon, week, "Depo - follow up"), true);
-    assert.equal(isNewBoardOrigin(afterPriorNoon, "2026-12-14"), false);
-    assert.equal(isNewBoardOrigin("2026-12-08T12:00:00.000Z", "2026-12-14"), true);
+  it("Late add: created at/after this Monday noon (identified after the meeting)", () => {
+    assert.equal(boardOriginForWeek(thisNoon, week), "late_add");
+    assert.equal(boardOriginForWeek(midThisWeek, week), "late_add");
   });
 
-  it("marks goals-import rows Carryover even when create stamp is in the New window", () => {
+  it("ages New -> (Late add this week) -> New next week -> Carryover after", () => {
+    assert.equal(boardOriginForWeek(midThisWeek, week), "late_add");
+    assert.equal(boardOriginForWeek(midThisWeek, "2026-12-14"), "new");
+    assert.equal(boardOriginForWeek(midThisWeek, "2026-12-21"), "carryover");
+    // Jon: viewing next week, stuff created before 12/7 noon is Carryover.
+    assert.equal(boardOriginForWeek("2026-12-03T15:00:00.000Z", "2026-12-14"), "carryover");
+    assert.equal(boardOriginForWeek("2026-12-11T20:00:00.000Z", "2026-12-14"), "new");
+  });
+
+  it("New also needs an expected date on/after the week start (none = New)", () => {
+    // Created in the New window, due in the viewed week or later, or no expected date.
+    assert.equal(boardOriginForWeek(midPriorWeek, week, null, "2026-12-09"), "new");
+    assert.equal(boardOriginForWeek(midPriorWeek, week, null, "2026-12-07"), "new");
+    assert.equal(boardOriginForWeek(midPriorWeek, week, null, "2026-12-28"), "new");
+    assert.equal(boardOriginForWeek(midPriorWeek, week, null, null), "new");
+    // Created in the window but already past due before the week starts = Carryover.
+    assert.equal(boardOriginForWeek(midPriorWeek, week, null, "2026-12-04"), "carryover");
+    // Expected date does not change Late add or older Carryover.
+    assert.equal(boardOriginForWeek(midThisWeek, week, null, "2026-12-04"), "late_add");
+    assert.equal(boardOriginForWeek(beforePriorNoon, week, null, "2026-12-09"), "carryover");
+  });
+
+  it("goals-import rows are always Carryover", () => {
     assert.equal(
-      isNewBoardOrigin(afterPriorNoon, week, "Depo - Apartment Manager - sent 3rd email [goals-import]"),
-      false,
+      boardOriginForWeek(priorNoon, week, "Depo - Apartment Manager - sent 3rd email [goals-import]"),
+      "carryover",
     );
     assert.equal(isGoalsImportDeliverable("x [goals-import]"), true);
     assert.equal(isGoalsImportDeliverable("user typed note"), false);
   });
 });
+
 
 describe("resolveCompletionIso (Monday noon cutoff)", () => {
   // Monday 2026-12-07: 8:00 CT = 14:00Z, noon CT = 18:00Z.

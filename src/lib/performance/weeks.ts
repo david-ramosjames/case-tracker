@@ -233,46 +233,70 @@ export function mondayNoonCtForWeek(weekStartYmd: string): Date {
 }
 
 /**
- * New vs Carryover enter window for *user-entered* rows (Monday noon CT).
+ * New vs Carryover vs Late add — based strictly on when the item was created in the
+ * system, relative to the viewed week's Monday-noon meeting (CT). Whether the item is
+ * committed this week has nothing to do with it.
  *
- * Viewing week Mon 12/7–12/13:
- * - New = entered after prior Monday noon (11/30 12:00 CT), including mid-week adds
- * - Carryover = entered before prior Monday noon
- *
- * Viewing week Mon 12/14–12/20:
- * - New = entered after 12/7 12:00 CT (an item added 12/9 is New this week and next)
- * - Carryover = entered before 12/7 12:00 CT
- *
- * Goals-sheet imports are handled separately — see isNewBoardOrigin.
+ * Viewing week Mon 12/7 (meeting 12/7 12:00 CT):
+ * - Carryover = created before 11/30 12:00 CT (older than the prior meeting)
+ * - New       = created 11/30 12:00 CT up to 12/7 12:00 CT (identified for this meeting) and expected
+ *               on/after the week start (or no expected date, e.g. system-created rows);
+ *               created in that window but already past due before the week = Carryover
+ * - Late add  = created at/after 12/7 12:00 CT (identified after the meeting)
  */
+export type BoardOrigin = "new" | "carryover" | "late_add";
+
 export function isNewForBoardWeek(createdAt: unknown, weekStartYmd: string): boolean {
   const text = asDateText(createdAt);
   if (!text) return false;
   const ms = Date.parse(text);
   if (!Number.isFinite(ms)) return false;
+  const thisMondayNoon = mondayNoonCtForWeek(weekStartYmd).getTime();
   const priorMondayNoon = mondayNoonCtForWeek(shiftWeekStart(weekStartYmd, -1)).getTime();
-  return ms >= priorMondayNoon;
+  return ms >= priorMondayNoon && ms < thisMondayNoon;
 }
 
+/** Created at/after the viewed week's Monday noon (identified after that week's meeting). */
+export function isLateAddForBoardWeek(createdAt: unknown, weekStartYmd: string): boolean {
+  const text = asDateText(createdAt);
+  if (!text) return false;
+  const ms = Date.parse(text);
+  if (!Number.isFinite(ms)) return false;
+  return ms >= mondayNoonCtForWeek(weekStartYmd).getTime();
+}
 /** Sheet / goals import rows (treated as already on the prior week’s board). */
 export function isGoalsImportDeliverable(notes: unknown): boolean {
   return typeof notes === "string" && notes.includes("[goals-import]");
 }
 
 /**
- * Board Origin: Monday-noon New window applies to user input only.
- * Goals-import rows are always Carryover (they were last week’s sheet work even if
- * the DB create stamp landed after prior Monday noon).
+ * Board Origin for a row. Goals-sheet imports are always Carryover (they were last
+ * week's sheet work even if the DB create stamp landed after prior Monday noon).
  */
+export function boardOriginForWeek(
+  createdAt: unknown,
+  weekStartYmd: string,
+  notes?: string | null,
+  /** Expected completion day (YYYY-MM-DD). Missing = system-created row with no expected date. */
+  expectedYmd?: string | null,
+): BoardOrigin {
+  if (isGoalsImportDeliverable(notes)) return "carryover";
+  if (isLateAddForBoardWeek(createdAt, weekStartYmd)) return "late_add";
+  if (isNewForBoardWeek(createdAt, weekStartYmd)) {
+    // Created for this meeting, but already past due before the week starts = carried work.
+    const expected = asYmdPrefix(expectedYmd);
+    if (expected && expected < weekStartYmd) return "carryover";
+    return "new";
+  }
+  return "carryover";
+}
 export function isNewBoardOrigin(
   createdAt: unknown,
   weekStartYmd: string,
   notes?: string | null,
 ): boolean {
-  if (isGoalsImportDeliverable(notes)) return false;
-  return isNewForBoardWeek(createdAt, weekStartYmd);
+  return boardOriginForWeek(createdAt, weekStartYmd, notes) === "new";
 }
-
 /** @deprecated Use isNewForBoardWeek — same Monday-noon New window. */
 export function isCreatedSinceWeekMondayNoon(createdAt: unknown, weekStartYmd: string): boolean {
   return isNewForBoardWeek(createdAt, weekStartYmd);

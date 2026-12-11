@@ -61,7 +61,8 @@ import {
   asYmdPrefix,
   chicagoTodayYmd,
   formatWeekRangeLabel,
-  isNewBoardOrigin,
+  boardOriginForWeek,
+  type BoardOrigin,
   isDateInWeek,
   shiftWeekStart,
   weekEndFromStart,
@@ -75,11 +76,16 @@ function deliverableCreatedStamp(d: PerformanceDeliverable) {
 }
 
 /**
- * New = user-entered after prior Monday noon and before this Monday noon.
+ * New / Late add / Carryover from the created date vs the viewed week's Monday-noon meeting.
  * Goals-import rows are always Carryover (last week’s sheet work).
  */
-function isNewBoardTask(d: PerformanceDeliverable, weekStartYmd: string) {
-  return isNewBoardOrigin(deliverableCreatedStamp(d), weekStartYmd, d.notes);
+function boardOriginOf(d: PerformanceDeliverable, weekStartYmd: string): BoardOrigin {
+  return boardOriginForWeek(
+    deliverableCreatedStamp(d),
+    weekStartYmd,
+    d.notes,
+    d.requestedCompletionDate ?? d.plannedDate ?? null,
+  );
 }
 
 /** Display expected date without year (MM-DD). */
@@ -105,6 +111,13 @@ function isPastExpectedOpen(
 function originalPlannedYmd(d: PerformanceDeliverable) {
   return asYmdPrefix(d.plannedDate) ?? asYmdPrefix(d.requestedCompletionDate);
 }
+
+const ORIGIN_LABEL: Record<BoardOrigin, string> = {
+  new: "New",
+  late_add: "Late add",
+  carryover: "Carryover",
+};
+const ORIGIN_RANK: Record<BoardOrigin, number> = { new: 0, late_add: 1, carryover: 2 };
 
 /** Day the item was created (Chicago date prefix of created/identified stamp). */
 function createdYmd(d: PerformanceDeliverable) {
@@ -625,14 +638,13 @@ export function MyWorkView({
   /** Week used for New vs Carryover: board follows the committed week selector; Identify uses URL week. */
   const freshnessWeek = panel === "board" ? committedViewWeek : weekStart;
 
-  /** Origin for a board row: next week's list marks everything carried from this week. */
-  function rowIsNew(d: PerformanceDeliverable, table: "thisWeek" | "backlog") {
-    if (isCommittedFutureWeek && table === "thisWeek" && panel === "board") {
-      return !carryoverIds.has(d.id);
-    }
-    return isNewBoardTask(d, freshnessWeek);
+  /**
+   * Origin for a board row — strictly from when the item was created in the system,
+   * relative to the viewed week's Monday-noon meeting (not whether it is committed).
+   */
+  function rowOrigin(d: PerformanceDeliverable): BoardOrigin {
+    return boardOriginOf(d, freshnessWeek);
   }
-
   const backlog = useMemo(() => {
     const rows = boardBuckets
       ? boardBuckets.backlog
@@ -1217,7 +1229,7 @@ export function MyWorkView({
         case "status":
           return statusLabel(d, mode, { isCurrentWeek: isCommittedCurrentWeek });
         case "freshness":
-          return rowIsNew(d, mode) ? "New" : "Carryover";
+          return ORIGIN_LABEL[rowOrigin(d)];
         case "notes":
           return d.notes ?? "";
         default:
@@ -1261,7 +1273,7 @@ export function MyWorkView({
       ];
       for (const key of keys) {
         if (key === "freshness") {
-          filterOptions[key] = ["New", "Carryover"];
+          filterOptions[key] = ["New", "Late add", "Carryover"];
           continue;
         }
         const values = new Set<string>();
@@ -1312,7 +1324,7 @@ export function MyWorkView({
         return sort.dir === "asc" ? aDays - bDays : bDays - aDays;
       }
       if (sort.key === "freshness") {
-        const rank = (d: PerformanceDeliverable) => (rowIsNew(d, mode) ? 0 : 1);
+        const rank = (d: PerformanceDeliverable) => ORIGIN_RANK[rowOrigin(d)];
         const cmp = rank(a) - rank(b);
         return sort.dir === "asc" ? cmp : -cmp;
       }
@@ -1416,7 +1428,7 @@ export function MyWorkView({
               const typeText = boardTypeLabel(d);
               const subtypeText = boardSubtypeLabel(d);
               const isHold = deliverableLooksLikeHold(d);
-              const isNew = rowIsNew(d, mode);
+              const origin = rowOrigin(d);
               return (
                 <TableRow
                   key={d.id || `row-${index}`}
@@ -1439,18 +1451,26 @@ export function MyWorkView({
                     {d.attorneyUserId ? nameById[d.attorneyUserId] ?? "—" : "—"}
                   </TableCell>
                   <TableCell className="align-middle">
-                    {isNew ? (
+                    {origin === "new" ? (
                       <Badge
                         variant="outline"
                         className="h-5 justify-center border-sky-500 bg-sky-50 px-1.5 py-0 text-[10px] font-medium leading-none text-sky-900"
-                        title={`User-entered after prior Monday noon and before Monday noon of ${freshnessWeek}`}
+                        title={`Created after the prior Monday noon and before Monday noon of ${freshnessWeek}`}
                       >
                         New
+                      </Badge>
+                    ) : origin === "late_add" ? (
+                      <Badge
+                        variant="outline"
+                        className="h-5 justify-center border-amber-500 bg-amber-50 px-1.5 py-0 text-[10px] font-medium leading-none text-amber-900"
+                        title={`Created after Monday noon of ${freshnessWeek} — identified after the meeting`}
+                      >
+                        Late add
                       </Badge>
                     ) : (
                       <span
                         className="text-[11px] text-muted-foreground"
-                        title="Entered before prior Monday noon, or imported from last week’s goals sheet"
+                        title="Created before the prior Monday noon, or imported from a goals sheet"
                       >
                         Carryover
                       </span>
@@ -2114,11 +2134,11 @@ export function MyWorkView({
                 <CardDescription>
                   {isCommittedCurrentWeek
                     ? boardBuckets && isAttorney
-                      ? "Open commitments from any week, plus lit events / settlements for the current week, and backlog items whose expected date falls this week. Completions count in the week of the signal or complete date. “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports and earlier entries are Carryover. Column filters are shared with In progress below."
-                      : "All open commitments (any original week), plus items completed in the current week, and backlog items expected this week. Confirmations count on the Slack/signal date, not the day you click Confirm. “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports and earlier entries are Carryover. Column filters are shared with In progress below."
+                      ? "Open commitments from any week, plus lit events / settlements for the current week, and backlog items whose expected date falls this week. Completions count in the week of the signal or complete date. Origin is based only on when the item was created: “New” = created in the week before this Monday noon meeting and not already past due, “Late add” = created after that meeting, “Carryover” = created earlier (goals-sheet imports always Carryover). Column filters are shared with In progress below."
+                      : "All open commitments (any original week), plus items completed in the current week, and backlog items expected this week. Confirmations count on the Slack/signal date, not the day you click Confirm. Origin is based only on when the item was created: “New” = created in the week before this Monday noon meeting and not already past due, “Late add” = created after that meeting, “Carryover” = created earlier (goals-sheet imports always Carryover). Column filters are shared with In progress below."
                   : isCommittedFutureWeek
-                    ? "Planning ahead: everything still open from this week carries over automatically (marked Carryover) and drops off once it's marked complete, plus items committed to next week or expected in it. Nothing counts until the week starts. Column filters are shared with In progress below."
-                    : "Items committed for this week (still open), plus items completed in this week (by Slack/DF trigger date). Done work from other weeks stays on those weeks. “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports are Carryover. Column filters are shared with In progress below."}
+                    ? "Planning ahead: everything still open from this week carries over automatically and drops off once it's marked complete, plus items committed to next week or expected in it. Nothing counts until the week starts. Column filters are shared with In progress below."
+                    : "Items committed for this week (still open), plus items completed in this week (by Slack/DF trigger date). Done work from other weeks stays on those weeks. Origin is based only on when the item was created: “New” = created in the week before this Monday noon meeting and not already past due, “Late add” = created after it, “Carryover” = created earlier (goals-sheet imports always Carryover). Column filters are shared with In progress below."}
                 </CardDescription>
               </div>
               {committedWeekNav}
@@ -2137,8 +2157,8 @@ export function MyWorkView({
               <CardTitle>In progress for future weeks</CardTitle>
               <CardDescription>
                 {boardBuckets && isAttorney
-                  ? "Lit events on the DocketFlow calendar for the next two weeks (week +1 and +2), excluding anything already expected this week (those sit under Committed). “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports are Carryover. Column filters are shared with Committed above."
-                  : "Active work whose expected completion is after this week. Items expected this week move up to Committed automatically. “New” = user-entered after prior Monday noon and before this Monday noon; goals-sheet imports are Carryover. Column filters are shared with Committed above."}
+                  ? "Lit events on the DocketFlow calendar for the next two weeks (week +1 and +2), excluding anything already expected this week (those sit under Committed). Origin is based only on when the item was created: “New” = created in the week before this Monday noon meeting and not already past due, “Late add” = created after it, “Carryover” = created earlier (goals-sheet imports always Carryover). Column filters are shared with Committed above."
+                  : "Active work whose expected completion is after this week. Items expected this week move up to Committed automatically. Origin is based only on when the item was created: “New” = created in the week before this Monday noon meeting and not already past due, “Late add” = created after it, “Carryover” = created earlier (goals-sheet imports always Carryover). Column filters are shared with Committed above."}
               </CardDescription>
             </CardHeader>
             <CardContent className="overflow-x-auto">
