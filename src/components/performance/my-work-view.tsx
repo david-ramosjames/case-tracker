@@ -19,6 +19,7 @@ import { AutoProgressPanel } from "@/components/performance/auto-progress-panel"
 import { CasePicker } from "@/components/performance/case-picker";
 import { PersonScorecardView } from "@/components/performance/person-scorecard-view";
 import { PersonSwitcher } from "@/components/performance/person-switcher";
+import { PERSON_SWITCHER_ALL } from "@/lib/performance/person-switcher-all";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -154,6 +155,8 @@ type Props = {
   showWeekToggle?: boolean;
   /** Admins can manually Complete; others confirm via DocketFlow / Slack. */
   canManualComplete?: boolean;
+  /** Admin "All" view: everyone's items merged, scorecard summed across the role. */
+  viewingAll?: boolean;
 };
 
 type CreateDestination = "backlog" | "this_week" | "last_week";
@@ -345,6 +348,7 @@ export function MyWorkView({
   boardBuckets = null,
   showWeekToggle = false,
   canManualComplete = false,
+  viewingAll = false,
 }: Props) {
   const router = useRouter();
   const isAttorney = mode === "attorney";
@@ -355,7 +359,8 @@ export function MyWorkView({
 
   function boardHref(nextWeek: string, personId?: string | null) {
     const params = new URLSearchParams();
-    const person = personId === undefined ? selectedPerson?.id : personId;
+    const person =
+      personId === undefined ? (viewingAll ? PERSON_SWITCHER_ALL : selectedPerson?.id) : personId;
     if (person && canBrowsePeople) params.set("person", person);
     if (nextWeek) params.set("week", nextWeek);
     const qs = params.toString();
@@ -1051,7 +1056,8 @@ export function MyWorkView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           candidateId: d.id,
-          personId: selectedPerson?.id,
+          personId:
+            selectedPerson?.id ?? (isAttorney ? d.attorneyUserId : d.assigneeUserId) ?? undefined,
           role: isAttorney ? "attorney" : "paralegal",
           caseId: d.caseId,
           caseNumber: d.caseNumber,
@@ -2009,7 +2015,11 @@ export function MyWorkView({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold text-navy-950">
-            {selectedPerson?.name ?? (isAttorney ? "Attorney" : "Paralegal")}
+            {viewingAll
+              ? isAttorney
+                ? "All attorneys"
+                : "All paralegals"
+              : (selectedPerson?.name ?? (isAttorney ? "Attorney" : "Paralegal"))}
             {viewerContactId && selectedPerson?.id === viewerContactId ? " (you)" : ""}
           </h2>
           <p className="text-sm text-muted-foreground">
@@ -2032,6 +2042,7 @@ export function MyWorkView({
               label={switcherLabel}
               query={panel === "identify" ? { week: weekStart } : undefined}
               includeAll={panel === "board"}
+              allSelected={viewingAll}
             />
           ) : null}
         </div>
@@ -2044,11 +2055,20 @@ export function MyWorkView({
         </>
       ) : (
         <>
-          {scorecard && selectedPerson ? (
-            <PersonScorecardView bundle={scorecard} personName={selectedPerson.name} />
+          {scorecard && (selectedPerson || viewingAll) ? (
+            <PersonScorecardView
+              bundle={scorecard}
+              personName={
+                viewingAll
+                  ? isAttorney
+                    ? "All attorneys"
+                    : "All paralegals"
+                  : (selectedPerson?.name ?? "")
+              }
+            />
           ) : null}
 
-          {selectedPerson ? (
+          {selectedPerson && !viewingAll ? (
             <AutoProgressPanel
               role={isAttorney ? "attorney" : "paralegal"}
               personId={selectedPerson.id}
@@ -2128,7 +2148,7 @@ export function MyWorkView({
             </CardContent>
           </Card>
 
-          {selectedPerson ? (
+          {selectedPerson && !viewingAll ? (
             addWorkOpen ? (
               <div className="fixed bottom-4 right-4 z-50 w-[min(100vw-2rem,24rem)] sm:bottom-6 sm:right-6">
                 <Card className="max-h-[min(85vh,40rem)] overflow-y-auto border-navy-200 shadow-2xl">

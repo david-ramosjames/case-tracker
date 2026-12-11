@@ -29,6 +29,7 @@ export function AttorneyView({
   scorecard = null,
   boardBuckets = null,
   canManualComplete = false,
+  viewingAll = false,
 }: {
   initialDeliverables: PerformanceDeliverable[];
   initialCommitments: PerformanceCommitment[];
@@ -44,6 +45,7 @@ export function AttorneyView({
   scorecard?: PersonScorecardBundle | null;
   boardBuckets?: AttorneyBoardBuckets | null;
   canManualComplete?: boolean;
+  viewingAll?: boolean;
 }) {
   return (
     <MyWorkView
@@ -66,6 +68,7 @@ export function AttorneyView({
       scorecard={scorecard}
       boardBuckets={boardBuckets}
       canManualComplete={canManualComplete}
+      viewingAll={viewingAll}
     />
   );
 }

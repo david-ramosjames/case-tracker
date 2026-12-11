@@ -1,9 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { PERSON_SWITCHER_ALL } from "@/lib/performance/person-switcher-all";
 import { type AppUser } from "@/lib/types";
-
-export const PERSON_SWITCHER_ALL = "all";
 
 export function PersonSwitcher({
   people,

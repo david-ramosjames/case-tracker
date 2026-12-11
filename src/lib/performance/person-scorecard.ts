@@ -645,6 +645,93 @@ export function buildPersonScorecardBundle(input: {
   };
 }
 
+/** Sum several people's cards for the same week into one combined card (All view). */
+function aggregateWeekCards(
+  role: "paralegal" | "attorney",
+  weekStart: string,
+  cards: PersonWeekScorecard[],
+): PersonWeekScorecard {
+  const hasDone = cards.some((card) => card.rows.some((row) => row.done != null));
+  if (role === "paralegal") {
+    const counts = emptyParalegalCounts();
+    const goals = emptyParalegalCounts();
+    const done = emptyParalegalCounts();
+    for (const card of cards) {
+      for (const row of card.rows) {
+        const key = row.key as ParalegalMetricKey;
+        if (!(key in counts)) continue;
+        counts[key] += row.actual;
+        goals[key] += row.target ?? 0;
+        done[key] += row.done ?? 0;
+      }
+    }
+    return buildParalegalScorecard(weekStart, counts, goals, hasDone ? done : undefined);
+  }
+  const counts = emptyAttorneyCounts();
+  const done = emptyAttorneyCounts();
+  const goals: Record<AttorneyTargetMetricKey, number> = {
+    demand_sent: 0,
+    lawsuit_filed: 0,
+    lit_event_scheduled: 0,
+    lit_completed_combined: 0,
+    settlement: 0,
+    disbursement: 0,
+  };
+  for (const card of cards) {
+    for (const row of card.rows) {
+      const key = row.key as AttorneyMetricKey;
+      if (!(key in counts)) continue;
+      counts[key] += row.actual;
+      done[key] += row.done ?? 0;
+      if (key in goals) goals[key as AttorneyTargetMetricKey] += row.target ?? 0;
+    }
+  }
+  return buildAttorneyScorecard(weekStart, counts, goals, hasDone ? done : undefined);
+}
+
+/** Combine per-person bundles (All view): targets, actuals, committed and done all summed. */
+export function aggregatePersonScorecardBundles(
+  role: "paralegal" | "attorney",
+  bundles: PersonScorecardBundle[],
+): PersonScorecardBundle {
+  const first = bundles[0];
+  if (!first) {
+    const weekStart = "";
+    const empty = aggregateWeekCards(role, weekStart, []);
+    return { lastWeek: empty, thisWeekExpected: empty, completedWeeks: [empty], trend: [] };
+  }
+  const lastWeek = aggregateWeekCards(
+    role,
+    first.lastWeek.weekStart,
+    bundles.map((b) => b.lastWeek),
+  );
+  const thisWeekExpected = aggregateWeekCards(
+    role,
+    first.thisWeekExpected.weekStart,
+    bundles.map((b) => b.thisWeekExpected),
+  );
+  const completedWeeks = first.completedWeeks.map((week) =>
+    aggregateWeekCards(
+      role,
+      week.weekStart,
+      bundles.flatMap((b) => b.completedWeeks.filter((w) => w.weekStart === week.weekStart)),
+    ),
+  );
+  return {
+    lastWeek,
+    thisWeekExpected,
+    completedWeeks: completedWeeks.length > 0 ? completedWeeks : [lastWeek],
+    trend:
+      first.trend.length > 0
+        ? completedWeeks.map((card) => ({
+            weekStart: card.weekStart,
+            weekLabel: card.weekLabel,
+            overall: card.overall,
+          }))
+        : [],
+  };
+}
+
 export function formatAttainmentPct(ratio: number | null) {
   if (ratio == null || !Number.isFinite(ratio)) return "—";
   return `${Math.round(ratio * 100)}%`;

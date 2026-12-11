@@ -236,11 +236,11 @@ export function mondayNoonCtForWeek(weekStartYmd: string): Date {
  * New vs Carryover enter window for *user-entered* rows (Monday noon CT).
  *
  * Viewing week Mon 12/7–12/13:
- * - New = entered after prior Monday noon (11/30 12:00 CT) and before this Monday noon (12/7 12:00 CT)
+ * - New = entered after prior Monday noon (11/30 12:00 CT), including mid-week adds
  * - Carryover = entered before prior Monday noon
  *
  * Viewing week Mon 12/14–12/20:
- * - New = entered after 12/7 12:00 CT and before 12/14 12:00 CT
+ * - New = entered after 12/7 12:00 CT (an item added 12/9 is New this week and next)
  * - Carryover = entered before 12/7 12:00 CT
  *
  * Goals-sheet imports are handled separately — see isNewBoardOrigin.
@@ -250,9 +250,8 @@ export function isNewForBoardWeek(createdAt: unknown, weekStartYmd: string): boo
   if (!text) return false;
   const ms = Date.parse(text);
   if (!Number.isFinite(ms)) return false;
-  const thisMondayNoon = mondayNoonCtForWeek(weekStartYmd).getTime();
   const priorMondayNoon = mondayNoonCtForWeek(shiftWeekStart(weekStartYmd, -1)).getTime();
-  return ms >= priorMondayNoon && ms < thisMondayNoon;
+  return ms >= priorMondayNoon;
 }
 
 /** Sheet / goals import rows (treated as already on the prior week’s board). */

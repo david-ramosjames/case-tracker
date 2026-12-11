@@ -1,8 +1,7 @@
 import { findContactForSession, isAdminRole } from "@/lib/auth/access";
 import { requireSessionUser } from "@/lib/auth/session";
 import { AttorneyView } from "@/components/performance/attorney-view";
-import { StaffScorecardsReview } from "@/components/performance/staff-scorecards-review";
-import { PERSON_SWITCHER_ALL } from "@/components/performance/person-switcher";
+import { PERSON_SWITCHER_ALL } from "@/lib/performance/person-switcher-all";
 import { canBrowsePerformancePeople } from "@/lib/performance/access";
 import {
   attorneyBoardDateWindow,
@@ -16,7 +15,7 @@ import {
 import { listProgressDismissalsForPerson } from "@/lib/performance/progress-dismissals";
 import { historicActualsByWeekForPerson } from "@/lib/performance/person-historic-actuals";
 import { buildPersonScorecardBundle } from "@/lib/performance/person-scorecard";
-import { buildStaffScorecardReview } from "@/lib/performance/staff-scorecards-review";
+import { buildAllStaffBoard } from "@/lib/performance/staff-scorecards-review";
 import { hasContactRole } from "@/lib/contacts/roles";
 import { filterAttorneys, sortCasesByNumber } from "@/lib/performance/staff-roles";
 import { listPerformanceTargets } from "@/lib/performance/targets";
@@ -67,24 +66,49 @@ export default async function PerformanceAttorneysPage({
     const historyMetrics = await listWeekPairMetricsForPairs(historyPairs.map((p) => p.id)).catch(
       () => [],
     );
-    const items = await buildStaffScorecardReview({
+    const all = await buildAllStaffBoard({
       role: "attorney",
       people: attorneys,
+      records,
       weekStart,
       lastWeekStart,
+      currentWeekStart,
       trendSince,
       commitments,
       targets,
       historyPairs,
       historyMetrics,
     });
+    const attorneyIds = new Set(attorneys.map((a) => a.id));
+    const caseOptions = sortCasesByNumber(
+      records
+        .filter((r) => isActiveCase(r) && attorneyIds.has(r.shared.attorneyId))
+        .map((r) => ({
+          id: r.shared.id,
+          caseNumber: r.shared.caseNumber,
+          clientName: r.shared.clientName,
+          paralegalId: r.shared.paralegalId,
+          attorneyId: r.shared.attorneyId,
+        })),
+    );
     return (
-      <StaffScorecardsReview
-        roleLabel="Attorney"
-        people={attorneys}
-        items={items}
-        basePath="/performance/attorney"
-        switcherLabel="Attorney"
+      <AttorneyView
+        key="all"
+        viewingAll
+        initialDeliverables={all.deliverables}
+        initialCommitments={commitments}
+        weekStart={weekStart}
+        lastWeekStart={lastWeekStart}
+        currentWeekStart={currentWeekStart}
+        selectedAttorney={null}
+        attorneys={attorneys}
+        canBrowsePeople={canBrowsePeople}
+        caseOptions={caseOptions}
+        nameById={Object.fromEntries(users.map((u) => [u.id, u.name]))}
+        viewerContactId={contact?.id ?? null}
+        scorecard={all.scorecard}
+        boardBuckets={all.boardBuckets}
+        canManualComplete={canManualComplete}
       />
     );
   }

@@ -35,15 +35,19 @@ describe("isNewForBoardWeek (prior Monday noon → this Monday noon)", () => {
     assert.equal(isNewForBoardWeek("2026-11-20T18:00:00.000Z", week), false);
   });
 
-  it("is not New for this week when entered at/after this Monday noon (New for next week)", () => {
-    assert.equal(isNewForBoardWeek(thisNoon, week), false);
-    assert.equal(isNewForBoardWeek(midThisWeek, week), false);
+  it("stays New when entered at/after this Monday noon (still New next week, Carryover after)", () => {
+    assert.equal(isNewForBoardWeek(thisNoon, week), true);
+    assert.equal(isNewForBoardWeek(midThisWeek, week), true);
     // Same stamps are New when viewing next week (12/14).
     assert.equal(isNewForBoardWeek(thisNoon, "2026-12-14"), true);
     assert.equal(isNewForBoardWeek(midThisWeek, "2026-12-14"), true);
     // And prior-window stamps become Carryover on 12/14.
     assert.equal(isNewForBoardWeek(afterPriorNoonEvening, "2026-12-14"), false);
     assert.equal(isNewForBoardWeek(midPriorWeek, "2026-12-14"), false);
+    // Created mid-week 12/9: New this week and next, Carryover the week after (12/21).
+    assert.equal(isNewForBoardWeek("2026-12-09T18:09:03.000Z", week), true);
+    assert.equal(isNewForBoardWeek("2026-12-09T18:09:03.000Z", "2026-12-14"), true);
+    assert.equal(isNewForBoardWeek("2026-12-09T18:09:03.000Z", "2026-12-21"), false);
   });
 });
 
