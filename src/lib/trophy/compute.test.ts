@@ -35,13 +35,13 @@ describe("trophy compute", () => {
       "2026-11-24",
     );
     assert.equal(
-      streakFromNewest(bags, (row) => row.demand_sent >= 1),
+      streakFromNewest(bags, (row) => (row.demand_sent ?? 0) >= 1),
       0,
     );
     assert.equal(
       streakFromNewest(
         bags.filter((row) => row.weekStart !== "2026-11-17"),
-        (row) => row.demand_sent >= 1,
+        (row) => (row.demand_sent ?? 0) >= 1,
       ),
       2,
     );

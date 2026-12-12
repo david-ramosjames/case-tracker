@@ -1,45 +1,27 @@
-import { findContactForSession } from "@/lib/auth/access";
 import { type SessionUser } from "@/lib/auth/types";
 import { isActiveCase } from "@/lib/case-status";
-import {
-  listClientContactSummaries,
-  listLatestClientSentiments,
-  worstSentimentByCaseNumber,
-} from "@/lib/client-contact/repository";
+import { listClientContactSummaries, listLatestClientSentiments, worstSentimentByCaseNumber } from "@/lib/client-contact/repository";
+import { clientContactDates, contactNeedsFollowUp, contactSentimentLabel } from "@/lib/client-contact/types";
+import { cleanCaseNumber } from "@/lib/csv/parse";
 import { loadViewerCaseBundle } from "@/lib/data/viewer-data";
 import { listOpenNeedsResponse } from "@/lib/needs-response/repository";
-import { listCommitmentsSince } from "@/lib/performance/deliverables";
-import { firmMetricsByWeek, listFirmWeekMetricsInRange } from "@/lib/performance/firm-week-metrics";
-import { historicActualsByWeekForPerson } from "@/lib/performance/person-historic-actuals";
+import { countSignedInMonth } from "@/lib/performance/overview-data";
+import { computeFirmWeekActuals } from "@/lib/performance/team-rollup";
+import { ATTORNEY_FEES_QUARTER_METRIC, resolveTargetValue } from "@/lib/performance/targets";
+import { chicagoTodayYmd, weekStartMondayCt } from "@/lib/performance/weeks";
+import type { CaseRecord } from "@/lib/types";
+import type { Fact } from "./achievements";
+import { canManageTrophyAwards } from "./access";
+import { currentQuarter, listWeekStartsInclusive, quarterBounds, type WeekMetricBag } from "./compute";
 import {
-  ATTORNEY_FEES_QUARTER_METRIC,
-  calendarQuarterStartYmd,
-  listPerformanceTargets,
-} from "@/lib/performance/targets";
-import { resolveTargetValue } from "@/lib/performance/target-resolve";
-import { listRecentWeekStarts } from "@/lib/performance/team-rollup";
-import { listWeekPairMetricsForPairs, listWeekPairsInRange } from "@/lib/performance/week-pairs";
-import { chicagoDateParts, shiftWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
-import { type CaseRecord } from "@/lib/types";
-import { currentQuarter, quarterBounds } from "@/lib/trophy/compute";
-import { ensureHygieneSnapshots, hygieneStreakFromSnapshots } from "@/lib/trophy/hygiene-streaks";
-import {
-  listFiveStarReviewsSince,
-  listIntakeWeekFactsSince,
-  listQuoWeekFactsSince,
-  listSpotlightsSince,
-} from "@/lib/trophy/repository";
-import {
-  bagsFromScorecardInputs,
-  buildTrophyWall,
-  casesForPerson,
-  computeHygiene,
-  countSignedInWeek,
-  signedCasesByMonth,
-  trophyPeopleFromUsers,
-  type TrophyWall,
-} from "@/lib/trophy/wall";
-import { cleanCaseNumber } from "@/lib/csv/parse";
+  listFiveStarReviewsSince, listHygieneSnapshotsSince, listIntakeWeekFactsSince,
+  listQuoWeekFactsSince, listSpotlightsSince,
+} from "./repository";
+import { reviewCount } from "./reviews";
+import { scoreData } from "./score-data";
+import { trophyPeopleFromUsers, trophyStaff } from "./staff";
+import { buildTrophyWall, reportingStart, type ClientCare, type TrophyPerson, type TrophyWall, type Week } from "./wall";
+import { buildWeeklyWinners } from "./weekly-winners";
 
 function feesDisbursedBetween(records: CaseRecord[], startYmd: string, endYmd: string) {
   let total = 0;
@@ -59,252 +41,157 @@ function feesDisbursedBetween(records: CaseRecord[], startYmd: string, endYmd: s
   return total;
 }
 
-function buildFeesByQuarter(
-  records: CaseRecord[],
-  targets: Awaited<ReturnType<typeof listPerformanceTargets>>,
-) {
-  const parts = chicagoDateParts();
-  const out: Array<{ key: string; label: string; fees: number; goal: number }> = [];
-  let year = parts.year;
-  let quarter = currentQuarter(parts.year, parts.month);
-  for (let i = 0; i < 6; i += 1) {
-    const bounds = quarterBounds(year, quarter);
-    const goal = resolveTargetValue({
-      targets,
-      metricKey: ATTORNEY_FEES_QUARTER_METRIC,
-      onDate: calendarQuarterStartYmd(year, quarter),
-      periodGrain: "quarter",
-    });
-    out.push({
-      key: `${year}-Q${quarter}`,
-      label: `Q${quarter} ${year}`,
-      fees: feesDisbursedBetween(records, bounds.start, bounds.end),
-      goal,
-    });
-    quarter -= 1;
-    if (quarter <= 0) {
-      quarter = 4;
-      year -= 1;
-    }
-  }
-  return out;
+async function clientCare(records: CaseRecord[], person: TrophyPerson): Promise<ClientCare | undefined> {
+  if (!person.roles.some((role) => role !== "intake")) return;
+  const cases = records.filter((r) => isActiveCase(r) && (
+    (person.roles.includes("paralegal") && r.shared.paralegalId === person.id) ||
+    (person.roles.includes("attorney") && r.shared.attorneyId === person.id) ||
+    (person.roles.includes("legal_assistant") && r.shared.legalAssistantId === person.id)
+  ));
+  const numbers = [...new Set(cases.map((r) => cleanCaseNumber(r.shared.caseNumber)).filter(Boolean))];
+  if (!numbers.length) return { assigned: 0 };
+  const [summaries, readings, needs] = await Promise.all([
+    listClientContactSummaries(numbers).catch(() => null),
+    listLatestClientSentiments(numbers).catch(() => null),
+    listOpenNeedsResponse().catch(() => null),
+  ]);
+  const sentiments = readings && worstSentimentByCaseNumber(readings.values());
+  const dates = (number: string) => clientContactDates(summaries?.get(number) ?? null, { qualifying: true }).lastInteraction;
+  return {
+    assigned: numbers.length,
+    contact: summaries ? numbers.filter((number) => contactNeedsFollowUp(dates(number))).length : undefined,
+    sentiment: summaries && sentiments ? numbers.filter((number) =>
+      contactSentimentLabel(dates(number), sentiments.get(number)?.sentiment ?? null) === "Negative"
+    ).length : undefined,
+    responses: needs?.filter((row) => numbers.includes(cleanCaseNumber(row.caseNumber))).length,
+  };
 }
 
-export async function loadTrophyWall(input: {
-  sessionUser: SessionUser;
-  personId?: string | null;
-}): Promise<TrophyWall> {
-  const currentWeekStart = weekStartMondayCt();
-  const lastWeekStart = shiftWeekStart(currentWeekStart, -1);
-  const historySince = shiftWeekStart(currentWeekStart, -25);
-  const weekStarts = listRecentWeekStarts(currentWeekStart, 26);
+function valuesFromCard(card?: WeekMetricBag) {
+  if (!card) return {};
+  return {
+    overall: card.overall ?? undefined,
+    demand_sent: card.demand_sent, lawsuit_filed: card.lawsuit_filed,
+    lit_event_scheduled: card.lit_event_scheduled, discovery_responses: card.discovery_responses,
+    lit_completed_combined: card.lit_completed_combined, settlement: card.settlement, disbursement: card.disbursement,
+  };
+}
 
-  const { allRecords, users, viewer, sessionUser } = await loadViewerCaseBundle();
-  const records = allRecords;
-  const people = trophyPeopleFromUsers(users);
-  const intakeFactsEarly = await listIntakeWeekFactsSince(historySince).catch(() => []);
-  const knownPeople = new Set(people.map((row) => row.id));
-  for (const fact of intakeFactsEarly) {
-    const existing = people.find((row) => row.id === fact.contactId);
-    if (existing) {
-      if (!existing.roles.includes("intake")) existing.roles.push("intake");
-      continue;
+export async function loadTrophyWall(input: { sessionUser: SessionUser; personId?: string | null }): Promise<TrophyWall> {
+  const currentWeek = weekStartMondayCt();
+  const today = chicagoTodayYmd();
+  // Replay the whole available reporting history. Do not retire a sticker just
+  // because another year, month or week rolled over.
+  const since = "0001-01-01";
+  const { allRecords, users } = await loadViewerCaseBundle();
+  const records = [...new Map(allRecords.map((r) => [r.shared.id, r])).values()];
+  const staff = await trophyStaff(users);
+  const people = trophyPeopleFromUsers(staff);
+  const user = input.sessionUser;
+  const viewerId = staff.find((u) => u.email && u.email.toLowerCase() === user.email.toLowerCase())?.id ?? user.id;
+  const selectable = canManageTrophyAwards(user.role) ? people : people.filter((p) => p.id === viewerId);
+  const person = selectable.find((p) => p.id === input.personId) ?? selectable.find((p) => p.id === viewerId) ??
+    selectable[0] ?? { id: viewerId, name: user.name, roles: [] };
+  const [{ bagsByPerson, targets, done, firstWeek, eligible }, spotlights, reviews, quo, intake, snapshots, care] = await Promise.all([
+    scoreData(people, currentWeek),
+    listSpotlightsSince(since).catch(() => []),
+    listFiveStarReviewsSince(since).catch(() => null),
+    listQuoWeekFactsSince(since).catch(() => []),
+    listIntakeWeekFactsSince(since).catch(() => []),
+    listHygieneSnapshotsSince(since).catch(() => []),
+    clientCare(records, person),
+  ]);
+  const firstResult = [firstWeek, ...[spotlights, reviews ?? [], quo, intake, snapshots]
+    .flatMap((feed) => feed.map((row) => row.weekStart))]
+    .reduce((first, start) => start < first ? start : first);
+  const starts = listWeekStartsInclusive(firstResult, currentWeek);
+  const winners = buildWeeklyWinners({
+    people, eligible, bagsByPerson, quoFacts: quo, currentWeekStart: currentWeek, weekStarts: starts.slice(0, -1).reverse(),
+    spotlightsByWeek: new Map(spotlights.map((s) => [s.weekStart, {
+      contactId: s.contactId, name: staff.find((p) => p.id === s.contactId)?.name ?? "Staff",
+      note: s.contactId === person.id ? s.note : null,
+    }])),
+  });
+  const reviewsByWeek = new Map(starts.map((start) => [start, reviews?.filter((r) => r.weekStart === start)]));
+  const workByWeek = new Map<string, NonNullable<typeof done>>();
+  if (done) {
+    const dayToWeek = new Map<string, string>();
+    for (const item of done) {
+      const day = item.completedAt?.slice(0, 10);
+      if (!day) continue;
+      if (!dayToWeek.has(day)) dayToWeek.set(day, weekStartMondayCt(new Date(day + "T12:00:00Z")));
+      const key = dayToWeek.get(day)!;
+      const batch = workByWeek.get(key) ?? [];
+      batch.push(item);
+      workByWeek.set(key, batch);
     }
-    if (knownPeople.has(fact.contactId)) continue;
-    const user = users.find((row) => row.id === fact.contactId);
-    if (!user || user.active === false) continue;
-    people.push({
-      id: user.id,
-      name: user.name,
-      roles: ["intake"],
-      primaryRole: "intake",
-    });
-    knownPeople.add(user.id);
   }
-  people.sort((a, b) => a.name.localeCompare(b.name));
-  const contact = findContactForSession(users, input.sessionUser);
-  const preferred =
-    (contact ? people.find((person) => person.id === contact.id) : null) ?? people[0] ?? null;
-
-  let person = preferred;
-  if (input.personId) {
-    person = people.find((row) => row.id === input.personId) ?? person;
-  }
-  const viewerContactId = contact?.id ?? sessionUser.id;
-
-  if (!person) {
-    return {
-      viewerId: viewerContactId,
-      person: {
-        id: viewerContactId,
-        name: input.sessionUser.name,
-        roles: ["paralegal"],
-        primaryRole: "paralegal",
-      },
-      people: [],
-      collectionWins: [],
-      weeklyWinners: [],
-      personWins: [],
-      currentWeekStart,
-      lastWeekStart,
-      lastWeekLabel: lastWeekStart,
-      states: {},
-      guidance: ["No active staff contacts found for the trophy room."],
-    };
-  }
-
-  const scorePeople = people.filter(
-    (row) => row.roles.includes("paralegal") || row.roles.includes("attorney"),
-  );
-
-  const [pairs, targets, firmMetricRows, needs, commitments] = await Promise.all([
-    listWeekPairsInRange(historySince, lastWeekStart).catch(() => []),
-    listPerformanceTargets().catch(() => []),
-    listFirmWeekMetricsInRange(historySince, currentWeekStart).catch(() => []),
-    listOpenNeedsResponse().catch(() => []),
-    listCommitmentsSince(historySince).catch(() => []),
-  ]);
-  const metrics = await listWeekPairMetricsForPairs(pairs.map((pair) => pair.id)).catch(() => []);
-  const firmByWeek = firmMetricsByWeek(firmMetricRows);
-
-  const bagsByPerson = new Map<string, ReturnType<typeof bagsFromScorecardInputs>>();
-  for (const scorePerson of scorePeople) {
-    const role = scorePerson.roles.includes("paralegal") ? "paralegal" : "attorney";
-    const historic = historicActualsByWeekForPerson({
-      role,
-      personId: scorePerson.id,
-      pairs,
-      metrics,
-    });
-    bagsByPerson.set(
-      scorePerson.id,
-      bagsFromScorecardInputs({
-        role,
-        personId: scorePerson.id,
-        weekStarts,
-        historic,
-        deliverables: [],
-        commitments,
-        targets,
-        currentWeekStart,
-        lastWeekStart,
-      }),
-    );
-  }
-
-  const activeRecords = records.filter(isActiveCase);
-  const allCaseNumbers = [
-    ...new Set(activeRecords.map((record) => cleanCaseNumber(record.shared.caseNumber)).filter(Boolean)),
-  ];
-
-  // Intake sync runs on the nightly cron — don't block every trophy click on reporting.
-  const [summaries, sentimentReadings, spotlights, fiveStars, quoFacts, intakeFacts] = await Promise.all([
-    listClientContactSummaries(allCaseNumbers).catch(() => new Map()),
-    listLatestClientSentiments(allCaseNumbers).catch(() => new Map()),
-    listSpotlightsSince(historySince).catch(() => []),
-    listFiveStarReviewsSince(historySince).catch(() => []),
-    listQuoWeekFactsSince(historySince).catch(() => []),
-    Promise.resolve(intakeFactsEarly),
-  ]);
-  const sentimentByCase = worstSentimentByCaseNumber(sentimentReadings.values());
-
-  const summariesByPerson = new Map<string, typeof summaries>();
-  const sentimentsByPerson = new Map<string, typeof sentimentByCase>();
-  for (const scorePerson of people) {
-    const personCases = casesForPerson(activeRecords, scorePerson);
-    const caseNumbers = new Set(personCases.map((record) => cleanCaseNumber(record.shared.caseNumber)));
-    const personSummaries = new Map(
-      [...summaries.entries()].filter(([caseNumber]) => caseNumbers.has(cleanCaseNumber(caseNumber))),
-    );
-    const personSentiments = new Map(
-      [...sentimentByCase.entries()].filter(([caseNumber]) => caseNumbers.has(cleanCaseNumber(caseNumber))),
-    );
-    summariesByPerson.set(scorePerson.id, personSummaries);
-    sentimentsByPerson.set(scorePerson.id, personSentiments);
-  }
-
-  const hygieneSnapshots = await ensureHygieneSnapshots({
-    people,
-    records: activeRecords,
-    summariesByPerson,
-    sentimentsByPerson,
-    needs,
+  const firmWeeks: Week[] = starts.map((start) => {
+    const result = done && computeFirmWeekActuals({ records, weekStart: start, deliverables: workByWeek.get(start) ?? [] });
+    return { start, values: {
+      ...result,
+      lit_completed_combined: result ? result.deposition + result.mediation + result.hearing : undefined,
+      reviews: reviewCount(reviewsByWeek.get(start)),
+    } };
   });
-
-  // Soft-add intake role when this person has intake_by signed credit.
-  if (intakeFacts.some((row) => row.contactId === person.id) && !person.roles.includes("intake")) {
-    person = {
-      ...person,
-      roles: [...person.roles, "intake"],
-    };
+  const phoneFacts = new Map(quo.map((f) => [f.contactId + ":" + f.weekStart, f]));
+  const signedFacts = new Map(intake.map((f) => [f.contactId + ":" + f.weekStart, f]));
+  const snapshotFacts = new Map(snapshots.filter((f) => f.contactId === person.id).map((f) => [f.weekStart, f]));
+  const weeksByPerson = new Map<string, Week[]>();
+  for (const peer of people) {
+    const cards = bagsByPerson.get(peer.id) ?? [];
+    const isViewer = peer.id === person.id;
+    const weeks = starts.map((start): Week => {
+      const open = start === currentWeek;
+      const card = cards.find((c) => c.weekStart === start);
+      const attorney = peer.roles.includes("attorney") && peer.roles.includes("paralegal")
+        ? cards.find((c) => c.role === "attorney" && c.weekStart === start) : undefined;
+      const phone = phoneFacts.get(peer.id + ":" + start);
+      const signed = signedFacts.get(peer.id + ":" + start);
+      const snapshot = isViewer && care?.assigned ? snapshotFacts.get(start) : undefined;
+      return {
+        start, eligible: eligible(peer.id, start), goals: card?.targets, attorney: attorney && valuesFromCard(attorney),
+        values: {
+          ...valuesFromCard(card),
+          calls: phone?.callsAnswered, texts: phone?.textsSent,
+          // The local cron counts all missed calls. Only the reporting feed
+          // supplies the availability-qualified measure in the trophy schema.
+          coverage: phone?.source === "quo-reporting" ? phone.daysAvailableMissedOver5 : undefined,
+          signed: signed?.signedCases,
+          reviews: isViewer ? reviewCount(reviewsByWeek.get(start), peer.id) : undefined,
+          contact: open && isViewer ? care?.contact : snapshot?.over30Count,
+          sentiment: open && isViewer ? care?.sentiment : snapshot?.negativeCount,
+        },
+      };
+    });
+    weeksByPerson.set(peer.id, weeks);
   }
 
-  const personCases = casesForPerson(activeRecords, person);
-  const hygiene = computeHygiene({
-    records: personCases,
-    summaries: summariesByPerson.get(person.id) ?? new Map(),
-    sentiments: sentimentsByPerson.get(person.id) ?? new Map(),
-    needs,
-  });
-
-  const peopleById = new Map(people.map((row) => [row.id, row]));
-  const spotlightsByWeek = new Map(
-    spotlights.map((row) => [
-      row.weekStart,
-      { contactId: row.contactId, name: peopleById.get(row.contactId)?.name ?? "Staff" },
-    ]),
-  );
-
-  const fiveStarByWeek = new Map<string, Array<{ contactIds: string[]; caseNumber: string }>>();
-  for (const review of fiveStars) {
-    const record =
-      activeRecords.find((row) => cleanCaseNumber(row.shared.caseNumber) === cleanCaseNumber(review.caseNumber)) ??
-      records.find((row) => cleanCaseNumber(row.shared.caseNumber) === cleanCaseNumber(review.caseNumber));
-    const contactIds = [
-      record?.shared.attorneyId,
-      record?.shared.paralegalId,
-      record?.shared.legalAssistantId,
-    ].filter((id): id is string => Boolean(id));
-    const list = fiveStarByWeek.get(review.weekStart) ?? [];
-    list.push({ contactIds, caseNumber: review.caseNumber });
-    fiveStarByWeek.set(review.weekStart, list);
+  const signedMonths: Fact[] = [];
+  const quarters: Fact[] = [];
+  const oldestCaseDate = records.flatMap((r) => [
+    r.shared.dateSigned, r.tracker.result.disburseDate,
+    ...r.tracker.disbursements.map((d) => d.disburseDate),
+  ]).reduce<string>((first, date) =>
+    date && /^(19|20)\d\d-\d\d-\d\d/.test(date) && date < first ? date.slice(0, 10) : first, firstResult);
+  const calendar = new Set([ ...listWeekStartsInclusive(reportingStart(oldestCaseDate, "quarter"), today), today ]
+    .map((date) => reportingStart(date, "month")));
+  for (const start of calendar) {
+    const year = Number(start.slice(0, 4));
+    const month = Number(start.slice(5, 7));
+    signedMonths.push({ start, open: start === reportingStart(today, "month"), value: countSignedInMonth(records, year, month) });
+    if (start !== reportingStart(start, "quarter")) continue;
+    const bounds = quarterBounds(year, currentQuarter(year, month));
+    const goal = targets && resolveTargetValue({
+      targets, metricKey: ATTORNEY_FEES_QUARTER_METRIC, onDate: start, periodGrain: "quarter",
+    });
+    quarters.push({
+      start, open: start === reportingStart(today, "quarter"), goal: goal && goal > 0 ? goal : undefined,
+      value: Math.round(feesDisbursedBetween(records, bounds.start, bounds.end) * 100) / 100,
+    });
   }
-
-  void viewer;
-
   return buildTrophyWall({
-    viewerId: viewerContactId,
-    person,
-    people,
-    currentWeekStart,
-    bagsByPerson,
-    firmByWeek,
-    feesByQuarter: buildFeesByQuarter(records, targets),
-    signedByMonth: signedCasesByMonth(records),
-    hygiene,
-    casesSignedLastWeek: countSignedInWeek(records, person.id, lastWeekStart),
-    extras: {
-      spotlightsByWeek,
-      fiveStarByWeek,
-      quoFacts,
-      intakeFacts,
-      hygieneStreaks: {
-        noOver30: hygieneStreakFromSnapshots(hygieneSnapshots, person.id, currentWeekStart, "noOver30"),
-        noNegative: hygieneStreakFromSnapshots(
-          hygieneSnapshots,
-          person.id,
-          currentWeekStart,
-          "noNegativeSentiment",
-        ),
-        noNeedsResponse: hygieneStreakFromSnapshots(
-          hygieneSnapshots,
-          person.id,
-          currentWeekStart,
-          "noNeedsResponse",
-        ),
-      },
-      peopleById,
-    },
+    viewerId, person, selectable, people, currentWeek, weeksByPerson, firmWeeks,
+    quarters, signedMonths, winners, care,
   });
 }
-

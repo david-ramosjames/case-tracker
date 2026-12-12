@@ -1,3 +1,4 @@
+import { trophyPeopleFromUsers, trophyStaff } from "@/lib/trophy/staff";
 import { redirect } from "next/navigation";
 import { TrophyAdminView } from "@/components/trophy/trophy-admin";
 import { requireSessionUser } from "@/lib/auth/session";
@@ -25,7 +26,7 @@ export default async function TrophyAdminPage({
   const weekStart =
     params.week && /^\d{4}-\d{2}-\d{2}$/.test(params.week) ? params.week : defaultAwardWeekStart();
   // Keep admin focused on recent closed weeks.
-  if (weekStart >= current) redirect(`/trophy/admin?week=${shiftWeekStart(current, -1)}`);
+  if (weekStart > current) redirect(`/trophy/admin?week=${shiftWeekStart(current, -1)}`);
 
   const [users, spotlight, fiveStars] = await Promise.all([
     getUsers(),
@@ -35,9 +36,10 @@ export default async function TrophyAdminPage({
 
   return (
     <TrophyAdminView
+      key={weekStart}
       weekStart={weekStart}
       weekLabel={formatWeekRangeLabel(weekStart)}
-      people={users.filter((user) => user.active !== false).sort((a, b) => a.name.localeCompare(b.name))}
+      people={trophyPeopleFromUsers(await trophyStaff(users))}
       spotlight={spotlight}
       fiveStars={fiveStars.filter((row) => row.weekStart === weekStart)}
     />

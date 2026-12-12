@@ -1,0 +1,218 @@
+import { METRICS, ROLE_LABEL, type Definition, type Metric, type Period } from "./catalog";
+import { formatPct, weekLabel } from "./compute";
+
+export type Fact = {
+  start: string; // first calendar day, or reporting Monday
+  open?: boolean;
+  value?: number;
+  goal?: number;
+  eligible?: boolean;
+  note?: string;
+  holder?: string;
+};
+
+export type Win = {
+  start: string;
+  value: number;
+  milestone?: number;
+  note?: string;
+  target?: number;
+  holder?: string;
+};
+
+export type Sticker = {
+  def: Definition;
+  history: Win[];
+  roleHistory: Win[];
+  current?: number;
+  target?: number;
+  highest?: number;
+  run?: number;
+  longest?: number;
+  pending?: boolean;
+  unavailable?: boolean;
+  met?: boolean;
+  active?: boolean;
+  progress: string;
+  criteria: string;
+  next?: string;
+  remaining?: number;
+};
+
+export function periodLabel(start: string, period: Period) {
+  if (period === "week") return weekLabel(start);
+  if (period === "quarter") return `Q${Math.ceil(Number(start.slice(5, 7)) / 3)} ${start.slice(0, 4)}`;
+  return new Date(start + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+export function displayValue(metric: Metric, value: number) {
+  if (metric === "overall") return formatPct(value);
+  if (metric === "fees") return value.toLocaleString("en-US", {
+    style: "currency", currency: "USD", minimumFractionDigits: Number.isInteger(value) ? 0 : 2,
+  });
+  return Number.isInteger(value) ? String(value) : `${Number(value.toFixed(3))} credits`;
+}
+
+export function milestoneAfter(run: number) {
+  return (Math.floor(run / 5) + 1) * 5;
+}
+
+function criteria(def: Definition) {
+  const metric = METRICS[def.metric].toLowerCase();
+  if (def.rule === "manual") return "Chosen by leadership for Bud Light Spotlight.";
+  if (def.kind === "champion") {
+    const role = def.roles[0];
+    const group = role === "firm" ? "firm" : ROLE_LABEL[role].toLowerCase();
+    return `Lead the ${group} group in ${metric} for a completed week. Ties share the title.`;
+  }
+  if (def.kind === "record") return `Set a new high for ${metric} in a completed ${def.period}. Equal results keep the existing record.`;
+  if (def.rule === "perfect") return `Finish every eligible reporting week above 100% in a closed ${def.period}.`;
+  if (def.metric === "fees") return `${def.rule === "above" ? "Exceed" : "Reach"} the quarterly Case Tracker goal for disbursed attorney fees.`;
+  if (def.metric === "overall") return "Finish each reporting week strictly above 100% on the Case Tracker scorecard.";
+  if (def.metric === "coverage") return "No day with more than five unanswered calls while available.";
+  if (def.metric === "contact") return "Close the week with no assigned clients over 30 days since contact.";
+  if (def.metric === "sentiment") return "Close the week with no assigned clients with negative sentiment.";
+  if (def.goal) return `Meet your Case Tracker goal for ${metric} each week.`;
+  const targets = def.thresholds ?? [];
+  return `Reach ${targets[0]}+ ${metric} ${def.kind === "streak" ? "each" : "in a"} ${def.period}.` +
+    (targets.length > 1 ? ` Upgrade this sticker at ${targets[1]} in the same ${def.period}.` : "");
+}
+
+export function recordHistory(facts: Fact[]) {
+  const history: Win[] = [];
+  let high = 0;
+  for (const fact of facts) {
+    if (fact.open || !isKnown(fact) || fact.value <= high) continue;
+    high = fact.value;
+    history.push({ start: fact.start, value: high, holder: fact.holder });
+  }
+  return history.reverse();
+}
+
+function isKnown(fact: Fact | undefined): fact is Fact & { value: number } {
+  return fact != null && fact.eligible !== false && fact.value != null && Number.isFinite(fact.value);
+}
+
+function threshold(def: Definition, fact: Fact) {
+  if (def.goal || def.rule === "perfect") return fact.goal && fact.goal > 0 ? fact.goal : undefined;
+  return def.thresholds?.[0];
+}
+
+function qualifies(def: Definition, fact: Fact) {
+  if (!isKnown(fact)) return undefined;
+  const target = threshold(def, fact);
+  if (target == null) return undefined;
+  if (def.rule === "zero") return fact.value === 0;
+  if (def.rule === "above") return fact.value > target;
+  return fact.value >= target;
+}
+
+function openProgress(sticker: Sticker, fact?: Fact) {
+  const { def } = sticker;
+  const current = fact?.value;
+  const met = fact && qualifies(def, fact);
+  const target = fact && threshold(def, fact);
+  if (current == null || target == null || met == null) {
+    sticker.unavailable = true;
+    sticker.progress = fact?.note ?? (def.goal && !target ? "Goal unavailable" : "Progress unavailable");
+    return;
+  }
+  sticker.current = current;
+  sticker.met = met;
+  sticker.target = def.thresholds?.find((n) => n > current) ?? def.thresholds?.at(-1) ?? target;
+  const time = `this ${def.period}`;
+  if (def.rule === "zero") {
+    const label = def.metric === "coverage" ? "days over limit" : def.metric === "contact" ? "over 30 days" : "negative";
+    sticker.progress = `${current} ${label} ${time}`;
+    return;
+  }
+  if (def.metric === "overall" && def.kind === "streak") {
+    sticker.progress = `${formatPct(current)} this week · goal >100%`;
+    return;
+  }
+  if (def.rule === "perfect") {
+    sticker.progress = `${current} of ${target} weeks above 100%`;
+    sticker.next = fact?.note;
+    return;
+  }
+  const display = (n: number) => displayValue(def.metric, n);
+  sticker.progress = `${display(current)} of ${display(sticker.target)} ${time}`;
+  if (def.rule === "above") {
+    sticker.next = met ? "Above goal so far" : "Finish above goal";
+    return;
+  }
+  if (sticker.target > current) {
+    sticker.remaining = Number((sticker.target - current).toFixed(3));
+    sticker.next = `${display(sticker.remaining)} more${met ? " to upgrade" : ""}`;
+  }
+}
+
+// Input has one entry for every reporting period, oldest first, including unknowns.
+// Replaying a corrected period replaces that result instead of appending another win.
+export function evaluate(def: Definition, input: Fact[], comparison: Fact[] = []): Sticker {
+  const facts = [...new Map(input.map((fact) => [fact.start, fact])).values()]
+    .sort((a, b) => a.start.localeCompare(b.start));
+  const sticker: Sticker = {
+    def, criteria: criteria(def), history: [], roleHistory: [], progress: "",
+  };
+  const last = facts.at(-1);
+  if (def.kind === "record") {
+    sticker.history = recordHistory(facts);
+    sticker.roleHistory = recordHistory(comparison);
+    const best = sticker.history[0];
+    sticker.unavailable = !facts.some((f) => !f.open && isKnown(f));
+    sticker.progress = best ? displayValue(def.metric, best.value)
+      : sticker.unavailable ? "Awaiting results" : "No record yet";
+    return sticker;
+  }
+  if (def.kind === "champion" || def.rule === "manual") {
+    sticker.history = facts.filter(isKnown).filter((f) => !f.open && f.value > 0)
+      .map((f) => ({ start: f.start, value: f.value, note: f.note })).reverse();
+    sticker.active = !!last && !last.open && (last.value ?? 0) > 0;
+    sticker.pending = !isKnown(last);
+    sticker.progress = sticker.active ? (def.rule === "manual" ? "In the spotlight" : "Current champion")
+      : sticker.pending ? "Selection pending" : "No title this week";
+    return sticker;
+  }
+  let run = 0;
+  let longest = 0;
+  let uncertain = false;
+  let observed = false;
+  for (const fact of facts) {
+    if (fact.eligible === false) continue;
+    if (fact.open && (def.kind === "streak" || def.rule === "perfect")) continue;
+    const hit = qualifies(def, fact);
+    if (hit == null) {
+      // A gap proves neither a break nor a continuation. Only count verifiable runs.
+      uncertain = observed;
+      run = 0;
+      continue;
+    }
+    observed = true;
+    if (!hit) {
+      uncertain = false;
+      run = 0;
+      continue;
+    }
+    const value = fact.value!;
+    const win: Win = { start: fact.start, value, target: threshold(def, fact) };
+    if (def.kind === "streak") {
+      run += 1;
+      longest = Math.max(longest, run);
+      if (run % 5 === 0 && !uncertain) win.milestone = run;
+    } else if (def.thresholds?.length) {
+      win.milestone = def.thresholds.filter((t) => t <= value).at(-1);
+      sticker.highest = Math.max(sticker.highest ?? 0, win.milestone ?? 0);
+    }
+    sticker.history.push(win);
+  }
+  sticker.history.reverse();
+  if (def.kind === "streak") {
+    sticker.run = run;
+    sticker.longest = longest;
+    sticker.pending = uncertain || (!observed && facts.some((f) => !f.open && f.eligible !== false));
+    sticker.active = run > 0;
+  }
+  openProgress(sticker, last?.open ? last : undefined);
+  return sticker;
+}
