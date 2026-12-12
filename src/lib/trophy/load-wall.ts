@@ -102,6 +102,26 @@ export async function loadTrophyWall(input: {
   const { allRecords, users, viewer, sessionUser } = await loadViewerCaseBundle();
   const records = allRecords;
   const people = trophyPeopleFromUsers(users);
+  const intakeFactsEarly = await listIntakeWeekFactsSince(historySince).catch(() => []);
+  const knownPeople = new Set(people.map((row) => row.id));
+  for (const fact of intakeFactsEarly) {
+    const existing = people.find((row) => row.id === fact.contactId);
+    if (existing) {
+      if (!existing.roles.includes("intake")) existing.roles.push("intake");
+      continue;
+    }
+    if (knownPeople.has(fact.contactId)) continue;
+    const user = users.find((row) => row.id === fact.contactId);
+    if (!user || user.active === false) continue;
+    people.push({
+      id: user.id,
+      name: user.name,
+      roles: ["intake"],
+      primaryRole: "intake",
+    });
+    knownPeople.add(user.id);
+  }
+  people.sort((a, b) => a.name.localeCompare(b.name));
   const contact = findContactForSession(users, input.sessionUser);
   const preferred =
     (contact ? people.find((person) => person.id === contact.id) : null) ?? people[0] ?? null;
@@ -140,7 +160,7 @@ export async function loadTrophyWall(input: {
   const [pairs, targets, firmMetricRows, needs, commitments] = await Promise.all([
     listWeekPairsInRange(historySince, lastWeekStart).catch(() => []),
     listPerformanceTargets().catch(() => []),
-    listFirmWeekMetricsInRange(historySince, lastWeekStart).catch(() => []),
+    listFirmWeekMetricsInRange(historySince, currentWeekStart).catch(() => []),
     listOpenNeedsResponse().catch(() => []),
     listCommitmentsSince(historySince).catch(() => []),
   ]);
@@ -184,7 +204,7 @@ export async function loadTrophyWall(input: {
     listSpotlightsSince(historySince).catch(() => []),
     listFiveStarReviewsSince(historySince).catch(() => []),
     listQuoWeekFactsSince(historySince).catch(() => []),
-    listIntakeWeekFactsSince(historySince).catch(() => []),
+    Promise.resolve(intakeFactsEarly),
   ]);
   const sentimentByCase = worstSentimentByCaseNumber(sentimentReadings.values());
 

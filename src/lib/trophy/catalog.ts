@@ -32,7 +32,7 @@ export type TrophyViewId =
 export const TROPHY_NAV: Array<{ id: TrophyViewId; label: string; adminOnly?: boolean }> = [
   { id: "home", label: "My trophies" },
   { id: "streaks", label: "Streaks" },
-  { id: "team", label: "Team trophies" },
+  { id: "team", label: "Firm trophies" },
   { id: "records", label: "Record book" },
   { id: "admin", label: "Admin awards", adminOnly: true },
 ];
@@ -539,6 +539,14 @@ export type AwardRuntimeState = {
   badges?: string[];
   /** Longest run in the available history (streaks only). */
   best?: number;
+  /** Plain-language next action for a streak row. */
+  action?: string;
+  /** This-period progress, kept separate from completed consecutive periods. */
+  thisPeriod?: string;
+  /** Goal text derived from the same rule as the streak. */
+  goal?: string;
+  /** Period unit for the run label. */
+  unit?: "week" | "quarter";
 };
 
 export type TrophyCollectionWin = {
@@ -659,7 +667,7 @@ export function scopeLabel(scope: AwardScope) {
     case "intake":
       return "Intake";
     case "team":
-      return "Team";
+      return "Firm";
   }
 }
 

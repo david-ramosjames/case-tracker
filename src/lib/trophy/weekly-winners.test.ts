@@ -60,7 +60,7 @@ describe("weekly winners", () => {
     assert.ok(weeks[0]!.rows.every((row) => row.status === "pending"));
   });
 
-  it("merges overlapping firm and paralegal score titles for the same person and week", () => {
+  it("keeps highest individual score, top paralegal, and top attorney as separate titles", () => {
     const weeks = buildWeeklyWinners({
       people,
       bagsByPerson: new Map([
@@ -73,9 +73,15 @@ describe("weekly winners", () => {
       weeks: 1,
     });
     const score = weeks[0]!.rows.filter((row) => row.metric === "score");
-    assert.equal(score.length, 1);
-    assert.deepEqual(score[0]!.badges, ["Firm", "Paralegal"]);
+    assert.deepEqual(
+      score.map((row) => row.title),
+      ["Highest individual weekly score", "Top paralegal", "Top attorney"],
+    );
     assert.equal(score[0]!.holder, "Pat Paralegal");
+    assert.equal(score[1]!.holder, "Pat Paralegal");
+    assert.equal(score[2]!.holder, "Alex Attorney");
+    // An individual score is not a firm aggregate.
+    assert.equal(score.some((row) => /firm goal/i.test(row.title)), false);
   });
 
   it("keeps distinct wins when the winners differ", () => {
@@ -91,7 +97,9 @@ describe("weekly winners", () => {
       weeks: 1,
     });
     const score = weeks[0]!.rows.filter((row) => row.metric === "score");
-    assert.equal(score.length, 2);
+    assert.equal(score.length, 3);
+    assert.equal(score.find((row) => row.key === "score-firm")!.holder, "Alex Attorney");
+    assert.equal(score.find((row) => row.key === "score-paralegal")!.holder, "Pat Paralegal");
   });
 
   it("shows role titles and a person's own win history across weeks", () => {
@@ -108,6 +116,10 @@ describe("weekly winners", () => {
     });
     const titles = titlesForRoles(weeks[0]!.rows, ["legal_assistant"]).map((row) => row.title);
     assert.deepEqual(titles, ["Most calls answered", "Most texts sent"]);
+    const paraTitles = titlesForRoles(weeks[0]!.rows, ["paralegal"]).map((row) => row.title);
+    assert.ok(paraTitles.includes("Most litigation events scheduled by a paralegal"));
+    assert.ok(paraTitles.includes("Top paralegal"));
+    assert.equal(paraTitles.includes("Top attorney"), false);
     const wins = personWinHistory(weeks, "l1");
     assert.equal(wins.filter((win) => win.title === "Most texts sent").length, 2);
     assert.ok(wins.some((win) => win.title === "Bud Light Spotlight"));

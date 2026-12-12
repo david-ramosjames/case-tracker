@@ -19,7 +19,7 @@ export function TrophyModeTabs({ tone = "dark" }: { tone?: "dark" | "light" }) {
       <ModeTab
         active={teamActive}
         tone={tone}
-        label="Team trophies"
+        label="Firm trophies"
         onSelect={() => navigate("team")}
       />
     </div>

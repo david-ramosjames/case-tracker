@@ -575,6 +575,7 @@ export function buildTrophyWall(input: {
       currentWeekStart,
       metric: "lawsuit_filed",
       awardId: "para-record-lawsuits",
+      personId: input.person.id,
     });
     wireSingleRecord(states, {
       people: input.people.filter((p) => p.roles.includes("paralegal")),
@@ -582,6 +583,7 @@ export function buildTrophyWall(input: {
       currentWeekStart,
       metric: "discovery_responses",
       awardId: "para-record-discovery",
+      personId: input.person.id,
     });
     wireSingleRecord(states, {
       people: input.people.filter((p) => p.roles.includes("paralegal")),
@@ -589,6 +591,7 @@ export function buildTrophyWall(input: {
       currentWeekStart,
       metric: "lit_event_scheduled",
       awardId: "para-record-lit-scheduled",
+      personId: input.person.id,
     });
 
     setState(
@@ -697,6 +700,7 @@ export function buildTrophyWall(input: {
       currentWeekStart,
       metric: "settlement",
       awardId: "att-record-settlements",
+      personId: input.person.id,
     });
     wireSingleRecord(states, {
       people: input.people.filter((p) => p.roles.includes("attorney")),
@@ -704,6 +708,7 @@ export function buildTrophyWall(input: {
       currentWeekStart,
       metric: "disbursement",
       awardId: "att-record-disbursements",
+      personId: input.person.id,
     });
 
     setState(
@@ -932,20 +937,33 @@ function streakState(
       detail: streak > 0 ? `${streak} week${streak === 1 ? "" : "s"} active` : "Not active",
       value: String(streak),
       best,
+      unit: "week",
+      thisPeriod: "Progress unavailable this week",
+      action: streak > 0 ? "Keep the run going this week" : "Start a new run this week",
     };
   }
   const open = progress.open;
   const need = open == null ? null : Math.max(0, progress.target - open);
   const weeksLabel = streak > 0 ? `${streak}-week streak` : "No current streak";
   let detail: string;
+  let thisPeriod: string;
+  let action: string;
   if (open == null) {
-    detail = `${weeksLabel} · Progress unavailable this week`;
+    thisPeriod = "Progress unavailable this week";
+    action = "Progress unavailable this week";
+    detail = `${weeksLabel} · ${thisPeriod}`;
   } else if (open >= progress.target) {
-    detail = `${weeksLabel} · ${open} of ${progress.target} ${progress.noun} this week · This week’s goal met`;
+    thisPeriod = `${open} of ${progress.target} ${progress.noun} this week`;
+    action = "This week’s goal met";
+    detail = `${weeksLabel} · ${thisPeriod} · ${action}`;
   } else if (streak > 0) {
-    detail = `${weeksLabel} · ${open} of ${progress.target} ${progress.noun} this week · Send ${need} more to keep it going`;
+    thisPeriod = `${open} of ${progress.target} ${progress.noun} this week`;
+    action = `${need} more to keep it going`;
+    detail = `${weeksLabel} · ${thisPeriod} · ${action}`;
   } else {
-    detail = `${weeksLabel} · ${open} of ${progress.target} ${progress.noun} this week · Send ${need} more to start`;
+    thisPeriod = `${open} of ${progress.target} ${progress.noun} this week`;
+    action = `${need} more to start`;
+    detail = `${weeksLabel} · ${thisPeriod} · ${action}`;
   }
   return {
     earned: streak > 0,
@@ -954,6 +972,9 @@ function streakState(
     target: progress.target,
     value: String(streak),
     best,
+    unit: "week",
+    thisPeriod,
+    action,
   };
 }
 
@@ -963,14 +984,22 @@ function clearStreakState(
 ): AwardRuntimeState {
   const weeksLabel = weeks > 0 ? `${weeks}-week streak` : "No current streak";
   let detail: string;
+  let thisPeriod: string;
+  let action: string;
   if (clearSoFar == null) {
-    detail = `${weeksLabel} · Progress unavailable this week`;
+    thisPeriod = "Progress unavailable this week";
+    action = "Progress unavailable this week";
+    detail = `${weeksLabel} · ${thisPeriod}`;
   } else if (clearSoFar) {
+    thisPeriod = "Clear so far this week";
+    action = "Clear so far this week";
     detail =
       weeks > 0
         ? `${weeksLabel} · Clear so far this week · Stay clear through week-end`
         : `${weeksLabel} · Clear so far this week · Stay clear to start`;
   } else {
+    thisPeriod = "Off this week";
+    action = weeks > 0 ? "Clear the board to keep it going" : "Clear the board to start";
     detail =
       weeks > 0
         ? `${weeksLabel} · Off this week · Clear the board to keep it going`
@@ -980,6 +1009,10 @@ function clearStreakState(
     earned: weeks > 0,
     detail,
     value: String(weeks),
+    best: weeks,
+    unit: "week",
+    thisPeriod,
+    action,
   };
 }
 
@@ -1054,23 +1087,23 @@ function wireFiveStarAwards(
 
   const firmLastWeek = (input.fiveStarByWeek.get(input.lastWeekStart) ?? []).length;
 
+  const reviewStreak = {
+    earned: streak > 0,
+    detail: streak > 0 ? `${streak}-week streak` : "No current streak",
+    value: String(streak),
+    best: streak,
+    unit: "week" as const,
+    thisPeriod: "Awarded at week close",
+    action: streak > 0 ? "Earn 1 five-star review to keep it going" : "Earn 1 five-star review to start",
+  };
   if (input.roles.includes("paralegal")) {
-    setState(states, "para-streak-5star", {
-      earned: streak > 0,
-      detail: streak > 0 ? `${streak} week${streak === 1 ? "" : "s"} active` : "Not active",
-    });
+    setState(states, "para-streak-5star", reviewStreak);
   }
   if (input.roles.includes("attorney")) {
-    setState(states, "att-streak-5star", {
-      earned: streak > 0,
-      detail: streak > 0 ? `${streak} week${streak === 1 ? "" : "s"} active` : "Not active",
-    });
+    setState(states, "att-streak-5star", reviewStreak);
   }
   if (input.roles.includes("legal_assistant")) {
-    setState(states, "la-streak-5star", {
-      earned: streak > 0,
-      detail: streak > 0 ? `${streak} week${streak === 1 ? "" : "s"} active` : "Not active",
-    });
+    setState(states, "la-streak-5star", reviewStreak);
   }
   // One shared personal five-star shelf for multi-role staff.
   if (
@@ -1093,9 +1126,26 @@ function wireFiveStarAwards(
     if ((input.fiveStarByWeek.get(week) ?? []).length < 1) break;
     teamStreak += 1;
   }
+  const firmReviewsThisWeek = (input.fiveStarByWeek.get(input.currentWeekStart) ?? []).length;
   setState(states, "team-streak-5star", {
     earned: teamStreak > 0,
-    detail: teamStreak > 0 ? `${teamStreak} week${teamStreak === 1 ? "" : "s"} active` : "Not active",
+    detail:
+      teamStreak > 0
+        ? `${teamStreak}-week streak · ${firmReviewsThisWeek} of 1 five-star reviews this week`
+        : `No current streak · ${firmReviewsThisWeek} of 1 five-star reviews this week`,
+    value: String(teamStreak),
+    best: teamStreak,
+    current: firmReviewsThisWeek,
+    target: 1,
+    unit: "week",
+    goal: "Earn at least 1 five-star review each week",
+    thisPeriod: `${firmReviewsThisWeek} of 1 five-star reviews this week`,
+    action:
+      firmReviewsThisWeek >= 1
+        ? "This week’s goal met"
+        : teamStreak > 0
+          ? "1 more to keep it going"
+          : "1 more to start",
   });
 }
 
@@ -1164,18 +1214,41 @@ function wireLegalAssistantQuo(
     if (!row || row.daysAvailableMissedOver5 > 0) break;
     availableStreak += 1;
   }
+  const openAvailable = mine.find((fact) => fact.weekStart === input.currentWeekStart);
   setState(states, "la-streak-available", {
     earned: availableStreak > 0,
-    detail: availableStreak > 0 ? `${availableStreak} week${availableStreak === 1 ? "" : "s"} active` : "Not active",
+    detail:
+      availableStreak > 0
+        ? `${availableStreak}-week streak`
+        : "No current streak",
+    value: String(availableStreak),
+    best: availableStreak,
+    unit: "week",
+    thisPeriod: openAvailable
+      ? openAvailable.daysAvailableMissedOver5 === 0
+        ? "Clear so far this week"
+        : `${openAvailable.daysAvailableMissedOver5} day(s) over the limit this week`
+      : mine.length
+        ? "Awarded at week close"
+        : "Progress unavailable this week",
+    action: !mine.length
+      ? "Progress unavailable this week"
+      : openAvailable && openAvailable.daysAvailableMissedOver5 > 0
+        ? availableStreak > 0
+          ? "Clear the board to keep it going"
+          : "Clear the board to start"
+        : "Clear so far this week",
   });
 
   const intakeMine = input.intakeFacts.filter((row) => row.contactId === input.personId);
   const signedLast = intakeMine.find((row) => row.weekStart === input.lastWeekStart)?.signedCases ?? input.casesSignedLastWeek;
   setState(states, "la-signed-last-week", {
     earned: signedLast > 0,
-    detail: input.lastWeekLabel,
+    detail: signedLast > 0 ? `${input.lastWeekLabel} · signed a case` : `${input.lastWeekLabel} · not earned yet`,
     holder: "You",
     value: `${signedLast} signed`,
+    current: signedLast,
+    target: 1,
   });
   let signedStreak = 0;
   for (let i = 1; ; i += 1) {
@@ -1184,9 +1257,29 @@ function wireLegalAssistantQuo(
     if (!row || row.signedCases < 1) break;
     signedStreak += 1;
   }
+  const signedThisWeek = intakeMine.find((fact) => fact.weekStart === input.currentWeekStart)?.signedCases;
   setState(states, "la-streak-signed", {
     earned: signedStreak > 0,
-    detail: signedStreak > 0 ? `${signedStreak} week${signedStreak === 1 ? "" : "s"} active` : "Not active",
+    detail: signedStreak > 0 ? `${signedStreak}-week streak` : "No current streak",
+    value: String(signedStreak),
+    best: signedStreak,
+    unit: "week",
+    current: signedThisWeek,
+    target: 1,
+    thisPeriod:
+      signedThisWeek == null
+        ? intakeMine.length
+          ? "0 of 1 signed cases this week"
+          : "Progress unavailable this week"
+        : `${signedThisWeek} of 1 signed cases this week`,
+    action:
+      signedThisWeek == null && !intakeMine.length
+        ? "Progress unavailable this week"
+        : (signedThisWeek ?? 0) >= 1
+          ? "This week’s goal met"
+          : signedStreak > 0
+            ? "1 more to keep it going"
+            : "1 more to start",
   });
 }
 
@@ -1227,9 +1320,20 @@ function wireIntakeFacts(
     if (!row || row.signedCases < 5) break;
     streak += 1;
   }
+  const signedOpen = mine.find((row) => row.weekStart === input.currentWeekStart)?.signedCases;
   setState(states, "int-streak-signed-5", {
     earned: streak > 0,
-    detail: streak > 0 ? `${streak} week${streak === 1 ? "" : "s"} active` : "Not active",
+    detail: streak > 0 ? `${streak}-week streak` : "No current streak",
+    value: String(streak),
+    best: streak,
+    unit: "week",
+    current: signedOpen ?? 0,
+    target: 5,
+    thisPeriod: `${signedOpen ?? 0} of 5 signed cases this week`,
+    action:
+      (signedOpen ?? 0) >= 5
+        ? "This week’s goal met"
+        : `${5 - (signedOpen ?? 0)} more to ${streak > 0 ? "keep it going" : "start"}`,
   });
   const monthPrefix = `${input.year}-${String(input.month).padStart(2, "0")}`;
   const monthCount = mine
@@ -1342,6 +1446,7 @@ function wireSingleRecord(
     currentWeekStart: string;
     metric: keyof WeekMetricBag;
     awardId: string;
+    personId?: string;
   },
 ) {
   let anyone: { name: string; weekStart: string; value: number } | null = null;
@@ -1361,6 +1466,19 @@ function wireSingleRecord(
     holder: anyone?.name,
     value: anyone ? String(anyone.value) : undefined,
   });
+
+  if (input.personId) {
+    const personal = bestWeek(
+      closedWeeksNewestFirst(input.bagsByPerson.get(input.personId) ?? [], input.currentWeekStart),
+      (bag) => Number(bag[input.metric]) || 0,
+    );
+    setState(states, `personal:${input.awardId}`, {
+      earned: Boolean(personal),
+      detail: personal ? weekLabel(personal.weekStart) : "No weeks yet",
+      holder: "You",
+      value: personal ? String(personal.value) : undefined,
+    });
+  }
 }
 
 function wireTeam(
@@ -1403,13 +1521,14 @@ function wireTeam(
       detail: "Fee goal data unavailable",
     });
   } else {
-    const pct = Math.round((currentFees.fees / currentFees.goal) * 100);
+    const pct = (currentFees.fees / currentFees.goal) * 100;
+    const pctLabel = `${pct.toFixed(1)}%`;
     setState(states, "team-fees-goal", {
       earned: currentFees.fees >= currentFees.goal,
-      detail: `${currentFees.label} · ${formatMoney(currentFees.fees)} of ${formatMoney(currentFees.goal)} · ${pct}%`,
+      detail: `${currentFees.label} · ${formatMoney(currentFees.fees)} of ${formatMoney(currentFees.goal)} · ${pctLabel}`,
       current: currentFees.fees,
       target: currentFees.goal,
-      value: `${pct}%`,
+      value: pctLabel,
     });
   }
 
@@ -1426,9 +1545,28 @@ function wireTeam(
     if (row.goal > 0 && row.fees >= row.goal) feeStreak += 1;
     else break;
   }
+  const feeOpen = input.feesByQuarter[0];
   setState(states, "team-streak-fees", {
     earned: feeStreak > 0,
-    detail: feeStreak > 0 ? `${feeStreak} quarter${feeStreak === 1 ? "" : "s"} active` : "Not active",
+    detail:
+      feeStreak > 0
+        ? `${feeStreak}-quarter streak`
+        : "No current streak",
+    value: String(feeStreak),
+    best: feeStreak,
+    unit: "quarter",
+    goal: "Beat the attorney-fees goal each quarter",
+    thisPeriod: feeOpen && feeOpen.goal > 0
+      ? `${formatMoney(feeOpen.fees)} of ${formatMoney(feeOpen.goal)} this quarter`
+      : "Fee goal data unavailable",
+    action:
+      !feeOpen || !(feeOpen.goal > 0)
+        ? "Fee goal data unavailable"
+        : feeOpen.fees >= feeOpen.goal
+          ? "This quarter’s goal met"
+          : feeStreak > 0
+            ? "Beat the fee goal to keep it going"
+            : "Beat the fee goal to start",
   });
 
   let bestSigned: { month: string; value: number } | null = null;
@@ -1467,9 +1605,55 @@ function wireTeam(
     value: bestDisb ? String(bestDisb.value) : undefined,
   });
 
-  setState(states, "team-streak-lit-12", streakState(firmClosed, (bag) => bag.lit_completed_combined > 12));
-  setState(states, "team-streak-settlements-4", streakState(firmClosed, (bag) => bag.settlement >= 4));
-  setState(states, "team-streak-disbursements-4", streakState(firmClosed, (bag) => bag.disbursement >= 4));
+  const firmOpen = firmBags.find((bag) => bag.weekStart === input.currentWeekStart) ?? null;
+  setState(
+    states,
+    "team-streak-lit-12",
+    withFirmProgress(
+      streakState(firmClosed, (bag) => bag.lit_completed_combined > 12, {
+        open: firmOpen ? firmOpen.lit_completed_combined : null,
+        target: 13,
+        noun: "completed litigation events",
+      }),
+      "Complete more than 12 litigation events each week",
+      firmOpen ? firmOpen.lit_completed_combined : null,
+      13,
+      "completed litigation events",
+      (count) => count > 12,
+    ),
+  );
+  setState(
+    states,
+    "team-streak-settlements-4",
+    withFirmProgress(
+      streakState(firmClosed, (bag) => bag.settlement >= 4, {
+        open: firmOpen ? firmOpen.settlement : null,
+        target: 4,
+        noun: "settlements",
+      }),
+      "Close at least 4 settlements each week",
+      firmOpen ? firmOpen.settlement : null,
+      4,
+      "settlements",
+      (count) => count >= 4,
+    ),
+  );
+  setState(
+    states,
+    "team-streak-disbursements-4",
+    withFirmProgress(
+      streakState(firmClosed, (bag) => bag.disbursement >= 4, {
+        open: firmOpen ? firmOpen.disbursement : null,
+        target: 4,
+        noun: "disbursements",
+      }),
+      "Complete at least 4 disbursements each week",
+      firmOpen ? firmOpen.disbursement : null,
+      4,
+      "disbursements",
+      (count) => count >= 4,
+    ),
+  );
 
   const litMonth = sumMetric(monthClosed, "lit_completed_combined");
   const settleMonth = sumMetric(monthClosed, "settlement");
@@ -1487,12 +1671,44 @@ function wireTeam(
   applyUnlockLadder(states, ladderByKey("lit-scheduled|month|team")!, litSchedMonth);
 }
 
+function withFirmProgress(
+  state: AwardRuntimeState,
+  goal: string,
+  open: number | null,
+  target: number,
+  noun: string,
+  met: (count: number) => boolean,
+): AwardRuntimeState {
+  const streak = Number(state.value ?? 0) || 0;
+  const weeksLabel = streak > 0 ? `${streak}-week streak` : "No current streak";
+  if (open == null) {
+    return {
+      ...state,
+      goal,
+      thisPeriod: "Progress unavailable this week",
+      action: "Progress unavailable this week",
+      detail: `${weeksLabel} · Progress unavailable this week`,
+    };
+  }
+  const thisPeriod = `${open} of ${target} ${noun} this week`;
+  const action = met(open)
+    ? "This week’s goal met"
+    : `${Math.max(0, target - open)} more to ${streak > 0 ? "keep it going" : "start"}`;
+  return {
+    ...state,
+    goal,
+    thisPeriod,
+    action,
+    detail: `${weeksLabel} · ${thisPeriod}`,
+  };
+}
+
 function formatMoney(value: number) {
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
-    notation: value >= 1000 ? "compact" : "standard",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: value % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
   }).format(value);
 }
 

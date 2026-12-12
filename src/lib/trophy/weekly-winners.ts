@@ -99,6 +99,11 @@ export function buildWeeklyWinners(input: {
         .filter((row) => row.person.roles.includes("paralegal") && row.bag?.overall != null)
         .map((row) => ({ id: row.person.id, name: row.person.name, value: row.bag!.overall! })),
     );
+    const attorneyScore = pickWinner(
+      scoreBags
+        .filter((row) => row.person.roles.includes("attorney") && row.bag?.overall != null)
+        .map((row) => ({ id: row.person.id, name: row.person.name, value: row.bag!.overall! })),
+    );
     const paraLit = pickWinner(
       scoreBags
         .filter((row) => row.person.roles.includes("paralegal") && row.bag)
@@ -130,7 +135,7 @@ export function buildWeeklyWinners(input: {
     const firmRow = rowFrom({
       key: "score-firm",
       metric: "score",
-      title: "Highest weekly score",
+      title: "Highest individual weekly score",
       roles: ["paralegal", "attorney"],
       winner: firmScore,
       dataReady: scoreReady,
@@ -139,30 +144,29 @@ export function buildWeeklyWinners(input: {
     const paraRow = rowFrom({
       key: "score-paralegal",
       metric: "score",
-      title: "Highest weekly score · paralegals",
+      title: "Top paralegal",
       roles: ["paralegal"],
       winner: paraScore,
       dataReady: scoreReady,
       format: (value) => formatPct(value),
     });
+    const attorneyRow = rowFrom({
+      key: "score-attorney",
+      metric: "score",
+      title: "Top attorney",
+      roles: ["attorney"],
+      winner: attorneyScore,
+      dataReady: scoreReady,
+      format: (value) => formatPct(value),
+    });
 
-    // Same person + same metric + same week + same result → one combined title.
-    const overlap =
-      firmRow.status === "won" &&
-      paraRow.status === "won" &&
-      firmRow.holderId === paraRow.holderId &&
-      firmRow.value === paraRow.value;
-    if (overlap) {
-      rows.push({ ...firmRow, badges: ["Firm", "Paralegal"], roles: ["paralegal", "attorney"] });
-    } else {
-      rows.push({ ...firmRow, title: "Highest weekly score · firm" }, paraRow);
-    }
+    rows.push(firmRow, paraRow, attorneyRow);
 
     rows.push(
       rowFrom({
         key: "lit-paralegal",
         metric: "lit",
-        title: "Most lit events scheduled",
+        title: "Most litigation events scheduled by a paralegal",
         roles: ["paralegal"],
         winner: paraLit,
         dataReady: scoreReady,

@@ -12,7 +12,11 @@ type WeekEntry = { status: "loading" } | { status: "error" } | { status: "ready"
  * Last week ships with the wall; every older week is fetched the first time someone steps
  * back to it and then kept for the rest of the visit.
  */
-export function useWeeklyWinners(initial: WeeklyWinnersWeek[], lastWeekStart: string) {
+export function useWeeklyWinners(
+  initial: WeeklyWinnersWeek[],
+  lastWeekStart: string,
+  opts?: { localOnly?: boolean },
+) {
   const [offset, setOffset] = useState(0);
   const [entries, setEntries] = useState<Record<string, WeekEntry>>(() =>
     Object.fromEntries(initial.map((week) => [week.weekStart, { status: "ready", week } as WeekEntry])),
@@ -23,6 +27,31 @@ export function useWeeklyWinners(initial: WeeklyWinnersWeek[], lastWeekStart: st
   const entry = entries[weekStart];
 
   useEffect(() => {
+    if (opts?.localOnly) {
+      if (entry?.status === "ready") return;
+      const fallback = initial.find((week) => week.weekStart === weekStart);
+      setEntries((prev) => ({
+        ...prev,
+        [weekStart]: fallback
+          ? { status: "ready", week: fallback }
+          : {
+              status: "ready",
+              week: {
+                weekStart,
+                label: formatWeekRangeLabel(weekStart),
+                rows: (initial[0]?.rows ?? []).map((row) => ({
+                  ...row,
+                  status: "pending" as const,
+                  holder: undefined,
+                  holderId: undefined,
+                  value: undefined,
+                })),
+                spotlight: { status: "pending" },
+              },
+            },
+      }));
+      return;
+    }
     if (entry?.status === "ready" || requested.current.has(weekStart)) return;
     requested.current.add(weekStart);
     setEntries((prev) => ({ ...prev, [weekStart]: { status: "loading" } }));
@@ -36,7 +65,7 @@ export function useWeeklyWinners(initial: WeeklyWinnersWeek[], lastWeekStart: st
         // Stay in `requested` so the effect doesn't loop; "Try again" clears it.
         setEntries((prev) => ({ ...prev, [weekStart]: { status: "error" } }));
       });
-  }, [entry, weekStart]);
+  }, [entry, weekStart, opts?.localOnly, initial]);
 
   const week = entry?.status === "ready" ? entry.week : null;
   return {
@@ -55,6 +84,40 @@ export function useWeeklyWinners(initial: WeeklyWinnersWeek[], lastWeekStart: st
       });
     },
   };
+}
+
+function WeeklyPerformance({ week }: { week: WeeklyWinnersWeek }) {
+  const topPara = week.rows.find((row) => row.key === "score-paralegal");
+  const topAtt = week.rows.find((row) => row.key === "score-attorney");
+  return (
+    <div className="grid gap-2 border-b border-[#f0d48a]/45 px-3 py-3 md:grid-cols-3">
+      <PerformanceCard
+        label="Firm goal completion"
+        value="Firm score unavailable"
+        note="No firm-wide completion formula is defined. Individual scores are not used."
+      />
+      <PerformanceCard
+        label="Top paralegal"
+        value={topPara?.status === "won" ? `${topPara.holder} · ${topPara.value}` : topPara ? rowRight(topPara) : "Results pending"}
+        note="Highest weekly completion percentage"
+      />
+      <PerformanceCard
+        label="Top attorney"
+        value={topAtt?.status === "won" ? `${topAtt.holder} · ${topAtt.value}` : topAtt ? rowRight(topAtt) : "Results pending"}
+        note="Highest weekly completion percentage"
+      />
+    </div>
+  );
+}
+
+function PerformanceCard({ label, value, note }: { label: string; value: string; note: string }) {
+  return (
+    <div className="rounded-[14px] bg-white/70 px-3 py-2">
+      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#8a7b5f]">{label}</p>
+      <p className="mt-1 text-sm font-extrabold text-[#1a2450]">{value}</p>
+      <p className="mt-0.5 text-[11px] text-navy-800/55">{note}</p>
+    </div>
+  );
 }
 
 function rowRight(row: WinnerRow) {
@@ -100,6 +163,8 @@ export function WeeklyWinnersPanel({
           Newer <ChevronRight className="h-4 w-4" />
         </button>
       </div>
+
+      {week ? <WeeklyPerformance week={week} /> : null}
 
       {status === "loading" ? (
         <p className="px-4 py-6 text-sm text-[#8a7b5f]">Loading winners…</p>

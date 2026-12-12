@@ -10,32 +10,34 @@ import { personShelfRoles } from "@/lib/trophy/wall-view";
 export function TrophyBanner({
   wall,
   mode,
-  corner,
+  fixtureLabel,
 }: {
   wall: TrophyWall;
   mode: "personal" | "team" | "streaks" | "records";
-  /** Small label pinned to the top-right (e.g. the week being viewed). */
   corner?: string;
+  fixtureLabel?: string;
 }) {
   const roles = personShelfRoles(wall);
   const roleLabel = roles.map((role) => scopeLabel(role)).join(" · ");
   const canSwitch = wall.people.length > 1;
   const isSelf = wall.viewerId === wall.person.id;
-  const displayName = isSelf ? firstName(wall.person.name) : wall.person.name;
+  const displayName = isSelf ? wall.person.name : wall.person.name;
+  void firstName;
+  const personal = mode !== "team";
 
   const title =
     mode === "team"
-      ? "Team trophies"
+      ? "Firm trophies"
       : mode === "streaks"
         ? "Streaks"
         : mode === "records"
           ? "Record book"
-          : "Trophy Room";
+          : "My trophies";
 
   return (
-    <header className="relative overflow-hidden rounded-[22px] bg-[#121a38] text-white shadow-[0_12px_26px_rgba(17,28,68,0.14)]">
+    <header className="relative overflow-hidden rounded-[18px] bg-[#121a38] text-white shadow-[0_8px_18px_rgba(17,28,68,0.12)]">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(240,212,138,0.18),transparent_55%),linear-gradient(180deg,#1a2450_0%,#121a38_70%)]" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 opacity-45 sm:h-16">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 opacity-40">
         <PlaceholderArt
           src={TROPHY_ART.skyline}
           label="Austin skyline"
@@ -44,43 +46,21 @@ export function TrophyBanner({
           imgClassName="h-full object-cover object-bottom opacity-80"
         />
       </div>
-      <div className="pointer-events-none absolute -right-2 bottom-2 flex h-16 w-16 items-end justify-center sm:right-4 sm:h-20 sm:w-20">
-        <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-b from-[#fff4d2] to-[#d4a84b] text-[#6b4f12] shadow-[0_8px_18px_rgba(176,126,24,0.35)] ring-2 ring-[#f0d48a]/80 sm:h-14 sm:w-14">
-          <Trophy className="h-6 w-6 sm:h-7 sm:w-7" />
-          <span className="absolute -bottom-1 h-2 w-10 rounded-full bg-[#f0d48a]/70 blur-[1px]" />
-        </div>
+      <div className="pointer-events-none absolute right-3 top-2 hidden h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-b from-[#fff4d2] to-[#d4a84b] text-[#6b4f12] sm:flex">
+        <Trophy className="h-5 w-5" />
       </div>
 
-      {corner ? (
-        <p className="absolute right-3 top-3 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold tabular-nums text-[#f0d48a] sm:right-4">
-          {corner}
+      {fixtureLabel ? (
+        <p className="absolute right-14 top-2 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#f0d48a]">
+          {fixtureLabel}
         </p>
       ) : null}
-      <div className="relative px-4 py-3.5 pr-16 sm:px-5 sm:py-4 sm:pr-24">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#f0d48a]">{title}</p>
-        {mode === "personal" ? (
-          <div className="mt-1 min-w-0">
-            {canSwitch ? (
-              <TrophyPeopleSwitcher
-                people={wall.people}
-                selectedId={wall.person.id}
-                tone="dark"
-                variant="name"
-              />
-            ) : (
-              <h1 className="truncate text-2xl font-extrabold tracking-tight sm:text-[1.7rem]">
-                {displayName}
-              </h1>
-            )}
-            <p className="mt-0.5 text-sm text-white/65">{roleLabel}</p>
-          </div>
-        ) : mode === "team" ? (
-          <p className="mt-1 max-w-xl text-sm text-white/70">
-            Weekly winners, firm goals, team streaks, and firm records.
-          </p>
-        ) : mode === "streaks" ? (
-          <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
-            <div className="min-w-0">
+
+      <div className="relative flex flex-wrap items-end justify-between gap-3 px-4 py-3 pr-16">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#f0d48a]">{title}</p>
+          {personal ? (
+            <div className="mt-0.5 min-w-0">
               {canSwitch ? (
                 <TrophyPeopleSwitcher
                   people={wall.people}
@@ -91,17 +71,12 @@ export function TrophyBanner({
               ) : (
                 <h1 className="truncate text-xl font-extrabold tracking-tight">{displayName}</h1>
               )}
-              <p className="mt-0.5 text-sm text-white/65">{roleLabel}</p>
+              <p className="text-sm text-white/65">{roleLabel}</p>
             </div>
-          </div>
-        ) : (
-          <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
-            <p className="max-w-xl text-sm text-white/70">My best beside best by anyone.</p>
-            {canSwitch ? (
-              <TrophyPeopleSwitcher people={wall.people} selectedId={wall.person.id} tone="dark" />
-            ) : null}
-          </div>
-        )}
+          ) : (
+            <p className="mt-0.5 text-sm text-white/70">Whole firm · weekly results, milestones, streaks, and records</p>
+          )}
+        </div>
       </div>
     </header>
   );

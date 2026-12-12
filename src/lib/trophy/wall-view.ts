@@ -108,10 +108,19 @@ export function recordBookPairs(wall: TrophyWall) {
 
   for (const other of anyone) {
     if (usedAnyone.has(other.id)) continue;
+    const personalId = `personal:${other.id}`;
+    const personalState = wall.states[personalId];
+    const holderIsPerson =
+      wall.states[other.id]?.holder != null &&
+      wall.states[other.id]?.holder === wall.person.name;
     pairs.push({
       key: recordPairKey(other),
       label: other.title.replace(/\s*\(anyone\)\s*$/i, ""),
-      mine: null,
+      mine: personalState
+        ? { ...other, id: personalId, title: other.title }
+        : holderIsPerson
+          ? other
+          : null,
       anyone: other,
     });
   }
@@ -159,14 +168,19 @@ export function compactShelves(
     const focus = next ?? earned[earned.length - 1] ?? sorted[0]!;
     const focusState = awardState(focus, states);
     const ladder = row.group ? findLadderByCollectionKey(row.group) : null;
+    const weekly = ladder?.period === "week" || Boolean(focus.thresholdLabel?.includes("week"));
+    const lastWeekPeriod =
+      row.group === "signed|week|intake" ||
+      row.group === "five-star-reviews|week|team" ||
+      row.group === "lit-completed|week|attorney";
     return {
       group: row.group,
-      title: ladder?.title ?? row.title,
+      title:
+        row.group === "lit-completed|week|attorney"
+          ? "Lit events completed · weekly"
+          : (ladder?.title ?? row.title),
       noun: focus.metricNoun ?? ladder?.metricNoun ?? "items",
-      period:
-        ladder?.period === "week" || focus.thresholdLabel?.includes("week")
-          ? "this week"
-          : "this month",
+      period: weekly ? (lastWeekPeriod ? "last week" : "this week") : "this month",
       current: focusState.current ?? 0,
       earned,
       next,
@@ -353,7 +367,22 @@ export function careMeasureRows(care: AwardDef[]): CareMeasureRow[] {
     rows.push({ key: award.id, label: award.title, today: award, week: null });
   }
 
-  return rows;
+  // Multi-role staff can have the same care measure twice. Keep one row per label.
+  const byLabel = new Map<string, CareMeasureRow>();
+  for (const row of rows) {
+    const existing = byLabel.get(row.label);
+    if (!existing) {
+      byLabel.set(row.label, row);
+      continue;
+    }
+    byLabel.set(row.label, {
+      key: existing.key,
+      label: row.label,
+      today: existing.today ?? row.today,
+      week: existing.week ?? row.week,
+    });
+  }
+  return [...byLabel.values()];
 }
 
 export function wallSections(wall: TrophyWall) {
@@ -364,7 +393,14 @@ export function wallSections(wall: TrophyWall) {
   const personalStreaks = source.filter((award) => award.scope !== "team" && award.kind === "streak");
   const care = awardsByKind(source, "care");
   const streakRows = wallVisibleStreaks(personalStreaks, wall.states);
-  const shelves = compactShelves(ladderUnlocks, wall.states);
+  const weeklyAttorneyUnlocks = ladderUnlocks.filter(
+    (award) => award.collectionKey === "lit-completed|week|attorney",
+  );
+  const monthlyLadderUnlocks = ladderUnlocks.filter(
+    (award) => award.collectionKey !== "lit-completed|week|attorney",
+  );
+  const shelves = compactShelves(monthlyLadderUnlocks, wall.states);
+  const weeklyShelves = compactShelves(weeklyAttorneyUnlocks, wall.states);
   const teamLadderUnlocks = awardsByKind(source, "unlock").filter(
     (award) => award.scope === "team" && typeof award.unlockTarget === "number",
   );
@@ -380,6 +416,7 @@ export function wallSections(wall: TrophyWall) {
     inactiveStreaks: wallInactiveStreaks(personalStreaks, wall.states),
     unlockRows: unlockTierRows(ladderUnlocks),
     shelves,
+    weeklyShelves,
     specials: specialUnlocks(personalUnlocks),
     teamSpecials: specialUnlocks(source.filter((award) => award.scope === "team")),
     featured: pickFeaturedTrophy(ladderUnlocks, wall.states),
