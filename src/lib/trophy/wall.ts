@@ -1,6 +1,6 @@
 import { shiftWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
 import { evaluate, type Fact, type Sticker } from "./achievements";
-import { definitionsFor, type Definition, type Metric, type Period, type Role } from "./catalog";
+import { definitionsFor, supportsPhones, type Definition, type Metric, type Period, type Role } from "./catalog";
 import { type WeeklyWinnersWeek } from "./weekly-winners";
 
 export type TrophyPerson = { id: string; name: string; roles: Role[] };
@@ -11,6 +11,11 @@ export type Week = {
   goals?: Partial<Record<Metric, number>>;
   eligible?: boolean;
   attorney?: Partial<Record<Metric, number>>;
+  /** No assigned shifts is different from an unavailable report. */
+  offDuty?: boolean;
+  noClients?: boolean;
+  provisional?: boolean;
+  roles?: Role[];
 };
 
 export type CollectionInput = {
@@ -36,6 +41,14 @@ export type TrophyWall = {
   score?: number;
   quarter: Fact;
   historySince: string;
+  refreshedAt?: string;
+  review?: {
+    week: string;
+    stage: "review" | "publishing" | "waiting";
+    personal: Week["values"];
+    firm: Week["values"];
+    care?: ClientCare;
+  };
 };
 
 export function reportingStart(date: string, period: Period) {
@@ -55,23 +68,25 @@ export function groupWeeks(weeks: Fact[], period: Period, perfect: boolean, curr
     groups.set(key, group);
   }
   return Array.from(groups, ([start, group]) => {
-    const open = start === reportingStart(currentWeek, period);
+    const open = start === reportingStart(currentWeek, period) || group.some((w) => w.open);
     const eligible = group.filter((w) => w.eligible !== false);
     const closed = eligible.filter((w) => !w.open);
     const first = weekStartMondayCt(new Date(start + "T12:00:00Z"));
     const monday = first < start ? shiftWeekStart(first, 1) : first;
-    const incomplete = group[0].start !== monday || (perfect ? closed : eligible).some((w) => w.value == null);
+    const incomplete = group[0].start !== monday || closed.some((w) => w.value == null);
     if (!eligible.length || incomplete) return { start, open };
     if (perfect) {
       let future = 0;
-      if (open) {
+      if (start === reportingStart(currentWeek, period)) {
         for (let w = shiftWeekStart(currentWeek, 1); reportingStart(w, period) === start; w = shiftWeekStart(w, 1)) future++;
       }
       const value = closed.filter((w) => w.value! > 1).length;
       const note = value < closed.length ? "A completed week missed the goal." : open ? "Finalized after the period closes." : undefined;
       return { start, value, goal: eligible.length + future, open, note };
     }
-    return { start, open, value: eligible.reduce((n, w) => n + w.value!, 0) };
+    const confirmed = closed.reduce((n, w) => n + w.value!, 0);
+    const value = eligible.every((w) => w.value != null) ? eligible.reduce((n, w) => n + w.value!, 0) : undefined;
+    return { start, open, value, confirmed };
   });
 }
 
@@ -79,8 +94,13 @@ function weeklyFacts(def: Definition, weeks: Week[], current: string): Fact[] {
   return weeks.map((week) => {
     const source = def.roles.length === 1 && def.roles[0] === "attorney" && week.attorney ? week.attorney : week.values;
     return {
-      start: week.start, open: week.start === current, eligible: week.eligible,
-      value: source[def.metric], goal: week.goals?.[def.metric],
+      start: week.start, open: week.start === current || !!week.provisional,
+      eligible: (def.metric === "coverage" && week.offDuty) ||
+        ((def.metric === "contact" || def.metric === "sentiment") && week.noClients) ? false : week.eligible,
+      value: source[def.metric],
+      goal: def.metric === "signed" && def.kind === "streak" && week.roles
+        ? (week.goals?.signed ?? (week.roles.includes("intake") ? 5 : 1)) : week.goals?.[def.metric],
+      note: def.metric === "coverage" && week.offDuty ? "No assigned days" : undefined,
     };
   });
 }
@@ -101,8 +121,12 @@ function titleFacts(def: Definition, personId: string, winners: WeeklyWinnersWee
 function roleHighs(def: Definition, input: CollectionInput) {
   const highs = new Map<string, Fact>();
   for (const peer of input.people ?? []) {
-    if (!def.compareRole || !peer.roles.includes(def.compareRole)) continue;
-    const weeks = input.peers?.get(peer.id) ?? [];
+    if (!def.compareRole) continue;
+    const weeks = (input.peers?.get(peer.id) ?? []).filter((week) => {
+      const roles = week.roles ?? peer.roles;
+      if (def.metric === "signed") return supportsPhones(roles) || (week.values.signed ?? 0) > 0;
+      return def.metric === "calls" || def.metric === "texts" ? supportsPhones(roles) : roles.includes(def.compareRole!);
+    });
     for (const fact of weeklyFacts(def, weeks, input.currentWeek)) {
       if (fact.open || fact.eligible === false || fact.value == null || fact.value <= 0) continue;
       const best = highs.get(fact.start);
@@ -114,7 +138,12 @@ function roleHighs(def: Definition, input: CollectionInput) {
 }
 
 export function collection(input: CollectionInput): Sticker[] {
-  return definitionsFor(input.person?.roles ?? ["firm"]).map((def) => {
+  const signer = input.weeks.some((w) => (w.values.signed ?? 0) > 0);
+  const available = definitionsFor(input.person?.roles ?? ["firm"], signer);
+  const activeIds = new Set(available.map((d) => d.id));
+  const previous = input.person ? definitionsFor([...new Set(input.weeks.flatMap((w) => w.roles ?? []))])
+    .filter((d) => !activeIds.has(d.id)) : [];
+  return [...available, ...previous].map((def) => {
     if (def.kind === "champion" || def.rule === "manual") {
       return evaluate(def, titleFacts(def, input.person!.id, input.winners ?? []));
     }
@@ -123,6 +152,11 @@ export function collection(input: CollectionInput): Sticker[] {
     const weeks = weeklyFacts(def, input.weeks, input.currentWeek);
     const facts = def.period === "week" ? weeks : groupWeeks(weeks, def.period, def.rule === "perfect", input.currentWeek);
     return evaluate(def, facts, def.compareRole ? roleHighs(def, input) : []);
+  }).flatMap((item) => {
+    if (activeIds.has(item.def.id)) return [item];
+    // Earned awards stay in the collection after a role change. Do not advertise retired goals.
+    if (!item.history.length) return [];
+    return [{ ...item, active: false, progress: "Previous role", remaining: undefined, next: undefined, target: undefined }];
   });
 }
 

@@ -1,9 +1,9 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { pages } from "./paging";
 import { decodeReview, encodeReview } from "./reviews";
-import { chicagoTodayYmd, weekEndFromStart, weekStartMondayCt } from "@/lib/performance/weeks";
+import { chicagoTodayYmd, shiftWeekStart, weekEndFromStart, weekStartMondayCt } from "@/lib/performance/weeks";
 
-function requireAdmin() {
+export function trophyDb() {
   const admin = createSupabaseAdminClient();
   if (!admin) throw new Error("Service role required for trophy awards.");
   return admin;
@@ -50,14 +50,8 @@ export type TrophyQuoWeekFact = {
   source?: string;
 };
 
-export type TrophyIntakeWeekFact = {
-  weekStart: string;
-  contactId: string;
-  signedCases: number;
-};
-
 export async function getSpotlightForWeek(weekStart: string): Promise<TrophySpotlight | null> {
-  const admin = requireAdmin();
+  const admin = trophyDb();
   const { data, error } = await admin
     .from("trophy_week_spotlights")
     .select("week_start, contact_id, note, assigned_at")
@@ -77,7 +71,7 @@ export async function listSpotlightsSince(
   weekStartFrom: string,
   weekStartTo?: string,
 ): Promise<TrophySpotlight[]> {
-  const admin = requireAdmin();
+  const admin = trophyDb();
   let query = admin
     .from("trophy_week_spotlights")
     .select("week_start, contact_id, note, assigned_at")
@@ -99,7 +93,7 @@ export async function upsertSpotlight(input: {
   note?: string | null;
   assignedBy?: string | null;
 }) {
-  const admin = requireAdmin();
+  const admin = trophyDb();
   const { error } = await admin.from("trophy_week_spotlights").upsert(
     {
       week_start: input.weekStart,
@@ -115,17 +109,17 @@ export async function upsertSpotlight(input: {
 }
 
 export async function clearSpotlight(weekStart: string) {
-  const admin = requireAdmin();
+  const admin = trophyDb();
   const { error } = await admin.from("trophy_week_spotlights").delete().eq("week_start", weekStart);
   if (error) throw new Error(error.message);
 }
 
-export async function listFiveStarReviewsSince(weekStartFrom: string): Promise<TrophyFiveStarReview[]> {
-  const admin = requireAdmin();
+export async function listFiveStarReviewsSince(weekStartFrom: string, through = "9999-12-31"): Promise<TrophyFiveStarReview[]> {
+  const admin = trophyDb();
   const data = await pages((from, to) => admin
     .from("trophy_five_star_reviews")
     .select("id, week_start, case_id, case_number, client_name_snapshot, reviewed_on, note, assigned_at")
-    .gte("week_start", weekStartFrom)
+    .gte("week_start", weekStartFrom).lte("week_start", through)
     .order("week_start", { ascending: false })
     .order("assigned_at", { ascending: false }).order("id").range(from, to));
   return (data ?? []).map((row) => ({
@@ -153,7 +147,7 @@ export async function saveFiveStarReview(input: {
   note?: string | null;
   assignedBy?: string | null;
 }) {
-  const admin = requireAdmin();
+  const admin = trophyDb();
   const values = {
     week_start: input.weekStart,
     case_id: input.caseId ?? null,
@@ -173,13 +167,13 @@ export async function saveFiveStarReview(input: {
 }
 
 export async function deleteFiveStarReview(id: string) {
-  const admin = requireAdmin();
+  const admin = trophyDb();
   const { error } = await admin.from("trophy_five_star_reviews").delete().eq("id", id);
   if (error) throw new Error(error.message);
 }
 
 export async function listHygieneSnapshotsSince(weekStartFrom: string): Promise<TrophyHygieneSnapshot[]> {
-  const admin = requireAdmin();
+  const admin = trophyDb();
   const data = await pages((from, to) => admin.from("trophy_hygiene_week_snapshots")
     .select("week_start, contact_id, no_over_30, no_negative_sentiment, no_needs_response, over_30_count, negative_count, needs_response_count, frozen_at")
     .gte("week_start", weekStartFrom).order("week_start").order("contact_id").range(from, to));
@@ -198,31 +192,11 @@ export async function listHygieneSnapshotsSince(weekStartFrom: string): Promise<
     }));
 }
 
-export async function upsertHygieneSnapshots(rows: TrophyHygieneSnapshot[]) {
-  if (!rows.length) return;
-  const admin = requireAdmin();
-  const { error } = await admin.from("trophy_hygiene_week_snapshots").upsert(
-    rows.map((row) => ({
-      week_start: row.weekStart,
-      contact_id: row.contactId,
-      no_over_30: row.noOver30,
-      no_negative_sentiment: row.noNegativeSentiment,
-      no_needs_response: row.noNeedsResponse,
-      over_30_count: row.over30Count,
-      negative_count: row.negativeCount,
-      needs_response_count: row.needsResponseCount,
-      frozen_at: new Date().toISOString(),
-    })),
-    { onConflict: "week_start,contact_id" },
-  );
-  if (error) throw new Error(error.message);
-}
-
 export async function listQuoWeekFactsSince(
   weekStartFrom: string,
   weekStartTo?: string,
 ): Promise<TrophyQuoWeekFact[]> {
-  const admin = requireAdmin();
+  const admin = trophyDb();
   let query = admin
     .from("trophy_quo_week_facts")
     .select("week_start, contact_id, calls_answered, texts_sent, days_available_missed_over_5, source")
@@ -240,63 +214,7 @@ export async function listQuoWeekFactsSince(
   }));
 }
 
-export async function upsertQuoWeekFacts(rows: TrophyQuoWeekFact[]) {
-  if (!rows.length) return;
-  const admin = requireAdmin();
-  // Never overwrite provider-qualified coverage with the local missed-call approximation.
-  const dates = rows.map((row) => row.weekStart).sort();
-  const existing = await listQuoWeekFactsSince(dates[0], dates.at(-1));
-  const reported = new Set(existing.filter((row) => row.source === "quo-reporting")
-    .map((row) => row.weekStart + ":" + row.contactId));
-  const local = rows.filter((row) => !reported.has(row.weekStart + ":" + row.contactId));
-  if (!local.length) return;
-  const { error } = await admin.from("trophy_quo_week_facts").upsert(
-    local.map((row) => ({
-      week_start: row.weekStart,
-      contact_id: row.contactId,
-      calls_answered: row.callsAnswered,
-      texts_sent: row.textsSent,
-      days_available_missed_over_5: row.daysAvailableMissedOver5,
-      source: "case-tracker",
-      updated_at: new Date().toISOString(),
-    })),
-    { onConflict: "week_start,contact_id" },
-  );
-  if (error) throw new Error(error.message);
-}
-
-export async function listIntakeWeekFactsSince(weekStartFrom: string): Promise<TrophyIntakeWeekFact[]> {
-  const admin = requireAdmin();
-  const data = await pages((from, to) => admin.from("trophy_intake_week_facts")
-    .select("week_start, contact_id, signed_cases")
-    .gte("week_start", weekStartFrom).order("week_start").order("contact_id").range(from, to));
-  return data.map((row) => ({
-    weekStart: String(row.week_start).slice(0, 10),
-    contactId: String(row.contact_id),
-    signedCases: Number(row.signed_cases) || 0,
-  }));
-}
-
-export async function upsertIntakeWeekFacts(rows: TrophyIntakeWeekFact[]) {
-  if (!rows.length) return;
-  const admin = requireAdmin();
-  const { error } = await admin.from("trophy_intake_week_facts").upsert(
-    rows.map((row) => ({
-      week_start: row.weekStart,
-      contact_id: row.contactId,
-      signed_cases: row.signedCases,
-      source: "intake-manager",
-      updated_at: new Date().toISOString(),
-    })),
-    { onConflict: "week_start,contact_id" },
-  );
-  if (error) throw new Error(error.message);
-}
-
 export function defaultAwardWeekStart(date = new Date()) {
-  // Assignments are for the week being celebrated: last closed week by default.
-  const current = weekStartMondayCt(date);
-  const [y, m, d] = current.split("-").map(Number);
-  const prior = new Date(Date.UTC(y, m - 1, d - 7));
-  return `${prior.getUTCFullYear()}-${String(prior.getUTCMonth() + 1).padStart(2, "0")}-${String(prior.getUTCDate()).padStart(2, "0")}`;
+  // Leadership can enter awards for the review week before publication.
+  return shiftWeekStart(weekStartMondayCt(date), -1);
 }

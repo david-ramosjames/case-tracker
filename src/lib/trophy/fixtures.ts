@@ -34,7 +34,8 @@ function sampleWeeks(person: TrophyPerson): Week[] {
         lit_completed_combined: open ? 4 : back === 8 ? 1 : 4,
         settlement: open ? 1 : back === 5 ? 0 : 1,
         disbursement: open ? 0 : back === 4 ? 0 : 2,
-        signed: open ? 4 : back === 5 ? 0 : 7,
+        signed: person.roles.some((r) => r === "legal_assistant" || r === "intake")
+          ? (open ? 4 : back === 5 ? 0 : 7) : undefined,
         reviews: open ? 1 : back % 3 === 0 ? 0 : back % 2 === 0 ? 2 : 1,
         coverage: back === 9 ? 1 : 0,
         contact: back === 2 ? 1 : 0,
@@ -45,7 +46,7 @@ function sampleWeeks(person: TrophyPerson): Week[] {
   });
 }
 
-export function trophyFixture(id: string) {
+export function trophyFixture(id: string, review = false) {
   const person = people.find((p) => p.id === id) ?? people[0];
   const weeksByPerson = new Map(people.map((p) => [p.id, sampleWeeks(p)]));
   const bagsByPerson = new Map<string, WeekMetricBag[]>();
@@ -55,7 +56,7 @@ export function trophyFixture(id: string) {
     bagsByPerson.set(p.id, weeks.map(({ start, values }) => ({
       weekStart: start, ...values, overall: values.overall ?? null,
     })));
-    if (p.roles.includes("legal_assistant")) {
+    if (p.roles.includes("legal_assistant") || p.roles.includes("intake")) {
       for (const week of weeks) quoFacts.push({
         weekStart: week.start, contactId: p.id,
         callsAnswered: week.values.calls!, textsSent: week.values.texts!,
@@ -78,9 +79,14 @@ export function trophyFixture(id: string) {
       discovery_responses: 9, lit_event_scheduled: 14,
     },
   }));
-  return buildTrophyWall({
-    viewerId: person.id, selectable: people, person, people, currentWeek, weeksByPerson, winners, firmWeeks,
-    care: id === "intake" ? undefined : { assigned: id === "new" ? 0 : 28, contact: 0, sentiment: 0, responses: 2 },
+  const pending = starts.at(-2)!;
+  if (review) {
+    for (const weeks of weeksByPerson.values()) weeks.at(-2)!.provisional = true;
+    winners.shift();
+  }
+  const wall = buildTrophyWall({
+    viewerId: person.id, selectable: people, person, people, currentWeek, weeksByPerson, winners, firmWeeks: firmWeeks.map((w) => ({ ...w, provisional: review && w.start === pending })),
+    care: person.roles.every((r) => r === "intake") ? undefined : { assigned: id === "new" ? 0 : 28, contact: 0, sentiment: 0, responses: 2 },
     signedMonths: [
       { start: "2026-09-01", value: 51 }, { start: "2026-10-01", value: 47 },
       { start: "2026-11-01", open: true, value: 38 },
@@ -91,4 +97,10 @@ export function trophyFixture(id: string) {
       { start: "2026-10-01", open: true, value: 957624.50, goal: 1200000 },
     ],
   });
+  if (review) wall.review = {
+    week: pending, stage: "review", personal: weeksByPerson.get(person.id)!.at(-2)!.values,
+    firm: firmWeeks.at(-2)!.values, care: wall.care && { ...wall.care, responses: 1,
+      sentiment: person.roles.some((r) => r === "attorney" || r === "paralegal") ? 0 : undefined },
+  };
+  return wall;
 }

@@ -1,248 +1,137 @@
 import { Client } from "pg";
-import { loadCaseContactMaps, type ContactCase } from "@/lib/client-contact/case-phones";
-import { isActiveCase } from "@/lib/case-status";
-import { cleanCaseNumber } from "@/lib/csv/parse";
-import { shiftWeekStart, weekEndFromStart, weekStartMondayCt } from "@/lib/performance/weeks";
-import { normalizePhoneForComparison } from "@/lib/quo/phone";
-import { upsertQuoWeekFacts, type TrophyQuoWeekFact } from "@/lib/trophy/repository";
-import { type CaseRecord } from "@/lib/types";
+import { chicagoWallTimeToUtcDate, shiftWeekStart } from "@/lib/performance/weeks";
+import { supportsPhones } from "./catalog";
+import { uniqueContact, type StaffContact } from "./staff";
+import type { TrophyPerson } from "./wall";
 
-type LedgerCall = {
-  direction: string | null;
-  status: string | null;
-  created_at: Date | string | null;
-  participants: {
-    to?: string | null;
-    from?: string | null;
-    external?: unknown;
-    workspace?: unknown;
-  } | null;
-  payload_json: {
-    data?: {
-      object?: {
-        from?: string;
-        to?: string | string[];
-        participants?: string[];
-        contactIds?: string[];
-      };
-    };
-  } | null;
+export type DailyCoverage = {
+  eventCount: number;
+  byUser: { slackUserId: string; onDuty: boolean; count: number }[];
 };
 
-type LedgerMessage = {
-  direction: string | null;
-  status: string | null;
-  created_at: Date | string | null;
-  payload_json: {
-    data?: {
-      object?: {
-        from?: string;
-        to?: string | string[];
-        contactIds?: string[];
-        direction?: string;
-      };
-    };
-  } | null;
-};
-
-type FactBag = {
-  callsAnswered: number;
-  textsSent: number;
-  missedByDay: Map<string, number>;
-};
-
-function isUuid(value: string | null | undefined) {
-  return Boolean(value && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value));
-}
-
-function iso(value: Date | string | null | undefined) {
-  if (!value) return null;
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
-}
-
-function listPhones(...values: unknown[]) {
-  const phones = new Set<string>();
-  for (const value of values) {
-    if (!value) continue;
-    if (typeof value === "string") {
-      const phone = normalizePhoneForComparison(value);
-      if (phone) phones.add(phone);
-      continue;
-    }
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        if (typeof item !== "string") continue;
-        const phone = normalizePhoneForComparison(item);
-        if (phone) phones.add(phone);
-      }
-    }
+export function coverageFor(days: (DailyCoverage | null)[], slackId?: string | null) {
+  if (!slackId || !days.length || days.some((day) => !day)) return {};
+  let assigned = 0;
+  let over = 0;
+  for (const day of days) {
+    const rows = day!.byUser.filter((row) => row.slackUserId === slackId && row.onDuty === true);
+    if (!rows.length) continue;
+    if (rows.length !== 1 || !Number.isInteger(rows[0].count) || rows[0].count < 0) return {};
+    assigned++;
+    if (rows[0].count > 5) over++;
   }
-  return [...phones];
+  // If there were no duty snapshots at all, the report cannot prove anyone had a clean shift.
+  if (!assigned) return days.some((d) => d?.byUser.some((row) => row.onDuty)) ? { offDuty: true } : {};
+  return { coverage: over };
 }
 
-function matchesFor(
-  maps: Awaited<ReturnType<typeof loadCaseContactMaps>>,
-  openCases: Set<string>,
-  phones: string[],
-  contactIds: string[],
-) {
-  const found = new Map<string, ContactCase>();
-  for (const phone of phones) {
-    for (const match of maps.byPhone.get(phone) ?? []) {
-      if (openCases.has(match.caseNumber)) found.set(match.caseNumber, match);
-    }
+export function completedDays(week: string, today: string) {
+  const windows: { start: Date; end: Date }[] = [];
+  for (let i = 0; i < 7; i++) {
+    const day = new Date(Date.parse(week) + i * 86400000).toISOString().slice(0, 10);
+    if (day >= today) break;
+    const tomorrow = new Date(Date.parse(day) + 86400000).toISOString().slice(0, 10);
+    windows.push({ start: chicagoWallTimeToUtcDate(day, 0), end: chicagoWallTimeToUtcDate(tomorrow, 0) });
   }
-  for (const contactId of contactIds) {
-    for (const match of maps.byQuoContactId.get(contactId) ?? []) {
-      if (openCases.has(match.caseNumber)) found.set(match.caseNumber, match);
-    }
-  }
-  return [...found.values()];
+  return windows;
 }
 
-function assigneeForCases(matches: ContactCase[], assigneeByCase: Map<string, string>) {
-  const assignees = [...new Set(matches.map((match) => assigneeByCase.get(match.caseNumber)).filter(Boolean))];
-  return assignees.length === 1 ? assignees[0]! : null;
-}
-
-function bagFor(tallies: Map<string, FactBag>, weekStart: string, contactId: string) {
-  const key = `${weekStart}:${contactId}`;
-  const current = tallies.get(key) ?? { callsAnswered: 0, textsSent: 0, missedByDay: new Map<string, number>() };
-  tallies.set(key, current);
-  return current;
-}
-
-/**
- * Build weekly Quo trophy facts by matching Quo contact ids / phones back to cases,
- * then crediting the current legal assistant on that case (fallback: paralegal).
- */
-export async function syncQuoWeekFactsFromReporting(input: {
-  records: CaseRecord[];
-  weeksBack?: number;
-}) {
-  const connectionString = process.env.REPORTING_DATABASE_URL?.trim();
-  if (!connectionString) return { synced: 0, reason: "no_reporting_database_url" as const };
-
-  const weeksBack = input.weeksBack ?? 26;
-  const current = weekStartMondayCt();
-  const oldest = shiftWeekStart(current, -(weeksBack - 1));
-  const newestEnd = weekEndFromStart(current);
-  const local = /@(localhost|127\.0\.0\.1)[:/]/.test(connectionString);
-  const client = new Client({
-    connectionString,
-    ssl: local ? false : { rejectUnauthorized: false },
+// Same morning window, source, duty roster and per-user count as Quo Reporting.
+// Partial "today so far" emails overlap and are never summed.
+export async function availabilityReport(start: Date, end: Date): Promise<DailyCoverage | null> {
+  const base = process.env.QUO_ROUTER_URL?.replace(/\/+$/, "");
+  const token = process.env.QUO_ROUTER_REPORT_TOKEN;
+  const firm = process.env.QUO_ROUTER_FIRM_ID || "ramosjames";
+  if (!base || !token) return null;
+  const url = new URL(base + "/api/reports/" + encodeURIComponent(firm) + "/availability-misses");
+  url.searchParams.set("createdAfter", start.toISOString());
+  url.searchParams.set("createdBefore", end.toISOString());
+  const res = await fetch(url, {
+    headers: { Authorization: "Bearer " + token }, cache: "no-store", signal: AbortSignal.timeout(10000),
   });
+  if (!res.ok) return null;
+  const data = await res.json();
+  if (data?.firmId !== firm || !Number.isInteger(data.eventCount) || !Array.isArray(data.byUser)) return null;
+  return { eventCount: data.eventCount, byUser: data.byUser };
+}
 
-  const activeRecords = input.records.filter(isActiveCase);
-  const assigneeByCase = new Map<string, string>();
-  for (const record of activeRecords) {
-    const caseNumber = cleanCaseNumber(record.shared.caseNumber);
-    const assignee = record.shared.legalAssistantId || record.shared.paralegalId || "";
-    if (caseNumber && isUuid(assignee)) assigneeByCase.set(caseNumber, assignee);
+type QuoUser = { id: string; firstName?: string; lastName?: string; name?: string; email?: string };
+export function mapAgents(users: QuoUser[], staff: StaffContact[]) {
+  const agents = new Map<string, string>();
+  for (const user of users) {
+    const name = [user.firstName, user.lastName].filter(Boolean).join(" ") || user.name;
+    const named = uniqueContact(staff, "name", name);
+    const email = uniqueContact(staff, "email", user.email);
+    if (named && email && named !== email) continue;
+    const contact = named || email;
+    if (contact && user.id) agents.set(user.id, contact);
   }
-  const openCases = new Set(assigneeByCase.keys());
-  const maps = await loadCaseContactMaps();
+  return agents;
+}
 
-  let calls: LedgerCall[] = [];
-  let messages: LedgerMessage[] = [];
+async function readAgents(staff: StaffContact[]) {
+  const apiKey = process.env.QUO_API_KEY;
+  if (!apiKey) throw new Error("Missing Quo API configuration.");
+  const users: QuoUser[] = [];
+  let next: string | null = null;
+  do {
+    const url = new URL("https://api.quo.com/v1/users");
+    url.searchParams.set("maxResults", "50");
+    if (next) url.searchParams.set("pageToken", next);
+    const res = await fetch(url, { headers: { Authorization: apiKey }, signal: AbortSignal.timeout(10000), cache: "no-store" });
+    if (!res.ok) throw new Error("Quo user directory unavailable.");
+    const result = await res.json();
+    users.push(...result.data);
+    next = result.nextPageToken ?? null;
+    if (users.length > 5000) throw new Error("Unexpected Quo directory size.");
+  } while (next);
+  return mapAgents(users, staff);
+}
+
+// Credit the person answering or sending, even when the caller has no existing case.
+async function readCounts(staff: StaffContact[], week: string) {
+  const connectionString = process.env.REPORTING_DATABASE_URL;
+  if (!connectionString) throw new Error("Missing reporting connection.");
+  const agents = await readAgents(staff);
+  const db = new Client({ connectionString, connectionTimeoutMillis: 8000, statement_timeout: 20000,
+    ssl: /@(localhost|127\.0\.0\.1)[:/]/.test(connectionString) ? false : { rejectUnauthorized: false } });
+  const firm = process.env.QUO_ROUTER_FIRM_ID || "ramosjames";
+  const args = [chicagoWallTimeToUtcDate(week, 0), chicagoWallTimeToUtcDate(shiftWeekStart(week, 1), 0), firm,
+    (process.env.TROPHY_EXCLUDE_INCOMING_LINES ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean)];
   try {
-    await client.connect();
-    const [callResult, messageResult] = await Promise.all([
-      client.query(
-        `select direction, status, created_at, participants, payload_json
-         from quo_calls
-         where coalesce(created_at, updated_at) >= $1
-         order by created_at asc nulls last`,
-        [`${oldest}T00:00:00Z`],
-      ),
-      client.query(
-        `select direction, status, created_at, payload_json
-         from quo_messages
-         where coalesce(created_at, updated_at) >= $1
-         order by created_at asc nulls last`,
-        [`${oldest}T00:00:00Z`],
-      ),
-    ]);
-    calls = callResult.rows as LedgerCall[];
-    messages = messageResult.rows as LedgerMessage[];
-  } catch (error) {
-    console.warn("[trophy] quo facts sync skipped", error instanceof Error ? error.message : error);
-    return { synced: 0, reason: "query_failed" as const };
-  } finally {
-    await client.end().catch(() => undefined);
-  }
-
-  const tallies = new Map<string, FactBag>();
-
-  for (const row of calls) {
-    const createdAt = iso(row.created_at);
-    if (!createdAt) continue;
-    const day = createdAt.slice(0, 10);
-    if (day < oldest || day > newestEnd) continue;
-    const object = row.payload_json?.data?.object;
-    const phones = listPhones(
-      row.participants?.from,
-      row.participants?.to,
-      row.participants?.external,
-      row.participants?.workspace,
-      object?.from,
-      object?.to,
-      object?.participants,
-    );
-    const contactIds = (object?.contactIds ?? []).map((id) => String(id).trim()).filter(Boolean);
-    const matches = matchesFor(maps, openCases, phones, contactIds);
-    const contactId = assigneeForCases(matches, assigneeByCase);
-    if (!contactId) continue;
-    const direction = String(row.direction ?? "").toLowerCase();
-    const status = String(row.status ?? "").toLowerCase();
-    const weekStart = weekStartMondayCt(new Date(createdAt));
-    const bag = bagFor(tallies, weekStart, contactId);
-    if (direction === "incoming" && status === "completed") {
-      bag.callsAnswered += 1;
-    } else if (direction === "incoming" && (status === "missed" || status === "no-answer")) {
-      bag.missedByDay.set(day, (bag.missedByDay.get(day) ?? 0) + 1);
+    await db.connect();
+    const result = await db.query<{ actor: string; calls: number; texts: number }>(`
+      select answered_by as actor, count(*)::int as calls, 0 as texts
+      from quo_calls where created_at >= $1 and created_at < $2 and coalesce(firm_id, 'ramosjames') = $3
+        and direction in ('incoming','inbound') and status in ('completed','answered')
+        and answered_by is not null and not coalesce(ai_handled, false)
+        and not (lower(trim(coalesce(line_name, ''))) = any($4::text[])) group by answered_by
+      union all
+      select user_id, 0, count(*)::int from quo_messages
+      where created_at >= $1 and created_at < $2 and coalesce(firm_id, 'ramosjames') = $3
+        and direction in ('outgoing','outbound') and user_id is not null group by user_id`, args);
+    const totals = new Map<string, { calls: number; texts: number }>();
+    if (!result.rows.length) return totals;
+    for (const id of agents.values()) totals.set(id, { calls: 0, texts: 0 });
+    for (const row of result.rows) {
+      const agent = agents.get(row.actor);
+      const counts = agent && totals.get(agent);
+      if (counts) { counts.calls += row.calls; counts.texts += row.texts; }
     }
+    return totals;
+  } finally { await db.end().catch(() => undefined); }
+}
+
+export async function phoneWeek(staff: StaffContact[], people: TrophyPerson[], week: string, today: string) {
+  const [days, counts] = await Promise.all([
+    Promise.all(completedDays(week, today).map(({ start, end }) => availabilityReport(start, end).catch(() => null))),
+    readCounts(staff, week).catch(() => null),
+  ]);
+  const rows = new Map<string, { calls?: number; texts?: number; offDuty?: boolean; coverage?: number }>();
+  for (const person of people.filter((p) => supportsPhones(p.roles))) {
+    const slackId = staff.find((s) => s.id === person.id)?.slackUserId;
+    const unique = uniqueContact(staff, "slackUserId", slackId) === person.id;
+    rows.set(person.id, { ...counts?.get(person.id), ...coverageFor(days, unique ? slackId : null) });
   }
-
-  for (const row of messages) {
-    const createdAt = iso(row.created_at);
-    if (!createdAt) continue;
-    const day = createdAt.slice(0, 10);
-    if (day < oldest || day > newestEnd) continue;
-    const object = row.payload_json?.data?.object;
-    const phones = listPhones(object?.from, object?.to);
-    const contactIds = (object?.contactIds ?? []).map((id) => String(id).trim()).filter(Boolean);
-    const matches = matchesFor(maps, openCases, phones, contactIds);
-    const contactId = assigneeForCases(matches, assigneeByCase);
-    if (!contactId) continue;
-    const direction = String(row.direction || object?.direction || "").toLowerCase();
-    if (direction !== "outgoing") continue;
-    const status = String(row.status ?? "").toLowerCase();
-    if (status && ["failed", "undelivered"].includes(status)) continue;
-    const weekStart = weekStartMondayCt(new Date(createdAt));
-    const bag = bagFor(tallies, weekStart, contactId);
-    bag.textsSent += 1;
-  }
-
-  const facts: TrophyQuoWeekFact[] = [...tallies.entries()].map(([key, bag]) => {
-    const [weekStart, contactId] = key.split(":");
-    return {
-      weekStart: weekStart!,
-      contactId: contactId!,
-      callsAnswered: bag.callsAnswered,
-      textsSent: bag.textsSent,
-      daysAvailableMissedOver5: [...bag.missedByDay.values()].filter((count) => count > 5).length,
-    };
-  });
-
-  try {
-    await upsertQuoWeekFacts(facts);
-  } catch (error) {
-    console.warn("[trophy] quo facts upsert skipped", error instanceof Error ? error.message : error);
-    return { synced: 0, reason: "upsert_failed" as const };
-  }
-
-  return { synced: facts.length, reason: "ok" as const };
+  return { rows, missingDays: days.filter((d) => !d).length, countsMissing: !counts?.size };
 }

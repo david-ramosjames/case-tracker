@@ -1,9 +1,9 @@
 "use client";
 
-import { ChevronDown, ChevronRight, Flame, Sparkles, Target, X } from "lucide-react";
+import { Clock3, ChevronDown, ChevronRight, Flame, Sparkles, Target, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
-import { CATEGORIES, type Filter } from "@/lib/trophy/catalog";
+import { CATEGORIES, METRICS, type Metric, type Filter } from "@/lib/trophy/catalog";
 import { displayValue, milestoneAfter, periodLabel, type Sticker } from "@/lib/trophy/achievements";
 import { formatPct, weekLabel } from "@/lib/trophy/compute";
 import type { TrophyWall } from "@/lib/trophy/wall";
@@ -144,10 +144,45 @@ function Service({ wall }: { wall: TrophyWall }) {
     <aside className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl border border-slate-200 bg-white/70 px-4 py-2.5 text-[13px]">
       <h2 className="font-extrabold">Client service <span className="ml-1 text-xs font-semibold text-slate-500">Live</span></h2>
       {care.assigned ? <>
-        <span>Over 30 days <b className="ml-1">{care.contact ?? "Unavailable"}</b></span>
+        <span>30+ days without contact <b className="ml-1">{care.contact ?? "Unavailable"}</b></span>
         {sentiment && <span>Negative sentiment <b className="ml-1">{care.sentiment ?? "Unavailable"}</b></span>}
         <span>Responses due <b className="ml-1">{care.responses ?? "Unavailable"}</b></span>
       </> : <span>No assigned clients</span>}
+    </aside>
+  );
+}
+
+function WeeklyReview({ wall, firm }: { wall: TrophyWall; firm: boolean }) {
+  const review = wall.review;
+  if (!review) return null;
+  const values = firm ? review.firm : review.personal;
+  const visible = new Set((firm ? wall.firm : wall.personal).map((s) => s.def.metric));
+  const metrics = (Object.keys(values) as Metric[]).filter((m) =>
+    m !== "contact" && m !== "sentiment" && visible.has(m) && values[m] != null);
+  const care = !firm && review.care;
+  const updating = review.stage === "review";
+  return (
+    <aside className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 text-amber-950" aria-label="Weekly review">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <h2 className="flex items-center gap-2 text-sm font-extrabold">
+          <Clock3 size={17} />{updating ? "Last week is under review" :
+            review.stage === "publishing" ? "Finalizing last week’s awards" : "Waiting for last week’s results"}
+        </h2>
+        <span className="text-xs font-semibold">{weekLabel(review.week)}</span>
+        <span className="text-xs font-semibold sm:ml-auto">{updating
+          ? "Corrections until noon Central · Awards at 12:05 PM" : "Awards appear after the results are verified."}</span>
+      </div>
+      {metrics.length > 0 && <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-2 border-t border-amber-200/80 pt-2">
+        {metrics.map((key) => <div key={key} className="flex items-baseline gap-1.5">
+          <dt className="text-xs">{key === "coverage" ? "Days over 5 misses" : METRICS[key]}</dt>
+          <dd className="font-extrabold tabular-nums">{displayValue(key, values[key]!)}</dd>
+        </div>)}
+      </dl>}
+      {care && care.assigned > 0 && <p className="mt-2 text-xs">
+        Monday service check · 30+ days <b>{care.contact ?? "Pending"}</b>
+        {care.sentiment != null && <> · Negative sentiment <b>{care.sentiment}</b></>}
+        {" · "}Responses due <b>{care.responses ?? "Pending"}</b>
+      </p>}
     </aside>
   );
 }
@@ -216,10 +251,11 @@ export function TrophyHome({ wall, firm, initialFilter }: { wall: TrophyWall; fi
   return (
     <div className="space-y-3.5 text-[#172344]">
       <TrophyBanner wall={wall} firm={firm} />
+      <WeeklyReview wall={wall} firm={firm} />
       {!items.length ? <div className={panel}>No eligible role is linked to this account. You can still view Firm Trophies.</div> : <>
-        <Celebrations items={items} owner={firm ? "firm" : wall.person.id} />
+        {(firm || wall.viewerId === wall.person.id) && <Celebrations items={items} owner={firm ? "firm" : wall.person.id} />}
         {firm ? <div className="grid gap-4 md:grid-cols-[1.3fr_1fr]">
-          <WeeklyWinnersPanel weeks={wall.winners} />
+          <WeeklyWinnersPanel key={wall.winners[0]?.weekStart} weeks={wall.winners} reviewing={!!wall.review} />
           <FeeGoal wall={wall} open={open} />
         </div> : <Highlights wall={wall} open={open} first={first} />}
         <div className="grid gap-4 md:grid-cols-2">
@@ -247,7 +283,10 @@ export function TrophyHome({ wall, firm, initialFilter }: { wall: TrophyWall; fi
           {filtered.length > 12 && <div className="mt-6 flex justify-center"><button type="button" aria-expanded={expanded} className={link + " bg-white px-5 py-3 shadow-sm"}
             onClick={() => setExpanded(!expanded)}>{expanded ? "Show fewer" : `Show all ${filtered.length} stickers`}<ChevronDown size={16} className={expanded ? "rotate-180" : ""} /></button></div>}
         </section>
-        {detail && <StickerDetail item={detail} close={() => open(null)} since={wall.historySince} />}
+        {wall.refreshedAt && <p className="text-right text-xs text-slate-500">Updated {new Date(wall.refreshedAt).toLocaleString("en-US", {
+          timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
+        })}</p>}
+        {detail && <StickerDetail item={items.find((s) => s.def.id === detail.def.id) ?? detail} close={() => open(null)} since={wall.historySince} />}
       </>}
     </div>
   );

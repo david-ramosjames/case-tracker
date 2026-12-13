@@ -1,3 +1,4 @@
+import { supportsPhones } from "./catalog";
 import { shiftWeekStart } from "@/lib/performance/weeks";
 import { formatPct, weekLabel, type WeekMetricBag } from "@/lib/trophy/compute";
 
@@ -48,7 +49,7 @@ export function buildWeeklyWinners(input: {
   people: PersonLite[];
   eligible?: (personId: string, week: string) => boolean;
   bagsByPerson: Map<string, WeekMetricBag[]>;
-  quoFacts: Array<{ weekStart: string; contactId: string; callsAnswered: number; textsSent: number }>;
+  quoFacts: Array<{ weekStart: string; contactId: string; callsAnswered?: number; textsSent?: number }>;
   spotlightsByWeek: Map<string, { contactId: string; name: string; note?: string | null }>;
   currentWeekStart: string;
   /** Explicit weeks to build, newest first. Overrides `weeks`. */
@@ -71,7 +72,8 @@ export function buildWeeklyWinners(input: {
     if (weekStart >= input.currentWeekStart) continue;
     function candidates(role: WinnerRole, metric: WinnerMetric) {
       return input.people.flatMap((person) => {
-        if (!person.roles.includes(role) || input.eligible?.(person.id, weekStart) === false) return [];
+        const competes = role === "legal_assistant" ? supportsPhones(person.roles) : person.roles.includes(role);
+        if (!competes || input.eligible?.(person.id, weekStart) === false) return [];
         const key = person.id + ":" + weekStart;
         const fact = phoneByWeek.get(key);
         const bag = cards.get(key + ":" + role) ?? cards.get(key + ":");
@@ -84,8 +86,8 @@ export function buildWeeklyWinners(input: {
       ranked({ key: "score-paralegal", title: "Top paralegal", metric: "score", roles: ["paralegal"] }, candidates("paralegal", "score")),
       ranked({ key: "score-attorney", title: "Top attorney", metric: "score", roles: ["attorney"] }, candidates("attorney", "score")),
       ranked({ key: "lit-paralegal", title: "Most litigation events scheduled by a paralegal", metric: "lit", roles: ["paralegal"] }, candidates("paralegal", "lit")),
-      ranked({ key: "calls", title: "Most calls answered", metric: "calls", roles: ["legal_assistant"] }, candidates("legal_assistant", "calls")),
-      ranked({ key: "texts", title: "Most texts sent", metric: "texts", roles: ["legal_assistant"] }, candidates("legal_assistant", "texts")),
+      ranked({ key: "calls", title: "Most calls answered", metric: "calls", roles: ["legal_assistant", "intake"] }, candidates("legal_assistant", "calls")),
+      ranked({ key: "texts", title: "Most texts sent", metric: "texts", roles: ["legal_assistant", "intake"] }, candidates("legal_assistant", "texts")),
     ];
     const spot = input.spotlightsByWeek.get(weekStart);
     out.push({

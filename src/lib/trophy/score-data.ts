@@ -94,7 +94,8 @@ export async function scoreData(people: TrophyPerson[], currentWeek: string, sin
     pages((from, to) => db.from("performance_week_pair_metrics").select("*")
       .in("week_pair_id", pairs.slice(i * 50, i * 50 + 50).map((p) => p.id)).order("id").range(from, to))
   )).then((batches) => batches.flat().map(rowToWeekPairMetric)).catch(() => null));
-  const oldest = [...(pairs ?? []).map((p) => p.weekStart), ...(done ?? []).map((d) => d.completedAt?.slice(0, 10))]
+  if (!pairs || !done || !metrics || !targets || !dates) throw new Error("Case Tracker performance data is incomplete.");
+  const oldest = [...pairs.map((p) => p.weekStart), ...done.map((d) => d.completedAt?.slice(0, 10))]
     .reduce<string>((date, candidate) => candidate && candidate < date ? candidate : date, shiftWeekStart(currentWeek, -1));
   const firstWeek = weekStartMondayCt(new Date(oldest + "T12:00:00Z"));
   const count = listWeekStartsInclusive(firstWeek, currentWeek).length;
@@ -104,18 +105,18 @@ export async function scoreData(people: TrophyPerson[], currentWeek: string, sin
     const bags: WeekMetricBag[] = [];
     for (const role of person.roles) {
       if (role !== "attorney" && role !== "paralegal") continue;
-      const seats = (pairs ?? []).filter((p) =>
+      const seats = pairs.filter((p) =>
         (role === "attorney" ? p.attorneyContactId : p.paralegalContactId) === personId);
-      const historic = historicActualsByWeekForPerson({ role, personId, pairs: seats, metrics: metrics ?? [] });
-      const deliverables = done?.filter((d) =>
+      const historic = historicActualsByWeekForPerson({ role, personId, pairs: seats, metrics });
+      const deliverables = done.filter((d) =>
         (role === "attorney" ? d.attorneyUserId : d.assigneeUserId) === personId) ?? null;
       const cards = scoreWeeks({
         personId, role, currentWeek, count, deliverables, targets, historic,
         seatedWeeks: new Set(seats.map((p) => p.weekStart)),
       });
-      bags.push(...cards.filter((card) => metrics != null || card.weekStart === currentWeek));
+      bags.push(...cards);
     }
     bagsByPerson.set(personId, bags);
   }
-  return { bagsByPerson, targets, done, firstWeek, eligible: dates ? eligibilityFor(dates) : () => false };
+  return { bagsByPerson, targets, done, firstWeek, eligible: eligibilityFor(dates) };
 }

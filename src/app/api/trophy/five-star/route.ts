@@ -1,3 +1,4 @@
+import { recognitionLocked, refreshRecognition } from "@/lib/trophy/publish";
 import { NextResponse } from "next/server";
 import { findContactForSession } from "@/lib/auth/access";
 import { requireSessionUser } from "@/lib/auth/session";
@@ -5,7 +6,7 @@ import { cleanCaseNumber } from "@/lib/csv/parse";
 import { getCases, getUsers } from "@/lib/supabase/services";
 import { canManageTrophyAwards } from "@/lib/trophy/access";
 import { saveFiveStarReview, deleteFiveStarReview } from "@/lib/trophy/repository";
-import { trophyPeopleFromUsers } from "@/lib/trophy/staff";
+import { trophyPeopleFromUsers, trophyStaff } from "@/lib/trophy/staff";
 import { chicagoTodayYmd, weekStartMondayCt } from "@/lib/performance/weeks";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
   const [cases, users] = await Promise.all([getCases({ includeSignFlow: false }), getUsers()]);
   const record = cases.find((row) => cleanCaseNumber(row.shared.caseNumber) === caseNumber);
   if (!record) return NextResponse.json({ error: "Case not found." }, { status: 404 });
-  const eligible = new Set(trophyPeopleFromUsers(users).map((p) => p.id));
+  const eligible = new Set(trophyPeopleFromUsers(await trophyStaff()).map((p) => p.id));
   if (body.preview === true) {
     const { attorneyId, paralegalId, legalAssistantId } = record.shared;
     return NextResponse.json({ weekStart, ids: [attorneyId, paralegalId, legalAssistantId].filter((id) => id && eligible.has(id)) });
@@ -40,6 +41,9 @@ export async function POST(request: Request) {
   if (url && !/^https?:\/\/\S+$/i.test(url)) {
     return NextResponse.json({ error: "Enter a valid review URL." }, { status: 400 });
   }
+  if (await recognitionLocked(weekStart, body.id)) {
+    return NextResponse.json({ error: "Awards are being published. Please retry after publication." }, { status: 409 });
+  }
   const saved = await saveFiveStarReview({
     id: body.id ? String(body.id) : undefined,
     weekStart, reviewedOn, caseId: record.shared.id, caseNumber,
@@ -47,6 +51,7 @@ export async function POST(request: Request) {
     platform: String(body.platform ?? "").trim() || "Google", url, note: String(body.note ?? "").trim() || null,
     assignedBy: findContactForSession(users, sessionUser)?.id ?? null,
   });
+  if (saved) await refreshRecognition(sessionUser.id, body.id ? "Review corrected" : "Review logged");
   return saved ? NextResponse.json({ ok: true, weekStart }) :
     NextResponse.json({ error: "A review already exists for this case and week. Edit that review to correct it." }, { status: 409 });
 }
@@ -58,6 +63,10 @@ export async function DELETE(request: Request) {
   }
   const body = (await request.json()) as { id?: string };
   if (!body.id) return NextResponse.json({ error: "id required" }, { status: 400 });
+  if (await recognitionLocked(undefined, body.id)) {
+    return NextResponse.json({ error: "Awards are being published. Please retry after publication." }, { status: 409 });
+  }
   await deleteFiveStarReview(String(body.id));
+  await refreshRecognition(sessionUser.id, "Review removed");
   return NextResponse.json({ ok: true });
 }

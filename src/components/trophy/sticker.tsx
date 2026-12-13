@@ -126,7 +126,7 @@ function History({ item, entries, role = false }: { item: Sticker; entries: Win[
   const record = item.def.kind === "record";
   return (
     <section className="border-t border-slate-200 pt-4">
-      <h3 className={heading}>{role && item.def.compareRole ? ROLE_LABEL[item.def.compareRole] + " record" : record ? "Record history" : "History"}</h3>
+      <h3 className={heading}>{role && item.def.compareRole ? (item.def.metric === "signed" ? "Firm signing" : item.def.roles.includes("intake") ? "Legal assistant and intake" : ROLE_LABEL[item.def.compareRole]) + " record" : record ? "Record history" : "History"}</h3>
       <p className="mt-1 text-sm text-slate-600">
         {record ? `${entries.length} record-setting result${entries.length === 1 ? "" : "s"}` : `${entries.length} qualifying ${item.def.period}${entries.length === 1 ? "" : "s"}`}
       </p>

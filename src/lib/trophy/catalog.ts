@@ -75,11 +75,10 @@ export type Definition = {
 };
 
 const score: Role[] = ["paralegal", "attorney"];
-const service: Role[] = [...score, "legal_assistant"];
+const service: Role[] = [...score, "legal_assistant", "intake"];
 const para: Role[] = ["paralegal"];
 const atty: Role[] = ["attorney"];
-const assistant: Role[] = ["legal_assistant"];
-const intake: Role[] = ["intake"];
+const assistant: Role[] = ["legal_assistant", "intake"];
 const firm: Scope[] = ["firm"];
 
 function streak(roles: Scope[], metric: Metric, target: number | "goal", title = String(METRICS[metric])): Definition {
@@ -107,12 +106,12 @@ function award(roles: Scope[], metric: Metric, thresholds: number[], title = Str
 }
 
 function title(role: Role, titleKey: string, metric: Metric, name: string): Definition {
-  return { id: titleKey, titleKey, roles: [role], kind: "champion", title: name, metric, period: "week", rule: "highest" };
+  return { id: titleKey, titleKey, roles: role === "legal_assistant" ? assistant : [role], kind: "champion", title: name, metric, period: "week", rule: "highest" };
 }
 
 // One definition per collectible. Role records and threshold upgrades live inside the same sticker.
 export const CATALOG: Definition[] = [
-  award([...service, "intake"], "spotlight", [], "Bud Light Spotlight", "week"),
+  award(service, "spotlight", [], "Bud Light Spotlight", "week"),
   streak(score, "overall", 1, "Weekly performance"),
   award(score, "overall", [], "Perfect month"),
   award(score, "overall", [], "Perfect quarter", "quarter"),
@@ -158,10 +157,9 @@ export const CATALOG: Definition[] = [
   title("legal_assistant", "calls", "calls", "Calls champion"),
   title("legal_assistant", "texts", "texts", "Texts champion"),
 
-  streak(intake, "signed", 5),
-  record(intake, "signed", "intake"),
-  award(intake, "signed", [10], "Exceptional signing week", "week"),
-  award(intake, "signed", [20, 30]),
+  record(assistant, "signed", "intake"),
+  award(assistant, "signed", [10], "Exceptional signing week", "week"),
+  award(assistant, "signed", [20, 30]),
 
   streak(firm, "lit_completed_combined", 13),
   streak(firm, "settlement", 4),
@@ -185,6 +183,16 @@ export const CATALOG: Definition[] = [
   record(firm, "disbursement"),
 ];
 
-export function definitionsFor(roles: Scope[]) {
-  return CATALOG.filter((def) => def.roles.some((role) => roles.includes(role)));
+export function supportsPhones(roles: readonly string[]) {
+  return roles.includes("intake") || roles.includes("legal_assistant");
+}
+
+export function definitionsFor(roles: Scope[], creditedSigner = false) {
+  // The same sticker ID survives changes to Intake eligibility. Each frozen week
+  // retains the target for the employee's role at the time.
+  return CATALOG.filter((def) =>
+    def.roles.some((role) => roles.includes(role)) ||
+    (creditedSigner && !roles.includes("firm") && def.metric === "signed" && !def.roles.includes("firm"))
+  ).map((def) => def.metric === "signed" && def.kind === "streak" && roles.includes("intake")
+    ? { ...def, thresholds: [5] } : def);
 }

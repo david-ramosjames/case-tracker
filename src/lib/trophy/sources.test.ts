@@ -60,19 +60,21 @@ describe("Trophy Room sources", () => {
     assert.equal(cards[2].targets?.lawsuit_filed, undefined);
   });
 
-  it("requires an explicit staff role and unambiguous signer, and counts a case once per scope", () => {
-    const staff = trophyPeopleFromUsers([
-      { name: "Sam Smith", id: "one", role: "intake", email: "" },
+  it("uses only the saved Intake handler and counts a lead before it has a case number", () => {
+    const directory = [
+      { name: "Sam Smith", id: "one", role: "other", email: "", intakeAccess: true },
       { name: "Sam Stone", id: "two", role: "legal_assistant", roles: ["intake"], email: "" },
-      { name: "Former", id: "former", role: "intake", email: "", active: false },
-    ]);
-    assert.deepEqual(staff.map((p) => p.roles), [["intake"], ["legal_assistant", "intake"]]);
-    const lead = { case_number: "3", intake_by: "Sam Smith" };
+      { name: "Pat Lee", id: "three", role: "attorney", email: "" },
+    ];
+    const staff = trophyPeopleFromUsers(directory);
+    assert.deepEqual(staff.find((p) => p.id === "two")?.roles, ["legal_assistant", "intake"]);
+    const lead = { id: "l", intake_by: "Sam Smith", screen_by: "Sam Stone", date_signed: "2026-01-06" };
+    const result = signedCredits(directory, [lead, lead]);
+    assert.deepEqual(result.credits, [{ lead: "l", contact: "one", day: "2026-01-06", week: "2026-01-05" }]);
+    assert.equal(signedCredits(directory, [{ ...lead, intake_by: "Sam" }]).unmatched, 1);
+    assert.equal(signedCredits(directory, [{ ...lead, intake_by: "Pat Lee" }]).credits[0].contact, "three");
+    assert.equal(signedCredits(directory, [{ ...lead, intake_by: null }]).credits.length, 0);
     const cases = [{ number: "3", signed: "2026-01-06" }];
-    const result = signedCredits(staff, cases, [lead, lead]);
-    assert.deepEqual(result.facts, [{ contactId: "one", signedCases: 1, weekStart: "2026-01-05" }]);
-    assert.equal(signedCredits(staff, cases, [{ ...lead, intake_by: "Sam" }]).facts.length, 0);
-    assert.equal(signedCredits(staff, cases, [lead, { ...lead, intake_by: "Sam Stone" }]).facts.length, 0);
     const file = { shared: { dateSigned: cases[0].signed, caseNumber: "3" }, tracker: { caseStage: "Lit" }, attorney: { name: "Sample" } } as CaseRecord;
     assert.equal(countSignedInMonth([file], 2026, 1), 1);
   });

@@ -1,23 +1,9 @@
-import { shiftWeekStart } from "@/lib/performance/weeks";
-import { getUsers } from "@/lib/supabase/services";
-import { listQuoWeekFactsSince, listSpotlightsSince } from "./repository";
-import { scoreData } from "./score-data";
-import { trophyPeopleFromUsers, trophyStaff } from "./staff";
-import { buildWeeklyWinners } from "./weekly-winners";
+import { trophyDb } from "./repository";
+import type { FirmProgress } from "./snapshots";
 
 export async function loadWeeklyWinnersForWeek(weekStart: string) {
-  const currentWeekStart = shiftWeekStart(weekStart, 1);
-  const staff = await trophyStaff(await getUsers());
-  const people = trophyPeopleFromUsers(staff);
-  const [{ bagsByPerson, eligible }, quoFacts, spots] = await Promise.all([
-    scoreData(people, currentWeekStart, weekStart),
-    listQuoWeekFactsSince(weekStart, weekStart).catch(() => []),
-    listSpotlightsSince(weekStart, weekStart).catch(() => []),
-  ]);
-  return buildWeeklyWinners({
-    people, eligible, bagsByPerson, quoFacts, currentWeekStart, weekStarts: [weekStart],
-    spotlightsByWeek: new Map(spots.map((s) => [
-      s.weekStart, { contactId: s.contactId, name: staff.find((u) => u.id === s.contactId)?.name ?? "Staff" },
-    ])),
-  })[0];
+  const { data, error } = await trophyDb().from("trophy_progress").select("payload").eq("owner_key", "firm").maybeSingle();
+  if (error) throw error;
+  const room: FirmProgress | undefined = data?.payload;
+  return room?.winners.find((w) => w.weekStart === weekStart);
 }

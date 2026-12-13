@@ -29,15 +29,15 @@ describe("one sticker per achievement", () => {
   it("has exactly the scoped catalog, including one shared Spotlight for dual roles", () => {
     assert.equal(new Set(CATALOG.map((d) => d.id)).size, CATALOG.length);
     const expected: Record<Scope, number[]> = {
-      paralegal: [8, 5, 7, 2], attorney: [8, 4, 9, 1], legal_assistant: [3, 2, 2, 2],
-      intake: [1, 1, 3, 0], firm: [5, 5, 10, 0],
+      paralegal: [8, 5, 7, 2], attorney: [8, 4, 9, 1], legal_assistant: [3, 3, 4, 2],
+      intake: [3, 3, 4, 2], firm: [5, 5, 10, 0],
     };
     for (const [role, breakdown] of Object.entries(expected)) {
       const defs = definitionsFor([role as Scope]);
       assert.deepEqual(["streak", "record", "award", "champion"].map((k) =>
         defs.filter((d) => d.kind === k).length), breakdown);
     }
-    assert.equal(trophyFixture("dual").personal.length, 28);
+    assert.equal(trophyFixture("dual").personal.length, 31);
     assert.equal(trophyFixture("new").personal.filter((s) => s.history.length).length, 0);
     assert.equal(trophyFixture("intake").care, undefined);
   });

@@ -19,12 +19,12 @@ export function TrophyBanner({ wall, firm }: { wall: TrophyWall; firm: boolean }
               <span aria-hidden className="truncate">{wall.person.name}</span><ChevronDown className="h-5 w-5 shrink-0 text-pink-200" />
               <select aria-label="View trophies for" value={wall.person.id} onChange={(e) => setPersonId(e.target.value)}
                 className="absolute inset-0 w-full cursor-pointer text-base text-slate-950 opacity-0">
-                {wall.people.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.roles.map((role) => ROLE_LABEL[role]).join(" & ")}</option>)}
+                {wall.people.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.roles.map((role) => ROLE_LABEL[role]).join(" & ") || "Signing credit"}</option>)}
               </select>
             </label>
           ) : wall.person.name}
         </h1>
-        <p className="text-sm font-semibold text-indigo-100">{firm ? "Shared by the whole firm" : wall.person.roles.map((role) => ROLE_LABEL[role]).join(" · ")}</p>
+        <p className="text-sm font-semibold text-indigo-100">{firm ? "Shared by the whole firm" : wall.person.roles.map((role) => ROLE_LABEL[role]).join(" · ") || (wall.personal.length ? "Signing credit" : "")}</p>
       </div>
       <div aria-hidden className="ml-2 grid h-14 w-14 shrink-0 rotate-6 place-items-center rounded-2xl border-2 border-[#ffe6a9] bg-gradient-to-br from-[#fff1bf] to-[#efb74b] text-amber-950 shadow-[0_4px_0_#b37a24]">
         <Trophy size={30} strokeWidth={2.4} />

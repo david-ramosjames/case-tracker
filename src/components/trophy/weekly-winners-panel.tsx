@@ -11,13 +11,13 @@ const names: Record<string, string> = {
   texts: "Texts champion",
 };
 
-export function WeeklyWinnersPanel({ weeks }: { weeks: WeeklyWinnersWeek[] }) {
+export function WeeklyWinnersPanel({ weeks, reviewing }: { weeks: WeeklyWinnersWeek[]; reviewing?: boolean }) {
   const [index, setIndex] = useState(0);
   const week = weeks[index];
   return (
     <section className={panel + " scroll-mt-20"} id="winners">
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
-        <h2 className={heading}>{index ? "Weekly winners" : "Last week’s winners"}</h2>
+        <h2 className={heading}>{index ? "Weekly winners" : reviewing ? "Latest confirmed winners" : "Last week’s winners"}</h2>
         <div className="flex items-center gap-1">
           <button type="button" aria-label="Older week" disabled={index >= weeks.length - 1} onClick={() => setIndex(index + 1)}
             className="rounded-lg bg-slate-100 p-1.5 disabled:opacity-30"><ChevronLeft size={16} /></button>
@@ -26,6 +26,7 @@ export function WeeklyWinnersPanel({ weeks }: { weeks: WeeklyWinnersWeek[] }) {
             className="rounded-lg bg-slate-100 p-1.5 disabled:opacity-30"><ChevronRight size={16} /></button>
         </div>
       </div>
+      {!week && <p className="py-4 text-sm text-slate-600">No confirmed winners yet.</p>}
       {week && <ul className="divide-y divide-slate-100 text-[13px]">
         {week.rows.map((row) => (
           <li key={row.key} className="grid grid-cols-[1.1fr_1fr_auto] items-center gap-2 py-1">

@@ -20,7 +20,8 @@ async function submit(endpoint: string, body: object, method = "POST") {
   return result;
 }
 
-export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveStars }: {
+export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveStars, operations }: {
+  operations: React.ReactNode;
   weekStart: string; weekLabel: string; people: TrophyPerson[];
   spotlight: TrophySpotlight | null; fiveStars: TrophyFiveStarReview[];
 }) {
@@ -34,7 +35,7 @@ export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveS
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const current = weekStartMondayCt();
-  const reviewStaff = people.filter((person) => person.roles.some((role) => role !== "intake"));
+  const reviewStaff = people;
   const changeWeek = (date: string) => {
     const next = new URLSearchParams(params);
     next.set("week", date);
@@ -178,6 +179,7 @@ export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveS
           </div>
         ))}
       </section>
+      {operations}
     </div>
   );
 }

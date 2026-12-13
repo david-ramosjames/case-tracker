@@ -46,6 +46,29 @@ export function TrophyWallProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!wall || admin) return;
+    // Keep a meeting tab up to date without dismissing a drawer or resetting filters.
+    const query = person ? "?person=" + encodeURIComponent(person) : "";
+    const controller = new AbortController();
+    const poll = async () => {
+      if (document.hidden) return;
+      try {
+        const response = await fetch("/api/trophy/wall" + query, { cache: "no-store", signal: controller.signal });
+        if (!response.ok) return;
+        const next: TrophyWall = await response.json();
+        if (!controller.signal.aborted && (next.refreshedAt !== wall.refreshedAt || next.review?.stage !== wall.review?.stage)) setWall(next);
+      } catch { /* Keep the last verified result while reconnecting. */ }
+    };
+    const timer = window.setInterval(poll, wall.review ? 60_000 : 300_000);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+    };
+  }, [admin, wall, person]);
+
+  useEffect(() => {
+    if (!wall || admin) return;
     const id = anchor ?? window.location.hash.slice(1);
     if (id) document.getElementById(id)?.scrollIntoView({ block: "start" });
   }, [wall, anchor, initialFilter, path, admin]);

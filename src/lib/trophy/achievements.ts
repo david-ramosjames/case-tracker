@@ -4,6 +4,8 @@ import { formatPct, weekLabel } from "./compute";
 export type Fact = {
   start: string; // first calendar day, or reporting Monday
   open?: boolean;
+  /** Volume already confirmed at a weekly close. May differ from live progress. */
+  confirmed?: number;
   value?: number;
   goal?: number;
   eligible?: boolean;
@@ -62,16 +64,16 @@ function criteria(def: Definition) {
   if (def.rule === "manual") return "Chosen by leadership for Bud Light Spotlight.";
   if (def.kind === "champion") {
     const role = def.roles[0];
-    const group = role === "firm" ? "firm" : ROLE_LABEL[role].toLowerCase();
+    const group = def.roles.includes("intake") ? "legal assistant and intake" : role === "firm" ? "firm" : ROLE_LABEL[role].toLowerCase();
     return `Lead the ${group} group in ${metric} for a completed week. Ties share the title.`;
   }
   if (def.kind === "record") return `Set a new high for ${metric} in a completed ${def.period}. Equal results keep the existing record.`;
   if (def.rule === "perfect") return `Finish every eligible reporting week above 100% in a closed ${def.period}.`;
   if (def.metric === "fees") return `${def.rule === "above" ? "Exceed" : "Reach"} the quarterly Case Tracker goal for disbursed attorney fees.`;
   if (def.metric === "overall") return "Finish each reporting week strictly above 100% on the Case Tracker scorecard.";
-  if (def.metric === "coverage") return "No day with more than five unanswered calls while available.";
-  if (def.metric === "contact") return "Close the week with no assigned clients over 30 days since contact.";
-  if (def.metric === "sentiment") return "Close the week with no assigned clients with negative sentiment.";
+  if (def.metric === "coverage") return "Finish every assigned day with five or fewer available missed calls in Quo’s daily report.";
+  if (def.metric === "contact") return "Have no assigned clients at 30+ days without contact at Monday’s check.";
+  if (def.metric === "sentiment") return "Have no assigned clients with negative sentiment at Monday’s check.";
   if (def.goal) return `Meet your Case Tracker goal for ${metric} each week.`;
   const targets = def.thresholds ?? [];
   return `Reach ${targets[0]}+ ${metric} ${def.kind === "streak" ? "each" : "in a"} ${def.period}.` +
@@ -94,6 +96,7 @@ function isKnown(fact: Fact | undefined): fact is Fact & { value: number } {
 }
 
 function threshold(def: Definition, fact: Fact) {
+  if (def.metric === "signed" && def.kind === "streak" && fact.goal) return fact.goal;
   if (def.goal || def.rule === "perfect") return fact.goal && fact.goal > 0 ? fact.goal : undefined;
   return def.thresholds?.[0];
 }
@@ -119,10 +122,10 @@ function openProgress(sticker: Sticker, fact?: Fact) {
   }
   sticker.current = current;
   sticker.met = met;
-  sticker.target = def.thresholds?.find((n) => n > current) ?? def.thresholds?.at(-1) ?? target;
+  sticker.target = def.kind === "streak" ? target : def.thresholds?.find((n) => n > current) ?? def.thresholds?.at(-1) ?? target;
   const time = `this ${def.period}`;
   if (def.rule === "zero") {
-    const label = def.metric === "coverage" ? "days over limit" : def.metric === "contact" ? "over 30 days" : "negative";
+    const label = def.metric === "coverage" ? "days over limit" : def.metric === "contact" ? "at 30+ days" : "negative";
     sticker.progress = `${current} ${label} ${time}`;
     return;
   }
@@ -178,9 +181,10 @@ export function evaluate(def: Definition, input: Fact[], comparison: Fact[] = []
   let longest = 0;
   let uncertain = false;
   let observed = false;
-  for (const fact of facts) {
-    if (fact.eligible === false) continue;
-    if (fact.open && (def.kind === "streak" || def.rule === "perfect")) continue;
+  for (const period of facts) {
+    if (period.eligible === false) continue;
+    if (period.open && (def.kind === "streak" || def.rule === "perfect" || def.period === "week")) continue;
+    const fact = period.open && "confirmed" in period ? { ...period, value: period.confirmed } : period;
     const hit = qualifies(def, fact);
     if (hit == null) {
       // A gap proves neither a break nor a continuation. Only count verifiable runs.
