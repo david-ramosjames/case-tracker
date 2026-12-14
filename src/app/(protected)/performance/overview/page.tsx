@@ -67,11 +67,11 @@ export default async function PerformanceOverviewPage() {
     parts.month,
     today,
   );
-  const signed = buildSignedPacingFromCount(signedMtd, monthlyGoal || 40);
   const pending = pendingSignedCases(
     intakeSignedInMonth(intakeLeads, parts.year, parts.month, today),
     signedCaseTargets(allRecords),
   );
+  const signed = buildSignedPacingFromCount(signedMtd + pending.length, monthlyGoal || 40);
 
   // Tables below: firm-wide for admins / Ryan / Lyliana; otherwise the viewer's cases.
   const tablesFirmWide = canViewFirmOverviewDetailTables(sessionUser.role);

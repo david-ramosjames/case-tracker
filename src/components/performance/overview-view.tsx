@@ -54,6 +54,7 @@ export function OverviewView({
   const settledUndisbursedTotal = sumFees(settledUndisbursed);
   const expectedThisQuarterTotal = sumFees(expectedThisQuarter);
   const signedProjected = signed.projectedMonthEnd ?? 0;
+  const signedCasesCreated = Math.max(0, signed.signedMtd - signedPending.length);
   const tablesScopeLabel = tablesFirmWide ? "firm-wide" : "your cases";
 
   return (
@@ -69,15 +70,23 @@ export function OverviewView({
               Variance {signed.variance != null ? signed.variance.toFixed(1) : "—"} vs goal
             </p>
             <p className="text-sm text-muted-foreground">
-              Actual counts signed cases that already have a case, by signing date.
-              TBD is signed and not yet a case number.
+              Actual counts signed cases by signing date. Blue already have a case.
+              Amber is signed and not yet a case number. Pacing uses the total.
             </p>
           </CardHeader>
           <CardContent>
             <ComparisonBarChart
               bars={[
-                { label: "Actual", value: signed.signedMtd, color: BAR.actual, format: "number" },
-                { label: "TBD", value: signedPending.length, color: BAR.pending, format: "number" },
+                {
+                  label: "Actual",
+                  value: signed.signedMtd,
+                  color: BAR.actual,
+                  format: "number",
+                  segments: [
+                    { label: "Cases", value: signedCasesCreated, color: BAR.actual },
+                    { label: "TBD", value: signedPending.length, color: BAR.pending },
+                  ],
+                },
                 { label: "Pacing", value: signedProjected, color: BAR.projected, format: "number" },
                 { label: "Goal", value: signed.monthlyGoal, color: BAR.goal, format: "number" },
               ]}
@@ -208,6 +217,8 @@ function ComparisonBarChart({
     segments?: Array<{ label: string; value: number; color: string }>;
   }>;
 }) {
+  const segmentText = (format: "money" | "number", value: number) =>
+    format === "money" ? money(value) : Number.isInteger(value) ? String(value) : value.toFixed(1);
   const max = Math.max(...bars.map((b) => b.value), 1);
   const chartHeight = 140;
 
@@ -232,7 +243,7 @@ function ComparisonBarChart({
                 className="flex w-14 flex-col-reverse overflow-hidden rounded-t-sm"
                 style={{ height }}
                 title={segments
-                  .map((segment) => `${segment.label}: ${money(segment.value)}`)
+                  .map((segment) => `${segment.label}: ${segmentText(bar.format, segment.value)}`)
                   .join(" · ")}
               >
                 {segments.map((segment) => {
@@ -244,7 +255,7 @@ function ComparisonBarChart({
                     <div
                       key={segment.label}
                       style={{ height: segmentHeight, backgroundColor: segment.color }}
-                      title={`${segment.label}: ${money(segment.value)}`}
+                      title={`${segment.label}: ${segmentText(bar.format, segment.value)}`}
                     />
                   );
                 })}
