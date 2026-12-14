@@ -3,7 +3,20 @@ import { unauthorizedResponse, requireApiSession } from "@/lib/auth/api";
 import { syncDisbursementPlanDeliverable } from "@/lib/performance/disbursement-plan-deliverable";
 import { coerceDisbursementPlan } from "@/lib/results-workflow-ui";
 import { getCaseById, deleteTrackerCase, updateSharedCaseFields, updateTrackerEntry } from "@/lib/supabase/services";
-import { type CaseStatus, type DisbursementPartyOverrideInput, type ManualDisbursementInput, type SettlementResult, type TrackerUpdateInput } from "@/lib/types";
+import { resultsRowWorkflow } from "@/lib/results-period";
+import { type CaseRecord, type CaseStatus, type DisbursementPartyOverrideInput, type DisbursementPartyWorkflowInput, type DisbursementPlan, type ManualDisbursementInput, type SettlementResult, type TrackerUpdateInput } from "@/lib/types";
+
+function aggregateResultsPlan(record: CaseRecord): DisbursementPlan {
+  if (record.tracker.disbursements.length <= 1) {
+    return coerceDisbursementPlan(record.tracker.result.disbursementPlan);
+  }
+  const plans = record.tracker.disbursements.map(
+    (party) => resultsRowWorkflow(record, party).disbursementPlan,
+  );
+  if (plans.includes("This Week")) return "This Week";
+  if (plans.includes("Next Week")) return "Next Week";
+  return "2+ Weeks";
+}
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ caseId: string }> }) {
   try {
@@ -25,30 +38,40 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ca
         result?: SettlementResult;
         manualDisbursements?: ManualDisbursementInput[];
         disbursementOverrides?: DisbursementPartyOverrideInput[];
+        disbursementWorkflows?: DisbursementPartyWorkflowInput[];
       };
       changeInput?: TrackerUpdateInput & { result?: SettlementResult };
       markReviewed?: boolean;
       manualDisbursements?: ManualDisbursementInput[];
       disbursementOverrides?: DisbursementPartyOverrideInput[];
+      disbursementWorkflows?: DisbursementPartyWorkflowInput[];
     } & TrackerUpdateInput & {
         result?: SettlementResult;
         manualDisbursements?: ManualDisbursementInput[];
         disbursementOverrides?: DisbursementPartyOverrideInput[];
+        disbursementWorkflows?: DisbursementPartyWorkflowInput[];
       };
     const trackerInput = {
       ...(input.tracker ?? input),
       manualDisbursements: input.manualDisbursements ?? input.tracker?.manualDisbursements,
       disbursementOverrides: input.disbursementOverrides ?? input.tracker?.disbursementOverrides,
+      disbursementWorkflows: input.disbursementWorkflows ?? input.tracker?.disbursementWorkflows,
     };
     const changeInput = input.changeInput ?? trackerInput;
 
+    const partyPlanChanged = Boolean(
+      trackerInput.disbursementWorkflows?.some((row) => row.disbursementPlan !== undefined),
+    );
     const nextPlan =
       trackerInput.result && "disbursementPlan" in trackerInput.result
         ? coerceDisbursementPlan(trackerInput.result.disbursementPlan)
         : null;
-    const before = nextPlan != null ? await getCaseById(caseId).catch(() => null) : null;
+    const before =
+      nextPlan != null || partyPlanChanged ? await getCaseById(caseId).catch(() => null) : null;
     const previousPlan = before
-      ? coerceDisbursementPlan(before.tracker.result.disbursementPlan)
+      ? partyPlanChanged
+        ? aggregateResultsPlan(before)
+        : coerceDisbursementPlan(before.tracker.result.disbursementPlan)
       : null;
 
     if (input.shared) {
@@ -62,17 +85,21 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ca
       changeInput,
     });
 
-    if (nextPlan != null && before) {
-      await syncDisbursementPlanDeliverable({
-        caseId,
-        caseNumber: before.shared.caseNumber,
-        clientName: before.shared.clientName,
-        attorneyUserId: before.shared.attorneyId,
-        paralegalUserId: before.shared.paralegalId,
-        plan: nextPlan,
-        previousPlan,
-        actorUserId: sessionUser.id,
-      }).catch(() => null);
+    if ((nextPlan != null || partyPlanChanged) && before) {
+      const after = partyPlanChanged ? await getCaseById(caseId).catch(() => null) : null;
+      const planToSync = partyPlanChanged && after ? aggregateResultsPlan(after) : nextPlan;
+      if (planToSync != null) {
+        await syncDisbursementPlanDeliverable({
+          caseId,
+          caseNumber: before.shared.caseNumber,
+          clientName: before.shared.clientName,
+          attorneyUserId: before.shared.attorneyId,
+          paralegalUserId: before.shared.paralegalId,
+          plan: planToSync,
+          previousPlan,
+          actorUserId: sessionUser.id,
+        }).catch(() => null);
+      }
     }
 
     return NextResponse.json({ tracker, activity });

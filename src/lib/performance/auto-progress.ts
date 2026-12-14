@@ -549,10 +549,17 @@ function groupsAlreadyCreditedByDoneRows(input: {
       const linkedKind = kindOfGroup(input.groups[linkedIndex]);
       if (!linkedKind || linkedKind === rowKind) continue;
     }
+    // Linked event is gone: it can only have credited a same-kind event that already
+    // existed when this row was completed. A later create is a new scheduling.
+    const completedDay = asYmdPrefix(d.completedAt);
+    const linkedEventMissing = Boolean(linkedId) && linkedIndex === undefined;
     const index = input.groups.findIndex((g, i) => {
       if (consumed.has(i) || titleLooksLikeHold(g[0]?.title)) return false;
       if (kindOfGroup(g) !== rowKind) return false;
-      return weekOfYmd(g.map((e) => e.createdAt).find(Boolean)) === doneWeek;
+      const createdDay = asYmdPrefix(g.map((e) => e.createdAt).find(Boolean));
+      if (weekOfYmd(createdDay) !== doneWeek) return false;
+      if (linkedEventMissing && completedDay && createdDay && createdDay > completedDay) return false;
+      return true;
     });
     if (index >= 0) consumed.add(index);
   }

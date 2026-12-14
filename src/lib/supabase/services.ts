@@ -588,6 +588,7 @@ export type TrackerUpdateOptions = {
     result?: SettlementResult;
     manualDisbursements?: ManualDisbursementInput[];
     disbursementOverrides?: DisbursementPartyOverrideInput[];
+    disbursementWorkflows?: import("@/lib/types").DisbursementPartyWorkflowInput[];
   };
 };
 
@@ -597,6 +598,7 @@ export async function updateTrackerEntry(
     result?: SettlementResult;
     manualDisbursements?: ManualDisbursementInput[];
     disbursementOverrides?: DisbursementPartyOverrideInput[];
+    disbursementWorkflows?: import("@/lib/types").DisbursementPartyWorkflowInput[];
   },
   options: TrackerUpdateOptions = {},
 ): Promise<{ tracker: TrackerEntry; activity?: ActivityLogEntry }> {
@@ -751,6 +753,13 @@ export async function updateTrackerEntry(
       const admin = createSupabaseAdminClient();
       if (!admin) throw new Error("Service role required to save disbursement overrides.");
       await syncDisbursementPartyOverrides(admin, input.disbursementOverrides);
+    }
+
+    if (input.disbursementWorkflows?.length) {
+      const admin = createSupabaseAdminClient();
+      if (!admin) throw new Error("Service role required to save client result statuses.");
+      const allowedIds = new Set((existingRecord?.tracker.disbursements ?? []).map((party) => party.id));
+      await syncDisbursementPartyWorkflows(admin, allowedIds, input.disbursementWorkflows);
     }
 
     if (input.quoContactPreferences?.length && hasPersistedTrackerEntry(existingTracker)) {
@@ -1906,6 +1915,34 @@ async function recomputeCaseResultFromDisbursements(
       check_status: "Not Issued",
       ...resultPayload,
     });
+    if (error) throw new Error(error.message);
+  }
+}
+
+async function syncDisbursementPartyWorkflows(
+  admin: NonNullable<ReturnType<typeof createSupabaseAdminClient>>,
+  allowedIds: Set<string>,
+  rows: import("@/lib/types").DisbursementPartyWorkflowInput[],
+) {
+  for (const row of rows) {
+    if (!row.id || !isUuid(row.id) || !allowedIds.has(row.id)) continue;
+    const update: Record<string, unknown> = {};
+    if (row.releaseStatus !== undefined) update.release_status = row.releaseStatus;
+    if (row.reductionsStatus !== undefined) update.reductions_status = row.reductionsStatus;
+    if (row.checkStatus !== undefined) update.check_status = row.checkStatus;
+    if (row.closingStatus !== undefined) update.closing_status = row.closingStatus;
+    if (row.disbursementPlan !== undefined) update.disbursement_plan = row.disbursementPlan;
+    if (row.disbursementStatusNote !== undefined) {
+      update.disbursement_status_note = row.disbursementStatusNote?.trim() || "";
+    }
+    if (row.releaseSignedAt !== undefined) update.release_signed_at = row.releaseSignedAt;
+    if (row.closingSignedAt !== undefined) update.closing_signed_at = row.closingSignedAt;
+    if (row.checkDepositedAt !== undefined) update.check_deposited_at = row.checkDepositedAt;
+    if (row.targetResolutionQuarter !== undefined) {
+      update.target_resolution_quarter = row.targetResolutionQuarter?.trim() || "";
+    }
+    if (Object.keys(update).length === 0) continue;
+    const { error } = await admin.from("case_tracker_disbursements").update(update).eq("id", row.id);
     if (error) throw new Error(error.message);
   }
 }
@@ -3742,6 +3779,16 @@ function disbursementRowToDisbursement(row: DisbursementRow): CaseDisbursement {
     disburseDateLocked: toBoolean(row.disburse_date_locked, false),
     settlementDateLocked: toBoolean(row.settlement_date_locked, false),
     syncedAt: toStringOrNull(row.synced_at),
+    releaseStatus: toStringOrNull(row.release_status),
+    reductionsStatus: toStringOrNull(row.reductions_status),
+    checkStatus: toStringOrNull(row.check_status),
+    closingStatus: toStringOrNull(row.closing_status),
+    disbursementPlan: toStringOrNull(row.disbursement_plan),
+    disbursementStatusNote: toStringOrNull(row.disbursement_status_note),
+    releaseSignedAt: toStringOrNull(row.release_signed_at),
+    closingSignedAt: toStringOrNull(row.closing_signed_at),
+    checkDepositedAt: toStringOrNull(row.check_deposited_at),
+    targetResolutionQuarter: toStringOrNull(row.target_resolution_quarter),
   };
 }
 
@@ -3766,6 +3813,16 @@ function sheetPayloadDisbursementToCaseDisbursement(
     disburseDateLocked: false,
     settlementDateLocked: false,
     syncedAt: null,
+    releaseStatus: null,
+    reductionsStatus: null,
+    checkStatus: null,
+    closingStatus: null,
+    disbursementPlan: null,
+    disbursementStatusNote: null,
+    releaseSignedAt: null,
+    closingSignedAt: null,
+    checkDepositedAt: null,
+    targetResolutionQuarter: null,
   };
 }
 

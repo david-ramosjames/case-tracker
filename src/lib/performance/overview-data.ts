@@ -118,6 +118,265 @@ export function collectSettledUndisbursed(
   return withDaysOutstanding(rows, asOfYmd);
 }
 
+/** Caller classes that are not signed matters, matching Intake Manager exclusions. */
+const NON_MATTER_CALLER_CLASSES = new Set([
+  "spam",
+  "vendor",
+  "employment",
+  "existing_client",
+  "insurance",
+  "other_law_office",
+  "wrong_number",
+  "return_call",
+  "data_error",
+]);
+
+function intakeSignedDay(dateSigned: string | null, signedAt: string | null): string | null {
+  const dated = dateSigned?.trim().slice(0, 10) ?? "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dated)) return dated;
+  if (!signedAt) return null;
+  const parsed = new Date(signedAt);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return chicagoTodayYmd(parsed);
+}
+
+export type IntakeSignedLead = {
+  id: string;
+  name: string;
+  phone: string;
+  caseId: string | null;
+  caseNumber: string | null;
+  signedOn: string;
+};
+
+export type SignedCaseMatchTarget = {
+  id: string;
+  caseNumber: string;
+  clientName: string;
+  phones: string[];
+  dateSigned: string;
+  createdAt: string;
+};
+
+export type PendingSignedCase = {
+  id: string;
+  name: string;
+  signedOn: string;
+};
+
+function phoneTail(value: string | null | undefined): string {
+  const digits = (value ?? "").replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : "";
+}
+
+function normalizePersonName(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function ymd(value: string | null | undefined): string {
+  return (value ?? "").trim().slice(0, 10);
+}
+
+function daysBetween(a: string, b: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(b)) return null;
+  const ms = Date.parse(`${a}T12:00:00Z`) - Date.parse(`${b}T12:00:00Z`);
+  if (Number.isNaN(ms)) return null;
+  return Math.round(ms / 86_400_000);
+}
+
+function caseIsNearSigning(target: SignedCaseMatchTarget, signedOn: string): boolean {
+  const signedGap = daysBetween(ymd(target.dateSigned), signedOn);
+  if (signedGap != null && Math.abs(signedGap) <= 21) return true;
+  const createdGap = daysBetween(ymd(target.createdAt), signedOn);
+  return createdGap != null && createdGap >= -3 && createdGap <= 21;
+}
+
+function namesMatch(leadName: string, caseName: string): boolean {
+  const lead = normalizePersonName(leadName);
+  const matter = normalizePersonName(caseName);
+  if (!lead || !matter) return false;
+  if (lead === matter) return true;
+  if (matter.length >= 8 && lead.includes(matter)) return true;
+  if (lead.length >= 8 && matter.includes(lead)) return true;
+  return false;
+}
+
+function phonesOnCase(record: CaseRecord): string[] {
+  const phones = new Set<string>();
+  const add = (raw: string | null | undefined) => {
+    const digits = (raw ?? "").replace(/\D/g, "");
+    if (digits.length >= 10) phones.add(digits.slice(-10));
+  };
+  add(record.tracker.clientPhone);
+  for (const contact of record.tracker.quoContacts ?? []) add(contact.phone);
+  return [...phones];
+}
+
+export function signedCaseTargets(records: CaseRecord[]): SignedCaseMatchTarget[] {
+  return records.map((record) => ({
+    id: record.shared.id,
+    caseNumber: record.shared.caseNumber,
+    clientName: record.shared.clientName,
+    phones: phonesOnCase(record),
+    dateSigned: record.shared.dateSigned,
+    createdAt: record.shared.createdAt,
+  }));
+}
+
+function leadMatchesCase(lead: IntakeSignedLead, target: SignedCaseMatchTarget): boolean {
+  if (lead.caseId && lead.caseId === target.id) return true;
+  const leadCase = (lead.caseNumber ?? "").trim();
+  if (leadCase && leadCase === target.caseNumber.trim()) return true;
+  if (!caseIsNearSigning(target, lead.signedOn)) return false;
+  const leadPhone = phoneTail(lead.phone);
+  if (leadPhone && target.phones.some((phone) => phoneTail(phone) === leadPhone)) return true;
+  return namesMatch(lead.name, target.clientName);
+}
+
+/** Signed intake leads that do not yet have a created case. */
+export function pendingSignedCases(
+  leads: IntakeSignedLead[],
+  targets: SignedCaseMatchTarget[],
+): PendingSignedCase[] {
+  return leads
+    .filter((lead) => {
+      if ((lead.caseNumber ?? "").trim() || lead.caseId) {
+        const linked = targets.some(
+          (target) =>
+            (lead.caseId && lead.caseId === target.id) ||
+            ((lead.caseNumber ?? "").trim() !== "" &&
+              (lead.caseNumber ?? "").trim() === target.caseNumber.trim()),
+        );
+        if (linked || (lead.caseNumber ?? "").trim()) return false;
+      }
+      return !targets.some((target) => leadMatchesCase(lead, target));
+    })
+    .map((lead) => ({ id: lead.id, name: lead.name, signedOn: lead.signedOn }));
+}
+
+function intakeSigningDateForCase(
+  target: SignedCaseMatchTarget,
+  leads: IntakeSignedLead[],
+): string | null {
+  let best: { day: string; gap: number } | null = null;
+  for (const lead of leads) {
+    if (!leadMatchesCase(lead, target) && !(lead.caseId === target.id)) continue;
+    const gap = daysBetween(target.dateSigned.slice(0, 10), lead.signedOn);
+    const distance = gap == null ? 99 : Math.abs(gap);
+    if (distance > 21) continue;
+    if (!best || distance < best.gap || (distance === best.gap && lead.signedOn < best.day)) {
+      best = { day: lead.signedOn, gap: distance };
+    }
+  }
+  return best?.day ?? null;
+}
+
+/**
+ * Signed cases that already exist as cases, counted by signing date.
+ * Intake signing date is used when a signed lead matches the case.
+ */
+export function countSignedCasesBySigningDate(
+  records: CaseRecord[],
+  leads: IntakeSignedLead[],
+  year: number,
+  month1to12: number,
+  throughYmd: string,
+): number {
+  const start = `${year}-${String(month1to12).padStart(2, "0")}-01`;
+  const targets = signedCaseTargets(records);
+  const byId = new Map(targets.map((target) => [target.id, target]));
+  let count = 0;
+  for (const record of records) {
+    if (!countsTowardSignedCaseMetrics(record)) continue;
+    if (!record.shared.dateSignedFromSignature) continue;
+    const target = byId.get(record.shared.id);
+    const signedOn =
+      (target ? intakeSigningDateForCase(target, leads) : null) ??
+      record.shared.dateSigned.slice(0, 10);
+    if (signedOn < start || signedOn > throughYmd) continue;
+    const [signedYear, signedMonth] = signedOn.split("-").map(Number);
+    if (signedYear === year && signedMonth === month1to12) count += 1;
+  }
+  return count;
+}
+
+/** Signed Intake Manager leads. Case number is not required. */
+export async function listIntakeSignedLeads(): Promise<IntakeSignedLead[]> {
+  const { createSupabaseAdminClient } = await import("@/lib/supabase/admin");
+  const { createSupabaseServerClient } = await import("@/lib/supabase/server");
+  const client = createSupabaseAdminClient() ?? (await createSupabaseServerClient());
+  const rows: Array<{
+    id: string;
+    lead_name: string | null;
+    phone: string | null;
+    phone_e164: string | null;
+    date_signed: string | null;
+    signed_at: string | null;
+    case_id: string | null;
+    case_number: string | null;
+    test: boolean | null;
+    caller_class: string | null;
+  }> = [];
+  const pageSize = 1000;
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await client
+      .from("leads")
+      .select(
+        "id, lead_name, phone, phone_e164, date_signed, signed_at, case_id, case_number, test, caller_class",
+      )
+      .eq("signed_case", true)
+      .order("id")
+      .range(from, from + pageSize - 1);
+    if (error) throw error;
+    const page = data ?? [];
+    rows.push(...page);
+    if (page.length < pageSize) break;
+  }
+
+  const leads: IntakeSignedLead[] = [];
+  for (const row of rows) {
+    if (row.test) continue;
+    if (NON_MATTER_CALLER_CLASSES.has((row.caller_class ?? "").trim().toLowerCase())) continue;
+    const signedOn = intakeSignedDay(row.date_signed, row.signed_at);
+    if (!signedOn) continue;
+    leads.push({
+      id: row.id,
+      name: (row.lead_name ?? "").trim() || "Unnamed",
+      phone: row.phone_e164 || row.phone || "",
+      caseId: row.case_id,
+      caseNumber: row.case_number,
+      signedOn,
+    });
+  }
+  return leads;
+}
+
+export function intakeSignedInMonth(
+  leads: IntakeSignedLead[],
+  year: number,
+  month1to12: number,
+  throughYmd: string,
+): IntakeSignedLead[] {
+  const start = `${year}-${String(month1to12).padStart(2, "0")}-01`;
+  return leads.filter((lead) => lead.signedOn >= start && lead.signedOn <= throughYmd);
+}
+
+export function buildSignedPacingFromCount(signedMtd: number, monthlyGoal: number) {
+  const parts = chicagoDateParts();
+  return computeSignedCasePacing({
+    signedMtd,
+    year: parts.year,
+    month1to12: parts.month,
+    dayOfMonth: parts.day,
+    monthlyGoal,
+  });
+}
+
 export function countSignedInMonth(records: CaseRecord[], year: number, month1to12: number) {
   let count = 0;
   for (const record of records) {

@@ -1268,6 +1268,68 @@ describe("auto-progress", () => {
     assert.equal(scheduled.some((c) => c.docketEventId === "ev-med"), false);
   });
 
+  it("auto-completes a later mediation when the earlier credit's calendar event is gone", () => {
+    const importedMediation = deliverable({
+      id: "d-import-med-1813",
+      caseNumber: "1813",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "done",
+      hearingType: "mediation",
+      docketEventId: "ev-deleted-med",
+      completedAt: "2026-12-02T18:00:00.000Z",
+      notes: "[goals-import]",
+    });
+    const planned = deliverable({
+      id: "d-set-mediation",
+      caseNumber: "1813",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "backlog",
+      hearingType: "mediation",
+      notes: "Set Mediation",
+    });
+    const event: DocketFlowScheduledEvent = {
+      id: "ev-med-dec4",
+      caseId: "c1",
+      title: "Mediation (Half Day) - MT",
+      date: "2027-03-12",
+      deadlineEndDate: null,
+      startDateTime: null,
+      endDateTime: null,
+      category: "other",
+      eventKind: "other_event",
+      scheduleKind: "meeting",
+      included: true,
+      completed: false,
+      calendarOrigin: "docketflow",
+      createdAt: "2026-12-04T22:14:19.228Z",
+    };
+    const record = {
+      shared: { id: "c1", caseNumber: "1813", clientName: "Jorge Roas", attorneyId: "atty", paralegalId: "para" },
+      tracker: {
+        caseStage: "Lit",
+        result: { settlementDate: null, disburseDate: null },
+        disbursements: [],
+        closedAt: null,
+        detectedStageSignals: [],
+      },
+    } as unknown as CaseRecord;
+
+    const { autoCompletes } = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-12-14",
+      signalSince: "2026-10-19",
+      records: [record],
+      deliverables: [importedMediation, planned],
+      commitments: [],
+      eventsByCaseId: { c1: [event] },
+    });
+
+    assert.equal(autoCompletes.length, 1);
+    assert.equal(autoCompletes[0]?.deliverableId, "d-set-mediation");
+    assert.equal(autoCompletes[0]?.docketEventId, "ev-med-dec4");
+  });
+
   it("parses DocketFlow epoch-ms createdAt for scheduling credit", () => {
     const event: DocketFlowScheduledEvent = {
       id: "ev-epoch",

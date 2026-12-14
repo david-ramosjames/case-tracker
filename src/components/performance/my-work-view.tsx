@@ -65,8 +65,10 @@ import {
   shouldOmitLateAddFromBoardWeek,
   type BoardOrigin,
   isDateInWeek,
+  priorWeekEndBeforeMondayNoon,
   shiftWeekStart,
   weekEndFromStart,
+  weekStartMondayCt,
 } from "@/lib/performance/weeks";
 import { type AppUser } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -694,7 +696,7 @@ export function MyWorkView({
     const params = new URLSearchParams({
       personId: selectedPerson.id,
       asAttorney: isAttorney ? "1" : "0",
-      completedSince: lastWeekStart,
+      completedSince: shiftWeekStart(lastWeekStart, -12),
     });
     const res = await fetch(`/api/performance/deliverables?${params}`);
     const body = (await res.json()) as { deliverables?: PerformanceDeliverable[]; error?: string };
@@ -1196,10 +1198,18 @@ export function MyWorkView({
         target?.deliverableType === "lawsuit_filed" ||
         target?.deliverableType === "demand_sent" ||
         target?.deliverableType === "discovery_responses";
-      const creditAt =
+      const plannedCredit =
         (isLitAttendance || isFilingCredit) && eventDay && eventDay <= today
           ? `${eventDay}T18:00:00.000Z`
           : null;
+      // Monday before noon still belongs to last week. An older expected date would
+      // file the completion in an earlier week, so it would miss last week's list.
+      const priorSunday = priorWeekEndBeforeMondayNoon();
+      const lastWeekMonday = priorSunday ? shiftWeekStart(weekStartMondayCt(), -1) : null;
+      const creditAt =
+        plannedCredit && lastWeekMonday && eventDay && eventDay < lastWeekMonday
+          ? `${priorSunday}T18:00:00.000Z`
+          : plannedCredit;
       const res = await fetch(`/api/performance/deliverables/${id}/complete`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { collectExpectedDisbursementThisQuarter, collectSettledUndisbursed } from "./overview-data";
+import {
+  collectExpectedDisbursementThisQuarter,
+  collectSettledUndisbursed,
+  pendingSignedCases,
+} from "./overview-data";
 import { type CaseDisbursement, type CaseRecord } from "@/lib/types";
 
 function party(partial: Partial<CaseDisbursement> & Pick<CaseDisbursement, "id" | "partyLabel">): CaseDisbursement {
@@ -242,5 +246,44 @@ describe("collectExpectedDisbursementThisQuarter", () => {
     assert.equal(rows[0]?.caseNumber, "100");
     assert.equal(rows[0]?.expectedAttorneyFees, 40_000);
     assert.equal(rows[0]?.targetResolutionQuarter, "Q4-26");
+  });
+});
+
+describe("pendingSignedCases", () => {
+  it("keeps a signed lead that has not been promoted to a case", () => {
+    const pending = pendingSignedCases(
+      [
+        {
+          id: "lead-open",
+          name: "Dayan Boijseauneau",
+          phone: "7373099610",
+          caseId: null,
+          caseNumber: null,
+          signedOn: "2026-12-12",
+        },
+        {
+          id: "lead-cased",
+          name: "Adrian Castellon",
+          phone: "8309682218",
+          caseId: null,
+          caseNumber: null,
+          signedOn: "2026-12-01",
+        },
+      ],
+      [
+        {
+          id: "case-1830",
+          caseNumber: "1830",
+          clientName: "Adrian Castellon",
+          phones: ["8309682218"],
+          dateSigned: "2026-12-02",
+          createdAt: "2026-12-02",
+        },
+      ],
+    );
+    assert.deepEqual(
+      pending.map((row) => row.name),
+      ["Dayan Boijseauneau"],
+    );
   });
 });

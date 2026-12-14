@@ -39,8 +39,11 @@ import { asYmdPrefix, chicagoTodayYmd } from "@/lib/performance/weeks";
 import {
   buildResultsDisplayRows,
   getCaseTotalAmounts,
+  partyWorkflowInitialized,
   recordIsFullySettled,
   resultsDisplayRowStatus,
+  resultsRowWorkflow,
+  type ResultsRowWorkflow,
 } from "@/lib/results-period";
 import {
   DISBURSEMENT_PLAN_OPTIONS,
@@ -60,6 +63,7 @@ import {
   type ClosingStatus,
   type DisbursedStatus,
   type DisbursementPartyOverrideInput,
+  type DisbursementPartyWorkflowInput,
   type DisbursementPlan,
   type ManualDisbursementInput,
   type ReductionsStatus,
@@ -96,6 +100,7 @@ type ResultPersistPatch = {
   };
   disbursementOverrides?: DisbursementPartyOverrideInput[];
   manualDisbursements?: ManualDisbursementInput[];
+  disbursementWorkflows?: DisbursementPartyWorkflowInput[];
 };
 
 function partyOverridePayload(party: CaseDisbursement): DisbursementPartyOverrideInput {
@@ -123,9 +128,51 @@ function manualPartyPayload(party: CaseDisbursement): ManualDisbursementInput {
 
 const SAVED_INDICATOR_MS = 2500;
 
-function isRowPinnedBySaveFeedback(caseId: string, rowSaveStatus: Record<string, RowSaveStatus>) {
-  const status = rowSaveStatus[caseId];
+function isRowPinnedBySaveFeedback(
+  caseId: string,
+  rowKey: string,
+  rowSaveStatus: Record<string, RowSaveStatus>,
+) {
+  const status = rowSaveStatus[rowKey] ?? rowSaveStatus[caseId];
   return status === "saving" || status === "saved";
+}
+
+function usesPartyWorkflow(record: CaseRecord, party: CaseDisbursement | null) {
+  return Boolean(party && record.tracker.disbursements.length > 1);
+}
+
+function snapshotPartyWorkflow(record: CaseRecord, party: CaseDisbursement): CaseDisbursement {
+  if (partyWorkflowInitialized(party)) return party;
+  const result = record.tracker.result;
+  return {
+    ...party,
+    releaseStatus: result.releaseStatus,
+    reductionsStatus: coerceReductionsStatus(result.reductionsStatus),
+    checkStatus: result.checkStatus,
+    closingStatus: result.closingStatus,
+    disbursementPlan: coerceDisbursementPlan(result.disbursementPlan),
+    disbursementStatusNote: result.disbursementStatusNote ?? "",
+    releaseSignedAt: result.releaseSignedAt,
+    closingSignedAt: result.closingSignedAt,
+    checkDepositedAt: result.checkDepositedAt,
+    targetResolutionQuarter: record.tracker.targetResolutionQuarter ?? "",
+  };
+}
+
+function partyWorkflowPayload(party: CaseDisbursement): DisbursementPartyWorkflowInput {
+  return {
+    id: party.id,
+    releaseStatus: party.releaseStatus ?? null,
+    reductionsStatus: party.reductionsStatus ?? null,
+    checkStatus: party.checkStatus ?? null,
+    closingStatus: party.closingStatus ?? null,
+    disbursementPlan: party.disbursementPlan ?? null,
+    disbursementStatusNote: party.disbursementStatusNote ?? "",
+    releaseSignedAt: party.releaseSignedAt ?? null,
+    closingSignedAt: party.closingSignedAt ?? null,
+    checkDepositedAt: party.checkDepositedAt ?? null,
+    targetResolutionQuarter: party.targetResolutionQuarter ?? "",
+  };
 }
 
 function buildNextResultRecord(
@@ -169,6 +216,7 @@ export function ResultsTable({
   const [rowSaveErrors, setRowSaveErrors] = useState<Record<string, string>>({});
   const [rowSaveStatus, setRowSaveStatus] = useState<Record<string, RowSaveStatus>>({});
   const pendingPatchesRef = useRef(new Map<string, ResultPersistPatch>());
+  const pendingStatusKeysRef = useRef(new Map<string, string>());
   const preEditSnapshotsRef = useRef(new Map<string, CaseRecord>());
   const persistChainRef = useRef(new Map<string, Promise<void>>());
   const savedIndicatorTimersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -247,14 +295,15 @@ export function ResultsTable({
           const attorneyKey = record.shared.attorneyId || "unassigned-attorney";
           if (!attorneyIds.includes(attorneyKey)) return false;
         }
-        const pinRow = isRowPinnedBySaveFeedback(record.shared.id, rowSaveStatus);
-        if (release !== "all" && result.releaseStatus !== release && !pinRow) return false;
-        if (closing !== "all" && result.closingStatus !== closing && !pinRow) return false;
-        if (check !== "all" && result.checkStatus !== check && !pinRow) return false;
+        const pinRow = isRowPinnedBySaveFeedback(record.shared.id, row.rowKey, rowSaveStatus);
+        const workflow = resultsRowWorkflow(record, row.party);
+        if (release !== "all" && workflow.releaseStatus !== release && !pinRow) return false;
+        if (closing !== "all" && workflow.closingStatus !== closing && !pinRow) return false;
+        if (check !== "all" && workflow.checkStatus !== check && !pinRow) return false;
         const rowDisbursed = row.partyDisbursed ? "Yes" : "No";
         if (disbursed !== "all" && rowDisbursed !== disbursed && !pinRow) return false;
-        if (reductions !== "all" && coerceReductionsStatus(result.reductionsStatus) !== reductions && !pinRow) return false;
-        if (plan !== "all" && coerceDisbursementPlan(result.disbursementPlan) !== plan && !pinRow) return false;
+        if (reductions !== "all" && workflow.reductionsStatus !== reductions && !pinRow) return false;
+        if (plan !== "all" && workflow.disbursementPlan !== plan && !pinRow) return false;
         if (quarter !== "all" && result.resultQuarter !== quarter && !pinRow) return false;
         if (fullySettled !== "all") {
           const isFull = recordIsFullySettled(record);
@@ -429,13 +478,15 @@ export function ResultsTable({
       trackerFields: { ...existing.trackerFields, ...patch.trackerFields },
       disbursementOverrides: patch.disbursementOverrides ?? existing.disbursementOverrides,
       manualDisbursements: patch.manualDisbursements ?? existing.manualDisbursements,
+      disbursementWorkflows: patch.disbursementWorkflows ?? existing.disbursementWorkflows,
     });
   }
 
-  function queuePersist(caseId: string, patch: ResultPersistPatch) {
+  function queuePersist(caseId: string, patch: ResultPersistPatch, statusKey = caseId) {
     ensurePreEditSnapshot(caseId);
     mergePersistPatch(caseId, patch);
-    markRowSaving(caseId);
+    pendingStatusKeysRef.current.set(caseId, statusKey);
+    markRowSaving(statusKey);
     setRowSaveErrors((current) => {
       if (!current[caseId]) return current;
       const next = { ...current };
@@ -457,6 +508,7 @@ export function ResultsTable({
         ...(patch.trackerFields ?? {}),
         ...(patch.disbursementOverrides ? { disbursementOverrides: patch.disbursementOverrides } : {}),
         ...(patch.manualDisbursements ? { manualDisbursements: patch.manualDisbursements } : {}),
+        ...(patch.disbursementWorkflows ? { disbursementWorkflows: patch.disbursementWorkflows } : {}),
       };
       if (Object.keys(trackerPayload).length === 0) {
         pendingPatchesRef.current.delete(caseId);
@@ -480,6 +532,7 @@ export function ResultsTable({
             markReviewed: true,
             disbursementOverrides: patch.disbursementOverrides,
             manualDisbursements: patch.manualDisbursements,
+            disbursementWorkflows: patch.disbursementWorkflows,
           }),
         });
 
@@ -500,10 +553,10 @@ export function ResultsTable({
 
         if (!pendingPatchesRef.current.has(caseId)) {
           preEditSnapshotsRef.current.delete(caseId);
-          markRowSaved(caseId);
+          markRowSaved(pendingStatusKeysRef.current.get(caseId) ?? caseId);
         }
       } catch (error) {
-        clearRowSaveStatus(caseId);
+        clearRowSaveStatus(pendingStatusKeysRef.current.get(caseId) ?? caseId);
         preEditSnapshotsRef.current.delete(caseId);
         const message = error instanceof Error ? error.message : "Unable to save result update.";
         if (snapshotBefore) {
@@ -531,6 +584,35 @@ export function ResultsTable({
       current.map((entry) => (entry.shared.id === recordId ? nextRecord : entry)),
     );
     queuePersist(recordId, { result: nextRecord.tracker.result });
+  }
+
+  function updatePartyWorkflow(
+    recordId: string,
+    partyId: string,
+    updater: (party: CaseDisbursement, workflow: ResultsRowWorkflow) => CaseDisbursement,
+  ) {
+    const record = recordsRef.current.find((entry) => entry.shared.id === recordId);
+    if (!record) return;
+    const snapped = record.tracker.disbursements.map((party) => snapshotPartyWorkflow(record, party));
+    const snappedRecord: CaseRecord = {
+      ...record,
+      tracker: { ...record.tracker, disbursements: snapped },
+    };
+    const nextDisbursements = snapped.map((party) =>
+      party.id === partyId ? updater(party, resultsRowWorkflow(snappedRecord, party)) : party,
+    );
+    const nextRecord: CaseRecord = {
+      ...record,
+      tracker: { ...record.tracker, disbursements: nextDisbursements },
+    };
+    setWorkingRecords((current) =>
+      current.map((entry) => (entry.shared.id === recordId ? nextRecord : entry)),
+    );
+    queuePersist(
+      recordId,
+      { disbursementWorkflows: nextDisbursements.map(partyWorkflowPayload) },
+      `${recordId}:${partyId}`,
+    );
   }
 
   function updateExpectedDisburseQuarter(recordId: string, value: string) {
@@ -858,8 +940,10 @@ export function ResultsTable({
               {filteredRows.map((row) => {
                 const { record } = row;
                 const result = record.tracker.result;
-                const saveStatus = rowSaveStatus[record.shared.id];
+                const saveStatus = rowSaveStatus[row.rowKey] ?? rowSaveStatus[record.shared.id];
                 const saveError = rowSaveErrors[record.shared.id];
+                const workflow = resultsRowWorkflow(record, row.party);
+                const partyScoped = usesPartyWorkflow(record, row.party);
                 const caseTotals = getCaseTotalAmounts(record);
                 const caseTotalSettlement = caseTotals.settlementAmount;
                 const caseTotalFees = caseTotals.attorneyFees;
@@ -868,8 +952,8 @@ export function ResultsTable({
                   (row.settlementAmount !== caseTotalSettlement || row.attorneyFees !== caseTotalFees);
                 const fullySettledValue = recordIsFullySettled(record);
                 const days = daysSinceSettlementDate(row.settlementDate, todayYmd);
-                const plan = coerceDisbursementPlan(result.disbursementPlan);
-                const reductionsValue = coerceReductionsStatus(result.reductionsStatus);
+                const plan = workflow.disbursementPlan;
+                const reductionsValue = workflow.reductionsStatus;
                 const rowDisbursedStatus: DisbursedStatus = row.partyDisbursed ? "Yes" : "No";
 
                 return (
@@ -949,9 +1033,23 @@ export function ResultsTable({
                     </TableCell>
                     <TableCell className="w-52">
                       <InlineSelect
-                        value={result.releaseStatus}
-                        toneClass={workflowSelectClass(RELEASE_STATUS_OPTIONS, result.releaseStatus)}
-                        onChange={(value) => updateResultWorkflow(record.shared.id, "releaseStatus", value as ReleaseStatus)}
+                        value={workflow.releaseStatus}
+                        toneClass={workflowSelectClass(RELEASE_STATUS_OPTIONS, workflow.releaseStatus)}
+                        onChange={(value) => {
+                          if (partyScoped && row.party) {
+                            const now = new Date().toISOString();
+                            updatePartyWorkflow(record.shared.id, row.party.id, (party) => ({
+                              ...party,
+                              releaseStatus: value,
+                              releaseSignedAt:
+                                value === "Signed by Client" || value === "Returned"
+                                  ? (party.releaseSignedAt ?? now)
+                                  : null,
+                            }));
+                            return;
+                          }
+                          updateResultWorkflow(record.shared.id, "releaseStatus", value as ReleaseStatus);
+                        }}
                       >
                         {RELEASE_STATUS_OPTIONS.map((option) => (
                           <option key={option} value={option}>
@@ -964,12 +1062,19 @@ export function ResultsTable({
                       <InlineSelect
                         value={reductionsValue}
                         toneClass={workflowSelectClass(REDUCTIONS_MANUAL_STATUS_OPTIONS, reductionsValue)}
-                        onChange={(value) =>
+                        onChange={(value) => {
+                          if (partyScoped && row.party) {
+                            updatePartyWorkflow(record.shared.id, row.party.id, (party) => ({
+                              ...party,
+                              reductionsStatus: value,
+                            }));
+                            return;
+                          }
                           updateResult(record.shared.id, (current) => ({
                             ...current,
                             reductionsStatus: value as ReductionsStatus,
-                          }))
-                        }
+                          }));
+                        }}
                       >
                         {REDUCTIONS_MANUAL_STATUS_OPTIONS.map((option) => (
                           <option key={option} value={option}>
@@ -980,9 +1085,20 @@ export function ResultsTable({
                     </TableCell>
                     <TableCell className="w-40">
                       <InlineSelect
-                        value={result.checkStatus}
-                        toneClass={workflowSelectClass(CHECK_STATUS_OPTIONS, result.checkStatus)}
-                        onChange={(value) => updateResultWorkflow(record.shared.id, "checkStatus", value as CheckStatus)}
+                        value={workflow.checkStatus}
+                        toneClass={workflowSelectClass(CHECK_STATUS_OPTIONS, workflow.checkStatus)}
+                        onChange={(value) => {
+                          if (partyScoped && row.party) {
+                            const now = new Date().toISOString();
+                            updatePartyWorkflow(record.shared.id, row.party.id, (party) => ({
+                              ...party,
+                              checkStatus: value,
+                              checkDepositedAt: value === "Deposited" ? (party.checkDepositedAt ?? now) : null,
+                            }));
+                            return;
+                          }
+                          updateResultWorkflow(record.shared.id, "checkStatus", value as CheckStatus);
+                        }}
                       >
                         {CHECK_STATUS_OPTIONS.map((option) => (
                           <option key={option} value={option}>
@@ -993,9 +1109,20 @@ export function ResultsTable({
                     </TableCell>
                     <TableCell className="w-40">
                       <InlineSelect
-                        value={result.closingStatus}
-                        toneClass={workflowSelectClass(CLOSING_STATUS_OPTIONS, result.closingStatus)}
-                        onChange={(value) => updateResultWorkflow(record.shared.id, "closingStatus", value as ClosingStatus)}
+                        value={workflow.closingStatus}
+                        toneClass={workflowSelectClass(CLOSING_STATUS_OPTIONS, workflow.closingStatus)}
+                        onChange={(value) => {
+                          if (partyScoped && row.party) {
+                            const now = new Date().toISOString();
+                            updatePartyWorkflow(record.shared.id, row.party.id, (party) => ({
+                              ...party,
+                              closingStatus: value,
+                              closingSignedAt: value === "Signed" ? (party.closingSignedAt ?? now) : null,
+                            }));
+                            return;
+                          }
+                          updateResultWorkflow(record.shared.id, "closingStatus", value as ClosingStatus);
+                        }}
                       >
                         {CLOSING_STATUS_OPTIONS.map((option) => (
                           <option key={option} value={option}>
@@ -1008,12 +1135,19 @@ export function ResultsTable({
                       <InlineSelect
                         value={plan}
                         toneClass={disbursementPlanClass(plan)}
-                        onChange={(value) =>
+                        onChange={(value) => {
+                          if (partyScoped && row.party) {
+                            updatePartyWorkflow(record.shared.id, row.party.id, (party) => ({
+                              ...party,
+                              disbursementPlan: value,
+                            }));
+                            return;
+                          }
                           updateResult(record.shared.id, (current) => ({
                             ...current,
                             disbursementPlan: value as DisbursementPlan,
-                          }))
-                        }
+                          }));
+                        }}
                       >
                         {DISBURSEMENT_PLAN_OPTIONS.map((option) => (
                           <option key={option} value={option}>
@@ -1073,8 +1207,17 @@ export function ResultsTable({
                     ) : null}
                     <TableCell className="w-36">
                       <InlineSelect
-                        value={toStandardTargetPeriodLabel(record.tracker.targetResolutionQuarter) ?? ""}
-                        onChange={(value) => updateExpectedDisburseQuarter(record.shared.id, value)}
+                        value={toStandardTargetPeriodLabel(workflow.targetResolutionQuarter) ?? ""}
+                        onChange={(value) => {
+                          if (partyScoped && row.party) {
+                            updatePartyWorkflow(record.shared.id, row.party.id, (party) => ({
+                              ...party,
+                              targetResolutionQuarter: value.trim() || "",
+                            }));
+                            return;
+                          }
+                          updateExpectedDisburseQuarter(record.shared.id, value);
+                        }}
                       >
                         <option value="">Not set</option>
                         {getTargetPeriodSelectOptions(record.tracker.targetResolutionQuarter).map((option) => (
@@ -1086,14 +1229,21 @@ export function ResultsTable({
                     </TableCell>
                     <TableCell className="w-56">
                       <InlineTextInput
-                        value={result.disbursementStatusNote ?? ""}
+                        value={workflow.disbursementStatusNote ?? ""}
                         placeholder="Meeting note…"
-                        onCommit={(value) =>
+                        onCommit={(value) => {
+                          if (partyScoped && row.party) {
+                            updatePartyWorkflow(record.shared.id, row.party.id, (party) => ({
+                              ...party,
+                              disbursementStatusNote: value.trim() || "",
+                            }));
+                            return;
+                          }
                           updateResult(record.shared.id, (current) => ({
                             ...current,
                             disbursementStatusNote: value.trim() || null,
-                          }))
-                        }
+                          }));
+                        }}
                       />
                     </TableCell>
                     {showActions ? (

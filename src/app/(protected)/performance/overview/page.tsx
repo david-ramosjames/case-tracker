@@ -6,7 +6,16 @@ import {
   canViewPerformanceOverview,
 } from "@/lib/performance/access";
 import { getPerformanceAssumptions } from "@/lib/performance/assumptions";
-import { buildJonFeeProjection, buildSignedPacingForToday } from "@/lib/performance/overview-data";
+import {
+  buildJonFeeProjection,
+  buildSignedPacingFromCount,
+  countSignedCasesBySigningDate,
+  intakeSignedInMonth,
+  listIntakeSignedLeads,
+  pendingSignedCases,
+  signedCaseTargets,
+} from "@/lib/performance/overview-data";
+import { chicagoTodayYmd } from "@/lib/performance/weeks";
 import {
   ATTORNEY_FEES_QUARTER_METRIC,
   calendarQuarterStartYmd,
@@ -49,7 +58,20 @@ export default async function PerformanceOverviewPage() {
   const usersById = new Map(users.map((u) => [u.id, u.name]));
 
   // Summary charts: always firm-wide (same numbers for every role).
-  const signed = buildSignedPacingForToday(allRecords, monthlyGoal || 40);
+  const today = chicagoTodayYmd();
+  const intakeLeads = await listIntakeSignedLeads();
+  const signedMtd = countSignedCasesBySigningDate(
+    allRecords,
+    intakeLeads,
+    parts.year,
+    parts.month,
+    today,
+  );
+  const signed = buildSignedPacingFromCount(signedMtd, monthlyGoal || 40);
+  const pending = pendingSignedCases(
+    intakeSignedInMonth(intakeLeads, parts.year, parts.month, today),
+    signedCaseTargets(allRecords),
+  );
 
   // Tables below: firm-wide for admins / Ryan / Lyliana; otherwise the viewer's cases.
   const tablesFirmWide = canViewFirmOverviewDetailTables(sessionUser.role);
@@ -74,6 +96,7 @@ export default async function PerformanceOverviewPage() {
   return (
     <OverviewView
       signed={signed}
+      signedPending={pending}
       feeProjection={firmProjection.projection}
       settledUndisbursed={tableProjection.settledUndisbursed}
       expectedThisQuarter={tableProjection.expectedThisQuarter}

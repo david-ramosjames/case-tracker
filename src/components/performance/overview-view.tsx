@@ -23,6 +23,7 @@ function sumFees(rows: Array<{ expectedAttorneyFees: number }>) {
 
 const BAR = {
   actual: "#2563eb", // blue
+  pending: "#d97706", // amber — signed, not yet a case number
   settled: "#64748b", // slate — settled not disbursed
   unsettled: "#cbd5e1", // light slate — expected, not settled
   projected: "#9ca3af", // gray (signed pacing)
@@ -31,6 +32,7 @@ const BAR = {
 
 export function OverviewView({
   signed,
+  signedPending,
   feeProjection,
   settledUndisbursed,
   expectedThisQuarter,
@@ -40,6 +42,7 @@ export function OverviewView({
   quarterLabel,
 }: {
   signed: SignedCasePacing;
+  signedPending: Array<{ id: string; name: string; signedOn: string }>;
   feeProjection: QuarterlyFeeProjection;
   settledUndisbursed: SettledUndisbursedCase[];
   expectedThisQuarter: ExpectedDisbursementQuarterCase[];
@@ -65,15 +68,25 @@ export function OverviewView({
             <p className="text-sm text-muted-foreground">
               Variance {signed.variance != null ? signed.variance.toFixed(1) : "—"} vs goal
             </p>
+            <p className="text-sm text-muted-foreground">
+              Actual counts signed cases that already have a case, by signing date.
+              TBD is signed and not yet a case number.
+            </p>
           </CardHeader>
           <CardContent>
             <ComparisonBarChart
               bars={[
                 { label: "Actual", value: signed.signedMtd, color: BAR.actual, format: "number" },
+                { label: "TBD", value: signedPending.length, color: BAR.pending, format: "number" },
                 { label: "Pacing", value: signedProjected, color: BAR.projected, format: "number" },
                 { label: "Goal", value: signed.monthlyGoal, color: BAR.goal, format: "number" },
               ]}
             />
+            {signedPending.length > 0 ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                TBD: {signedPending.map((row) => row.name).join(", ")}
+              </p>
+            ) : null}
           </CardContent>
         </Card>
 

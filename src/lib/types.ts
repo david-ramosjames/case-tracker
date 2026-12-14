@@ -144,6 +144,32 @@ export type CaseDisbursement = {
   /** When true, sheet import will not overwrite settlement_date for this row. */
   settlementDateLocked: boolean;
   syncedAt: string | null;
+  /** Per-client Results workflow. Null means this row still follows the case-level result. */
+  releaseStatus?: string | null;
+  reductionsStatus?: string | null;
+  checkStatus?: string | null;
+  closingStatus?: string | null;
+  disbursementPlan?: string | null;
+  disbursementStatusNote?: string | null;
+  releaseSignedAt?: string | null;
+  closingSignedAt?: string | null;
+  checkDepositedAt?: string | null;
+  targetResolutionQuarter?: string | null;
+};
+
+/** Save Results workflow for one disbursement party without changing the other clients. */
+export type DisbursementPartyWorkflowInput = {
+  id: string;
+  releaseStatus?: string | null;
+  reductionsStatus?: string | null;
+  checkStatus?: string | null;
+  closingStatus?: string | null;
+  disbursementPlan?: string | null;
+  disbursementStatusNote?: string | null;
+  releaseSignedAt?: string | null;
+  closingSignedAt?: string | null;
+  checkDepositedAt?: string | null;
+  targetResolutionQuarter?: string | null;
 };
 
 /** Correct dates on a sheet-linked party without sheet sync overwriting them. */

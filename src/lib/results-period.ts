@@ -15,7 +15,70 @@ import {
   hasMultipleDisbursements,
 } from "@/lib/disbursements";
 import { getAttorneyOnlyGoals } from "@/lib/firm-goals";
-import { type AttorneyGoal, type CaseDisbursement, type CaseRecord, type CaseStatus } from "@/lib/types";
+import { coerceReductionsStatus } from "@/lib/case-options";
+import { coerceDisbursementPlan } from "@/lib/results-workflow-ui";
+import {
+  type AttorneyGoal,
+  type CaseDisbursement,
+  type CaseRecord,
+  type CaseStatus,
+  type CheckStatus,
+  type ClosingStatus,
+  type DisbursementPlan,
+  type ReductionsStatus,
+  type ReleaseStatus,
+} from "@/lib/types";
+
+export type ResultsRowWorkflow = {
+  releaseStatus: ReleaseStatus;
+  reductionsStatus: ReductionsStatus;
+  checkStatus: CheckStatus;
+  closingStatus: ClosingStatus;
+  disbursementPlan: DisbursementPlan;
+  disbursementStatusNote: string | null;
+  targetResolutionQuarter: string | null;
+};
+
+export function partyWorkflowInitialized(party: CaseDisbursement): boolean {
+  return (
+    party.releaseStatus != null ||
+    party.reductionsStatus != null ||
+    party.checkStatus != null ||
+    party.closingStatus != null ||
+    party.disbursementPlan != null ||
+    party.disbursementStatusNote != null ||
+    party.targetResolutionQuarter != null
+  );
+}
+
+/** Workflow shown on a Results row. Multi-client rows keep their own saved statuses. */
+export function resultsRowWorkflow(
+  record: CaseRecord,
+  party: CaseDisbursement | null,
+): ResultsRowWorkflow {
+  const result = record.tracker.result;
+  const independent = Boolean(party && record.tracker.disbursements.length > 1 && partyWorkflowInitialized(party));
+  if (!party || !independent) {
+    return {
+      releaseStatus: result.releaseStatus,
+      reductionsStatus: coerceReductionsStatus(result.reductionsStatus),
+      checkStatus: result.checkStatus,
+      closingStatus: result.closingStatus,
+      disbursementPlan: coerceDisbursementPlan(result.disbursementPlan),
+      disbursementStatusNote: result.disbursementStatusNote,
+      targetResolutionQuarter: record.tracker.targetResolutionQuarter,
+    };
+  }
+  return {
+    releaseStatus: (party.releaseStatus ?? result.releaseStatus) as ReleaseStatus,
+    reductionsStatus: coerceReductionsStatus(party.reductionsStatus ?? result.reductionsStatus),
+    checkStatus: (party.checkStatus ?? result.checkStatus) as CheckStatus,
+    closingStatus: (party.closingStatus ?? result.closingStatus) as ClosingStatus,
+    disbursementPlan: coerceDisbursementPlan(party.disbursementPlan ?? result.disbursementPlan),
+    disbursementStatusNote: party.disbursementStatusNote ? party.disbursementStatusNote : null,
+    targetResolutionQuarter: party.targetResolutionQuarter ? party.targetResolutionQuarter : null,
+  };
+}
 
 export type ResultsPartyPeriodStatus = "disbursed_in_period" | "open_undisbursed" | "prior_period_excluded";
 

@@ -4,6 +4,7 @@ import {
   buildResultsDisplayRows,
   recordIsFullySettled,
   resultsDisplayRowStatus,
+  resultsRowWorkflow,
 } from "@/lib/results-period";
 import { type CaseDisbursement, type CaseRecord, type CaseStage } from "@/lib/types";
 
@@ -277,5 +278,47 @@ describe("buildResultsDisplayRows", () => {
         ["Scarlet Bishop (minor)", "Active", false],
       ],
     );
+  });
+});
+
+describe("resultsRowWorkflow", () => {
+  it("keeps saved statuses on one client without changing the other", () => {
+    const first = party({
+      id: "one",
+      partyLabel: "Client One",
+      releaseStatus: "Returned",
+      reductionsStatus: "Reductions Approved",
+      checkStatus: "Deposited",
+      closingStatus: "Signed",
+      disbursementPlan: "This Week",
+      disbursementStatusNote: "First client",
+    });
+    const second = party({
+      id: "two",
+      partyLabel: "Client Two",
+      releaseStatus: "Sent to Client",
+      reductionsStatus: "Gathering Bills",
+      checkStatus: "Issued",
+      closingStatus: "Drafted",
+      disbursementPlan: "Next Week",
+      disbursementStatusNote: "Second client",
+    });
+    const row = record({
+      caseStage: "Settled",
+      disbursements: [first, second],
+    });
+    row.tracker.result.releaseStatus = "Not Received";
+    row.tracker.result.reductionsStatus = "Not Started";
+    row.tracker.result.checkStatus = "Not Issued";
+    row.tracker.result.closingStatus = "Not Drafted";
+    row.tracker.result.disbursementPlan = "2+ Weeks";
+    row.tracker.result.disbursementStatusNote = "Shared";
+
+    assert.equal(resultsRowWorkflow(row, first).releaseStatus, "Returned");
+    assert.equal(resultsRowWorkflow(row, second).releaseStatus, "Sent to Client");
+    assert.equal(resultsRowWorkflow(row, first).disbursementPlan, "This Week");
+    assert.equal(resultsRowWorkflow(row, second).disbursementPlan, "Next Week");
+    assert.equal(resultsRowWorkflow(row, first).disbursementStatusNote, "First client");
+    assert.equal(resultsRowWorkflow(row, second).disbursementStatusNote, "Second client");
   });
 });
