@@ -8,6 +8,7 @@ import {
   compareAutoProgressForDisplay,
 } from "@/lib/performance/auto-progress";
 import {
+  cancelDeliverable,
   completeDeliverable,
   createDeliverable,
   listCommitmentsSince,
@@ -124,6 +125,13 @@ export async function POST(request: Request) {
           completedAt: action.completedAt,
           docketEventId: action.docketEventId,
         });
+        if (action.replaceDeliverableId) {
+          await cancelDeliverable({
+            deliverableId: action.replaceDeliverableId,
+            reason: "Replaced by the matching planned Schedule Lit Event",
+            actorUserId: contact?.id,
+          }).catch(() => null);
+        }
         applied.push({
           deliverableId: action.deliverableId,
           kind: action.kind,

@@ -793,6 +793,75 @@ describe("auto-progress", () => {
     assert.equal(autoCompletes.length, 0);
   });
 
+  it("matches abbreviated DF depo titles to the open plan rows", () => {
+    const insured = deliverable({
+      id: "d-insured",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "committed",
+      hearingType: "deposition",
+      notes: "D Insured Depo [goals-import]",
+      identityLabel: "deposition · D Insured Depo",
+    });
+    const plaintiff = deliverable({
+      id: "d-plaintiff",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "committed",
+      hearingType: "deposition",
+      notes: "Plaintiff depo",
+      identityLabel: "Deposition · Plaintiff",
+    });
+    const driverDone = deliverable({
+      id: "d-driver",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "done",
+      hearingType: "deposition",
+      notes: "D Driver Depo [goals-import]",
+      docketEventId: "ev-driver",
+      completedAt: "2026-12-11T18:00:00.000Z",
+    });
+    const standalonePlaintiff = deliverable({
+      id: "d-standalone-p",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "done",
+      notes: "DocketFlow deposition created — confirm to count as scheduled (no matching deposition plan",
+      docketEventId: "ev-plaintiff",
+      completedAt: "2026-12-11T18:00:00.000Z",
+      identityLabel: "Deposition  - P- Ronnair Dixon 2nd EH",
+    });
+    const standaloneOwner = deliverable({
+      id: "d-standalone-owner",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "done",
+      notes: "DocketFlow deposition created — confirm to count as scheduled (no matching deposition plan",
+      docketEventId: "ev-owner",
+      completedAt: "2026-12-11T18:00:00.000Z",
+      identityLabel: "Deposition - Def Owner (Kalyx Patterson) - Ronnair Dixon 2nd EH",
+    });
+    const created = "2026-12-11T16:12:00.000Z";
+    const { autoCompletes } = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-12-07",
+      signalSince: "2026-12-07",
+      records: [paraRecord],
+      deliverables: [insured, plaintiff, driverDone, standalonePlaintiff, standaloneOwner],
+      commitments: [],
+      eventsByCaseId: {
+        c1: [
+          paraLitEvent("ev-driver", "Deposition - Def Driver (Ashley Patterson) - Ronnair Dixon 2nd EH", "2027-02-09", "2026-12-11T16:10:00.000Z"),
+          paraLitEvent("ev-owner", "Deposition - Def Owner (Kalyx Patterson) - Ronnair Dixon 2nd EH", "2027-02-10", created),
+          paraLitEvent("ev-plaintiff", "Deposition  - P- Ronnair Dixon 2nd EH", "2027-02-10", "2026-12-11T16:15:00.000Z"),
+        ],
+      },
+    });
+    const byPlan = new Map(autoCompletes.map((a) => [a.deliverableId, a]));
+    assert.equal(byPlan.get("d-plaintiff")?.docketEventId, "ev-plaintiff");
+    assert.equal(byPlan.get("d-plaintiff")?.replaceDeliverableId, "d-standalone-p");
+    assert.equal(byPlan.get("d-insured")?.docketEventId, "ev-owner");
+    assert.equal(byPlan.get("d-insured")?.replaceDeliverableId, "d-standalone-owner");
+    assert.equal(autoCompletes.some((a) => a.deliverableId === "d-driver"), false);
+  });
+
   it("auto-completes in-progress Schedule Lit Event when DF event is created this week", () => {
     const planned = deliverable({
       id: "d-sched",

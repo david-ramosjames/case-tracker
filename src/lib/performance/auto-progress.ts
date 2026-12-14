@@ -125,6 +125,11 @@ export type AutoCompleteAction = {
   label: string;
   /** When set, stamp the DF event onto the deliverable before completing. */
   docketEventId?: string | null;
+  /**
+   * Standalone "no matching plan" credit already recorded for this DF event.
+   * Cancel it when the plan item is completed so the scheduling counts once.
+   */
+  replaceDeliverableId?: string | null;
 };
 
 const LIT_COMPLETED_TYPES: PerformanceDeliverableType[] = [
@@ -374,8 +379,17 @@ const LIT_MATCH_STOPWORDS = new Set([
   "representative",
 ]);
 
+/** DocketFlow titles abbreviate parties ("P-", "Def Owner"); plan rows spell them out. */
+function expandLitAliases(text: string): string {
+  return text
+    .replace(/\bp[\s\-–]+/gi, " plaintiff ")
+    .replace(/\b(plaintiffs?|pltfs?|plfs?)\b/gi, " plaintiff ")
+    .replace(/\b(defendants?|defs?)\b/gi, " defendant ")
+    .replace(/\bd[\s\-–]+(?=[a-z])/gi, " defendant ");
+}
+
 function significantLitTokens(text: string | null | undefined): Set<string> {
-  const tokens = (text ?? "")
+  const tokens = expandLitAliases(text ?? "")
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
@@ -383,15 +397,42 @@ function significantLitTokens(text: string | null | undefined): Set<string> {
   return new Set(tokens);
 }
 
+function litPlanText(d: PerformanceDeliverable) {
+  return [d.documentLabel, d.notes, d.identityLabel, d.litPersonName].filter(Boolean).join(" ");
+}
+
+/** Plaintiff vs defendant side, when the wording makes it clear. */
+function litPartySide(text: string | null | undefined): "plaintiff" | "defendant" | null {
+  const tokens = significantLitTokens(text);
+  const plaintiff = tokens.has("plaintiff");
+  const defendant = tokens.has("defendant");
+  if (plaintiff && !defendant) return "plaintiff";
+  if (defendant && !plaintiff) return "defendant";
+  return null;
+}
+
 function scheduleLitTitleOverlap(d: PerformanceDeliverable, eventTitle: string): number {
-  const planText = [d.documentLabel, d.notes, d.identityLabel, d.litPersonName].filter(Boolean).join(" ");
-  const planTokens = significantLitTokens(planText);
+  const planTokens = significantLitTokens(litPlanText(d));
   const eventTokens = significantLitTokens(eventTitle);
   let score = 0;
   for (const token of planTokens) {
     if (eventTokens.has(token)) score += 1;
   }
   return score;
+}
+
+/**
+ * When several same-kind plan rows are open and titles don't uniquely overlap, match by
+ * party side if exactly one open row is on that side (e.g. the only plaintiff depo).
+ */
+function matchScheduleLitByPartySide(
+  pool: PerformanceDeliverable[],
+  eventTitle: string,
+): PerformanceDeliverable | null {
+  const side = litPartySide(eventTitle);
+  if (!side) return null;
+  const sameSide = pool.filter((d) => litPartySide(litPlanText(d)) === side);
+  return sameSide.length === 1 ? sameSide[0]! : null;
 }
 
 function matchDeliverable(input: {
@@ -456,9 +497,12 @@ function matchDeliverable(input: {
     const ranked = pool
       .map((d) => ({ d, score: scheduleLitTitleOverlap(d, eventTitle) }))
       .sort((a, b) => b.score - a.score);
-    if (!ranked[0] || ranked[0].score <= 0) return null;
-    if (ranked[1] && ranked[1].score === ranked[0].score) return null;
-    return ranked[0].d;
+    const uniqueTitle =
+      ranked[0] &&
+      ranked[0].score > 0 &&
+      !(ranked[1] && ranked[1].score === ranked[0].score);
+    if (uniqueTitle) return ranked[0]!.d;
+    return matchScheduleLitByPartySide(pool, eventTitle);
   }
 
   return caseMatches[0] ?? null;
@@ -851,6 +895,13 @@ export function buildAutoProgress(input: {
         caseId: record.shared.id,
         caseNumber: record.shared.caseNumber,
       });
+      const unmatchedLit: Array<{
+        groupEvents: DocketFlowScheduledEvent[];
+        event: DocketFlowScheduledEvent;
+        createdDay: string;
+        litKind: ReturnType<typeof classifyLitEventKind>;
+        creditedStandalone: PerformanceDeliverable | undefined;
+      }> = [];
       for (const [groupIndex, groupEvents] of litGroups.entries()) {
         // Already credited by a done Schedule Lit row that isn't linked to this DF event
         // (e.g. imported from the goals sheet) — counts once, so don't offer it again.
@@ -864,8 +915,22 @@ export function buildAutoProgress(input: {
         const createdDay = asYmdPrefix(event.createdAt) || "";
         const hold = titleLooksLikeHold(event.title);
         // Confirm / dismiss on any day of the group resolves the whole group.
+        // A standalone "no matching plan" credit still leaves the plan item open — try to
+        // attach it below instead of skipping, and cancel the standalone row if we match.
+        const creditedStandalone = groupEvents
+          .map((e) =>
+            input.deliverables.find(
+              (d) =>
+                d.workflowStatus === "done" &&
+                d.deliverableType === "lit_event_scheduled" &&
+                d.docketEventId === e.id &&
+                (d.notes ?? "").includes("no matching"),
+            ),
+          )
+          .find(Boolean);
         if (
-          groupEvents.some((e) => doneKeys.has(`docket:${e.id}`) || dismissedDocketIds.has(e.id))
+          groupEvents.some((e) => dismissedDocketIds.has(e.id)) ||
+          (groupEvents.some((e) => doneKeys.has(`docket:${e.id}`)) && !creditedStandalone)
         ) {
           continue;
         }
@@ -924,16 +989,26 @@ export function buildAutoProgress(input: {
         if (matched) {
           autoCompletes.push({
             deliverableId: matched.id,
-            completedAt: `${createdDay}T18:00:00.000Z`,
+            completedAt: creditedStandalone?.completedAt || `${createdDay}T18:00:00.000Z`,
             kind: "lit_scheduled",
             caseNumber: record.shared.caseNumber,
             label: event.title || "Litigation event scheduled",
             docketEventId: event.id,
+            replaceDeliverableId: creditedStandalone?.id ?? null,
           });
           doneKeys.add(matched.id);
           for (const member of groupEvents) doneKeys.add(`docket:${member.id}`);
           continue;
         }
+        unmatchedLit.push({
+          groupEvents,
+          event,
+          createdDay,
+          litKind,
+          creditedStandalone,
+        });
+        // Already credited as a standalone row and still no plan match — leave it.
+        if (creditedStandalone) continue;
         const dayCount = groupEvents.length;
         candidates.push({
           id: `lit-scheduled:${event.id}`,
@@ -963,6 +1038,49 @@ export function buildAutoProgress(input: {
             createdOrEventDay: createdDay,
           }),
         });
+      }
+      // Retry unmatched DF creates after title matches have claimed their plan rows.
+      // Party-side uniqueness can appear only after a sibling depo (e.g. Driver) is claimed.
+      let progressed = true;
+      while (progressed) {
+        progressed = false;
+        for (const pending of unmatchedLit) {
+          if (pending.groupEvents.some((e) => doneKeys.has(`docket:${e.id}`))) continue;
+          let matched: PerformanceDeliverable | null = null;
+          for (const member of pending.groupEvents) {
+            matched = matchDeliverable({
+              open,
+              caseId: record.shared.id,
+              caseNumber: record.shared.caseNumber,
+              types: ["lit_event_scheduled"],
+              personId: input.personId,
+              role: input.role,
+              docketEventId: member.id,
+              excludeIds: doneKeys,
+              litEventKind: pending.litKind,
+              eventTitle: member.title || pending.event.title,
+            });
+            if (matched) break;
+          }
+          if (!matched) continue;
+          autoCompletes.push({
+            deliverableId: matched.id,
+            completedAt:
+              pending.creditedStandalone?.completedAt || `${pending.createdDay}T18:00:00.000Z`,
+            kind: "lit_scheduled",
+            caseNumber: record.shared.caseNumber,
+            label: pending.event.title || "Litigation event scheduled",
+            docketEventId: pending.event.id,
+            replaceDeliverableId: pending.creditedStandalone?.id ?? null,
+          });
+          doneKeys.add(matched.id);
+          for (const member of pending.groupEvents) doneKeys.add(`docket:${member.id}`);
+          const candidateIndex = candidates.findIndex(
+            (c) => c.docketEventId === pending.event.id && c.kind === "lit_scheduled",
+          );
+          if (candidateIndex >= 0) candidates.splice(candidateIndex, 1);
+          progressed = true;
+        }
       }
     }
 
