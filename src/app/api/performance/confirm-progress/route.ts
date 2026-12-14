@@ -17,7 +17,9 @@ import {
   completeDeliverable,
   createDeliverable,
   listAllOpenDeliverables,
+  stampDeliverableCreatedAt,
 } from "@/lib/performance/deliverables";
+import { asDateText } from "@/lib/performance/weeks";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getCaseById, getUsers, toDatabaseStage, updateTrackerEntry } from "@/lib/supabase/services";
 import { type PerformanceDeliverableType } from "@/lib/performance/types";
@@ -90,6 +92,7 @@ export async function POST(request: Request) {
       }));
 
     if (!alreadyCredited && !discoveryAlreadyCounted) {
+      let createdFromDocket = false;
       if (!deliverable) {
         const type =
           body.deliverableType === "hearing" ||
@@ -114,6 +117,23 @@ export async function POST(request: Request) {
           },
           contact?.id,
         );
+        createdFromDocket = Boolean(body.docketEventId);
+      }
+
+      if (createdFromDocket && body.docketEventId && deliverable) {
+        const admin = createSupabaseAdminClient();
+        if (admin) {
+          const { data: eventRow } = await admin
+            .from("case_events")
+            .select("created_at")
+            .eq("id", body.docketEventId)
+            .maybeSingle();
+          const createdAt = asDateText(eventRow?.created_at);
+          if (createdAt) {
+            await stampDeliverableCreatedAt(deliverable.id, createdAt);
+            deliverable = { ...deliverable, createdAt, identifiedAt: createdAt };
+          }
+        }
       }
 
       deliverable = await completeDeliverable({

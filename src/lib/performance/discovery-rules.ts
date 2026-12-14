@@ -7,6 +7,7 @@ export function isExcludedDiscoveryWork(text: string | null | undefined): boolea
   if (!hay.trim()) return false;
   const describesResponses = RESPONSE_WORK_RE.test(hay);
   if (/\bdiscovery\s+requests?\b/i.test(hay) && !/\brespons(?:e|es)\b/i.test(hay)) return true;
+  if (/\b(reqs?|requests?)\b/i.test(hay) && !/\b(resps?|responses?)\b/i.test(hay)) return true;
   if (/\b(initial|amended|supplemental)\s+disclosures?\b/i.test(hay) && !describesResponses) {
     return true;
   }

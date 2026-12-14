@@ -15,6 +15,7 @@ describe("discovery rules", () => {
 
   it("excludes discovery requests and keeps discovery responses", () => {
     assert.equal(isExcludedDiscoveryWork("P's discovery requests served"), true);
+    assert.equal(isExcludedDiscoveryWork("P's Req to D - pending RT rev"), true);
     assert.equal(isExcludedDiscoveryWork("Discovery responses — completed"), false);
     assert.equal(isExcludedDiscoveryWork("P's Resp to D's ROGS & RFP"), false);
     assert.equal(isExcludedDiscoveryWork("Supplemental Responses served on 12/04"), false);

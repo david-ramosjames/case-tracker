@@ -199,6 +199,16 @@ export function formatDuplicateDeliverableMessage(
   return `Same item already exists on case ${existing.caseNumber} as ${status} (${who}). Do not create a duplicate.`;
 }
 
+/** Use the DocketFlow created time so a later attendance confirm keeps the calendar origin. */
+export async function stampDeliverableCreatedAt(deliverableId: string, createdAt: string) {
+  const client = await createPerformanceClient();
+  const { error } = await client
+    .from("performance_deliverables")
+    .update({ created_at: createdAt, identified_at: createdAt })
+    .eq("id", deliverableId);
+  if (error) throw error;
+}
+
 /** Create deliverable in backlog — does not create a weekly commitment. Never mutates case status. */
 export async function createDeliverable(
   input: CreateDeliverableInput,

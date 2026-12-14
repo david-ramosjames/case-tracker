@@ -6,7 +6,10 @@ import {
   completeDeliverable,
   createDeliverable,
   listAllOpenDeliverables,
+  stampDeliverableCreatedAt,
 } from "@/lib/performance/deliverables";
+import { asDateText } from "@/lib/performance/weeks";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createPerformanceClient } from "@/lib/performance/db";
 import { getUsers } from "@/lib/supabase/services";
 import { errorMessage } from "@/lib/utils";
@@ -53,7 +56,9 @@ export async function POST(request: Request) {
       (d) => d.docketEventId === body.docketEventId || d.identityKey === `docket:${body.docketEventId}`,
     );
 
+    let createdFromDocket = false;
     if (!deliverable) {
+      createdFromDocket = true;
       deliverable = await createDeliverable(
         {
           caseId: body.caseId,
@@ -70,6 +75,19 @@ export async function POST(request: Request) {
         },
         contact?.id,
       );
+    }
+
+    if (createdFromDocket && deliverable) {
+      const admin = createSupabaseAdminClient();
+      if (admin) {
+        const { data: eventRow } = await admin
+          .from("case_events")
+          .select("created_at")
+          .eq("id", body.docketEventId)
+          .maybeSingle();
+        const createdAt = asDateText(eventRow?.created_at);
+        if (createdAt) await stampDeliverableCreatedAt(deliverable.id, createdAt);
+      }
     }
 
     if (body.outcome === "completed") {
