@@ -13,8 +13,8 @@ import { Meter } from "./sticker";
 const scenes = { winter: Snowflake, spring: Flower2, summer: Sun, autumn: Leaf };
 const pretty = (s: string) => s[0].toUpperCase() + s.slice(1);
 
-export function TrophyBanner({ wall, firm, count, onClaim }: {
-  wall: TrophyWall; firm: boolean; count: number; onClaim: () => void;
+export function TrophyBanner({ wall, firm, count, onClaim, saving }: {
+  wall: TrophyWall; firm: boolean; count: number; onClaim: () => void; saving: boolean;
 }) {
   const { setPersonId } = useTrophyWall();
   const { season, setSeason } = useRoom();
@@ -80,8 +80,8 @@ export function TrophyBanner({ wall, firm, count, onClaim }: {
             scoreRole ? <b>{wall.score != null ? formatPct(wall.score) : "Pending"}</b> :
               <b className="tr-week">{weekLabel(wall.currentWeek)}</b>}
         </div></div>
-        {count > 0 && <button type="button" className="tr-gold" onClick={onClaim}>
-          <Sparkles size={17} />{count === 1 ? "Claim trophy" : <>Claim all <b>{count}</b></>}
+        {count > 0 && <button type="button" className="tr-gold" disabled={saving} onClick={onClaim}>
+          <Sparkles size={17} />{saving ? "Saving…" : count === 1 ? "Claim trophy" : <>Claim all <b>{count}</b></>}
         </button>}
       </div>}
     </header>

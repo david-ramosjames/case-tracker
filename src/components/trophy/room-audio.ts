@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-type Cue = "open" | "claim" | "navigate";
+import { surprise, type RevealStyle } from "@/lib/trophy/reveals";
+import { fanfare } from "./reveal-music";
+
+type Cue = "open" | "navigate";
 type Playback = { context: AudioContext; stop: () => void };
 
 // A short stack of bell partials. A separate gain envelope avoids clicks at
@@ -22,14 +25,11 @@ function note(context: AudioContext, destination: AudioNode, frequency: number,
 }
 
 function ring(ctx: AudioContext, cue: Cue) {
-  const win = cue === "claim";
-  const pitches = win ? [392, 493.88, 587.33, 783.99, 987.77, 1174.66] : cue === "open" ? [659.25, 987.77] : [523.25];
+  const pitches = cue === "open" ? [659.25, 987.77] : [523.25];
   pitches.forEach((pitch, i) => {
-    const delay = (win ? 0.105 : 0.055) * i;
-    note(ctx, ctx.destination, pitch, delay, win ? 1.55 : 0.26, 0.043);
-    note(ctx, ctx.destination, pitch * 2.004, delay, win ? 0.72 : 0.18, 0.009);
+    note(ctx, ctx.destination, pitch, .055 * i, .26, .043);
+    note(ctx, ctx.destination, pitch * 2.004, .055 * i, .18, .009);
   });
-  if (win) [196, 293.66, 392].forEach(pitch => note(ctx, ctx.destination, pitch, 0.47, 2.3, 0.035, 0.13));
 }
 
 function ambience(ctx: AudioContext) {
@@ -70,10 +70,30 @@ function ambience(ctx: AudioContext) {
 
 export function useRoomAudio() {
   const player = useRef<Playback | null>(null);
+  const previous = useRef<RevealStyle | undefined>(undefined);
+  const playing = useRef<(() => void) | undefined>(undefined);
   const [effects, setEffects] = useState(false);
   const [music, setMusic] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
 
+  const stopReveal = useCallback(() => {
+    playing.current?.();
+    playing.current = undefined;
+  }, []);
+  function prepareReveal() {
+    // Resume within the original click before waiting for the server.
+    if (effects) start();
+  }
+  function playReveal(choice?: RevealStyle, withMusic = effects) {
+    stopReveal();
+    const style = choice ?? surprise(previous.current);
+    previous.current = style;
+    if (withMusic) {
+      const ctx = start()?.context;
+      if (ctx) playing.current = fanfare(ctx, style);
+    }
+    return style;
+  }
   function start() {
     try {
       if (!player.current) player.current = { context: new AudioContext(), stop: () => {} };
@@ -92,12 +112,13 @@ export function useRoomAudio() {
     document.addEventListener("visibilitychange", visibility);
     return () => {
       document.removeEventListener("visibilitychange", visibility);
+      stopReveal();
       const current = player.current;
       current?.stop();
       void current?.context.close().catch(() => {});
       player.current = null;
     };
-  }, []);
+  }, [stopReveal]);
   function sound(cue: Cue) {
     const ctx = effects && start()?.context;
     if (ctx) ring(ctx, cue);
@@ -106,6 +127,7 @@ export function useRoomAudio() {
     const audio = start();
     if (!audio) return;
     if (!effects) ring(audio.context, "open");
+    else stopReveal();
     setEffects(!effects);
   }
   function toggleMusic() {
@@ -115,5 +137,5 @@ export function useRoomAudio() {
     else audio.stop = ambience(audio.context);
     setMusic(!music);
   }
-  return { sound, effects, music, toggleEffects, toggleMusic, unavailable };
+  return { sound, effects, music, toggleEffects, toggleMusic, unavailable, prepareReveal, playReveal, stopReveal };
 }

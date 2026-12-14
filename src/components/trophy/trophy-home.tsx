@@ -5,7 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { METRICS, type Metric } from "@/lib/trophy/catalog";
 import { displayValue, periodLabel, type Sticker } from "@/lib/trophy/achievements";
 import { weekLabel } from "@/lib/trophy/compute";
-import { claimScope, pendingWins, shelves, winKey } from "@/lib/trophy/showcase";
+import type { RevealStyle } from "@/lib/trophy/reveals";
+import { useRevealClaims } from "./use-reveal-claims";
+import { shelves, winKey } from "@/lib/trophy/showcase";
 import type { TrophyWall } from "@/lib/trophy/wall";
 import { AwardReveal, StickerDetail, StickerTile } from "./sticker";
 import { TrophyBanner } from "./trophy-banner";
@@ -79,21 +81,12 @@ function rows(items: Sticker[], columns: number) {
   ));
 }
 
-function readClaims(scope: string): Set<string> {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(scope) ?? "[]");
-    if (Array.isArray(saved)) return new Set(saved.filter(k => typeof k === "string"));
-  } catch { /* Private browsing can block storage. */ }
-  return new Set();
-}
-
 export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) {
   const items = firm ? wall.firm : wall.personal;
-  const { preview, sound } = useRoom();
-  const scope = claimScope(wall.viewerId, wall.person.id, firm, preview);
-  const [seen, setSeen] = useState<Set<string> | null>(null);
+  const { preview, sound, prepareReveal, playReveal, stopReveal } = useRoom();
+  const { pending, save, saving, error, retry } = useRevealClaims(wall, firm, preview);
   const [detailId, open] = useState<string>();
-  const [reveal, show] = useState<Sticker[]>([]);
+  const [reveal, show] = useState<{ items: Sticker[]; theme: RevealStyle }>();
   const cabinet = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState(6);
   const detail = items.find(item => item.def.id === detailId);
@@ -107,33 +100,22 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    if (!scope) return;
-    setSeen(readClaims(scope));
-    function sync(event: StorageEvent) {
-      if (scope && event.key === scope) setSeen(readClaims(scope));
-    }
-    window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
-  }, [scope]);
+  useEffect(() => stopReveal, [stopReveal]);
 
-  const pending = scope && seen ? pendingWins(items, seen) : [];
-  function claim(requested: Sticker[]) {
-    if (!scope || !seen) return;
-    const updated = new Set([...seen, ...readClaims(scope)]);
-    const wins = pendingWins(requested, updated);
-    for (const item of wins) updated.add(winKey(item)!);
-    setSeen(updated);
+  async function claim(requested: Sticker[]) {
+    prepareReveal();
+    const wins = await save(requested);
     if (!wins.length) return;
-    try { localStorage.setItem(scope, JSON.stringify([...updated])); } catch { /* Keep session state. */ }
     open(undefined);
-    show(wins);
-    sound("claim");
+    show({ items: wins, theme: playReveal() });
   }
 
   return (
     <>
-      <TrophyBanner wall={wall} firm={firm} count={pending.length} onClaim={() => claim(pending)} />
+      <TrophyBanner wall={wall} firm={firm} count={pending.length} saving={saving} onClaim={() => claim(pending)} />
+      {error && <p className="tr-notice" role="alert">{error}{" "}
+        <button type="button" className="underline" onClick={retry}>Retry sync</button>
+      </p>}
       <WeeklyReview wall={wall} firm={firm} />
       {firm ? <>
         <aside className="tr-service">
@@ -158,7 +140,7 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
                 <div key={i} className="tr-shelf" style={{ gridTemplateColumns: "repeat(" + row.length + ", minmax(0, 1fr))" }}>
                   {row.map(item => <StickerTile key={item.def.id} item={item}
                     onOpen={() => { open(item.def.id); sound("open"); }}
-                    onClaim={pending.includes(item) ? () => claim([item]) : undefined} />)}
+                    saving={saving} onClaim={pending.includes(item) ? () => claim([item]) : undefined} />)}
                 </div>)}
             </section>
           );
@@ -171,8 +153,9 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
         })}</span>}
       </footer>
       {detail && <StickerDetail item={detail} close={() => open(undefined)} since={wall.historySince}
-        claim={pending.includes(detail) ? () => claim([detail]) : undefined} />}
-      {reveal.length > 0 && <AwardReveal key={winKey(reveal[0])} items={reveal} close={() => show([])} firm={firm}
+        saving={saving} error={error} claim={pending.includes(detail) ? () => claim([detail]) : undefined} />}
+      {reveal && <AwardReveal key={winKey(reveal.items[0])} items={reveal.items} theme={reveal.theme}
+        close={() => { stopReveal(); show(undefined); }} firm={firm} saving={saving} error={error}
         next={pending.length ? () => claim([pending[0]]) : undefined} />}
     </>
   );

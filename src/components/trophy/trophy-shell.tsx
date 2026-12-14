@@ -1,10 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { createContext, Suspense, useContext, useState, type ReactNode } from "react";
+import { createContext, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
 import {
   Gavel, Goal, Handshake, Heart, Landmark, LogOut, Megaphone, Menu, Music2, Settings2,
-  Trophy, Volume2, VolumeX, X,
+  PartyPopper, Trophy, Volume2, VolumeX, X,
 } from "lucide-react";
 import { TrophyWallProvider, useTrophyWall } from "./trophy-wall-context";
 import { TROPHY_NAV } from "@/lib/trophy/catalog";
@@ -12,7 +12,9 @@ import { VALUES, type Season, type Value } from "@/lib/trophy/showcase";
 import { canManageTrophyAwards } from "@/lib/trophy/access";
 import type { SessionUser } from "@/lib/auth/types";
 import { useRoomAudio } from "./room-audio";
+import { RevealPreview } from "./reveal-preview";
 import "./trophy-room.css";
+import "./reveal-effects.css";
 
 const icons = { home: Trophy, team: Landmark, admin: Settings2 };
 const valueIcons = { Integrity: Gavel, Compassion: Heart, Trust: Handshake, Advocacy: Megaphone, Results: Goal };
@@ -20,10 +22,17 @@ type SeasonChoice = Season | "auto";
 const RoomContext = createContext<{
   preview: boolean;
   sound: ReturnType<typeof useRoomAudio>["sound"];
+  prepareReveal: () => void;
+  playReveal: ReturnType<typeof useRoomAudio>["playReveal"];
+  stopReveal: () => void;
   season: SeasonChoice;
   setSeason: (chosen: SeasonChoice) => void;
-}>({ preview: false, sound: () => {}, season: "auto", setSeason: () => {} });
-export const useRoom = () => useContext(RoomContext);
+} | null>(null);
+export function useRoom() {
+  const room = useContext(RoomContext);
+  if (!room) throw new Error("Missing Trophy Room.");
+  return room;
+}
 
 function Principles() {
   const [value, setValue] = useState<Value>("Integrity");
@@ -47,9 +56,19 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
   const { view, navigate } = useTrophyWall();
   const [season, setSeason] = useState<SeasonChoice>("auto");
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { effects, music, toggleEffects, toggleMusic, sound, unavailable } = useRoomAudio();
+  const [testing, setTesting] = useState(false);
+  const canPreview = preview || canManageTrophyAwards(sessionUser.role);
+  useEffect(() => {
+    if (!canPreview) return;
+    const deepLink = () => { if (window.location.hash === "#reveals") setTesting(true); };
+    deepLink();
+    window.addEventListener("hashchange", deepLink);
+    return () => window.removeEventListener("hashchange", deepLink);
+  }, [canPreview]);
+  const { effects, music, toggleEffects, toggleMusic, sound, unavailable,
+    playReveal, stopReveal, prepareReveal } = useRoomAudio();
   return (
-    <RoomContext.Provider value={{ sound, preview, season, setSeason }}>
+    <RoomContext.Provider value={{ sound, preview, season, setSeason, playReveal, stopReveal, prepareReveal }}>
       <div className="tr-room" data-admin={view === "admin"}>
         <header className="tr-mobile">
           <button type="button" aria-label={mobileOpen ? "Close menu" : "Open menu"} aria-controls="tr-sidebar"
@@ -57,7 +76,7 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
             {mobileOpen ? <X /> : <Menu />}
           </button>
           <span>Ramos James Law</span>
-          <button type="button" aria-label="Sound effects" aria-pressed={effects} onClick={toggleEffects}>
+          <button type="button" aria-label="Sound and music" aria-pressed={effects} onClick={toggleEffects}>
             {effects ? <Volume2 /> : <VolumeX />}
           </button>
         </header>
@@ -74,6 +93,7 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
                 <button type="button" key={item.id} aria-current={view === item.id ? "page" : undefined}
                   onClick={() => {
                     setMobileOpen(false);
+                    stopReveal();
                     sound("navigate");
                     navigate(item.id);
                     window.scrollTo(0, 0);
@@ -82,11 +102,15 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
                 </button>
               );
             })}
+            {canPreview && <button type="button" className="tr-preview-launch" onClick={() => {
+              setMobileOpen(false);
+              setTesting(true);
+            }}><PartyPopper size={18} aria-hidden />Preview reveals</button>}
           </nav>
           <Principles />
           <div className="tr-controls">
             <button type="button" role="switch" aria-checked={effects} onClick={toggleEffects}>
-              {effects ? <Volume2 size={16} /> : <VolumeX size={16} />} Sound effects<i />
+              {effects ? <Volume2 size={16} /> : <VolumeX size={16} />} Sound &amp; music<i />
             </button>
             <button type="button" role="switch" aria-checked={music} onClick={toggleMusic}>
               <Music2 size={16} /> Ambience<i />
@@ -99,6 +123,8 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
         </aside>
         {mobileOpen && <button aria-label="Dismiss menu" type="button" className="tr-shade" onClick={() => setMobileOpen(false)} />}
         <main className="tr-main">{children}</main>
+        {canPreview && testing && <RevealPreview play={playReveal} stop={stopReveal} unavailable={unavailable}
+          close={() => { stopReveal(); setTesting(false); }} />}
       </div>
     </RoomContext.Provider>
   );

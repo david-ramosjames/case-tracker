@@ -1,0 +1,226 @@
+/* The preview and live awards share the same stage, lighting and animation. */
+#tr-sidebar .tr-preview-launch { color: #ffda93; font-size: 14px; }
+.tr-room button:disabled { cursor: wait; }
+.tr-dialog .tr-back:hover { text-decoration: underline; color: white; }
+.tr-dialog:has(.tr-preview-room) {
+  background: radial-gradient(ellipse at 78% 0, #53244070, transparent 51%), linear-gradient(145deg, #242745, #0f142c);
+}
+.tr-preview-room { font-size: 14px; padding: 0 8px; }
+.tr-preview-room > p:not(.tr-label) { line-height: 1.45; color: #c8cfe8; }
+.tr-example { display: grid; gap: 6px; color: #fff3dc; font-weight: 800; margin: 16px auto 11px; }
+.tr-example select {
+  width: 100%;
+  min-width: 0;
+  color: white;
+  font: inherit;
+  font-size: 14px;
+  padding: 10px;
+  background: #0e1531;
+  border: 1px solid #e3cfb665;
+  border-radius: 8px;
+  text-overflow: ellipsis;
+}
+.tr-preview-sound { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.tr-preview-sound svg { color: #ffcf7a; }
+.tr-preview-sound input { margin-left: auto; width: 19px; height: 19px; accent-color: #ffd282; cursor: pointer; }
+.tr-choices { margin: 19px 0 3px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tr-dialog [data-theme="gold"] { --accent: #ffdc78; --hue: #a96428; }
+.tr-room [data-theme="arcade"] { --accent: #83fbff; --hue: #5f38bd; }
+.tr-room [data-theme="bloom"] { --accent: #f9c4f9; --hue: #915294; }
+.tr-room [data-theme="fiesta"] { --accent: #ffad90; --hue: #ae325f; }
+.tr-choices button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 102px;
+  padding: 10px 6px;
+  color: var(--accent);
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 39%, transparent);
+  background:
+    radial-gradient(ellipse 85% 102% at 50% 0, var(--hue), transparent 92%),
+    linear-gradient(#211d3e, #17172f);
+  box-shadow: inset 0 1px 0 #ffffff14, 0 4px 10px #080f2233;
+  transition: transform .16s, border-color .16s;
+}
+.tr-choices button:hover { border-color: var(--accent); transform: translateY(-2px); }
+.tr-choices button svg:first-child { position: absolute; top: 12px; right: 12px; }
+.tr-choices button svg + svg { filter: drop-shadow(0 0 8px var(--hue)); }
+.tr-choices strong { font-size: 15px; margin-top: 5px; color: #fff4e3; line-height: 1.2; }
+.tr-choices small { color: #dedcf1; margin-top: 2px; }
+.tr-preview-room .tr-gold { width: 100%; }
+.tr-celebrate > .tr-sample-tag:not(.tr-label) {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--accent, #fae6b1);
+  margin: -5px auto 12px;
+}
+.tr-test-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 18px;
+}
+.tr-test-actions .tr-gold { margin: 0; }
+.tr-replay {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 12px;
+  padding: 11px 15px;
+  color: var(--lit);
+  font-size: 15px;
+  font-weight: 800;
+  border: 1px solid #e3cfb66b;
+  background: #ffffff09;
+}
+.tr-replay:hover { background: #ffffff17; }
+.tr-reveal .tr-stage { isolation: isolate; container-type: size; }
+.tr-stage .tr-podium { z-index: 1; }
+.tr-reveal .tr-orbit { position: absolute; height: 94%; aspect-ratio: 1; pointer-events: none; }
+.tr-reveal[data-theme="gold"] .tr-orbit {
+  border: 1px solid #ffde8e80;
+  border-radius: 50%;
+  outline: 1px dashed #ffe49866;
+  outline-offset: 6px;
+  box-shadow: inset 0 0 30px #ffb43b66;
+  animation: tr-medal 1.4s cubic-bezier(.23,.73,.18,1) both;
+}
+@keyframes tr-medal {
+  0% { opacity: 0; transform: scale(.1) rotate(-90deg); }
+  65% { opacity: 1; transform: scale(1.2); }
+  100% { opacity: .64; transform: scale(1); }
+}
+
+/* Neon Arcade. A pixel staircase, stepped sparks and a wireframe floor. */
+.tr-reveal[data-theme="arcade"] {
+  background: radial-gradient(ellipse at 50% 34%, #155989 0, #34185f 34%, #101530 69%);
+  border-color: #67ecff;
+  box-shadow: inset 0 0 0 4px #171336, inset 0 0 0 6px #a35ecf, 0 0 65px #3e31c24f;
+}
+[data-theme="arcade"] .tr-stage::before {
+  width: 115%;
+  top: 30%;
+  aspect-ratio: 2.5;
+  background: linear-gradient(90deg, #7de9ffaf 1px, transparent 1px),
+    linear-gradient(#c472ff 1px, transparent 1px);
+  background-size: 24px 20px;
+  mask-image: radial-gradient(ellipse, #000 12%, transparent 70%);
+  transform: perspective(270px) rotateX(52deg) translateY(16%);
+  animation: tr-grid 2.2s linear infinite;
+}
+[data-theme="arcade"] .tr-orbit {
+  clip-path: polygon(12% 0,88% 0,88% 6%,94% 6%,94% 12%,100% 12%,100% 88%,94% 88%,94% 94%,88% 94%,88% 100%,12% 100%,12% 94%,6% 94%,6% 88%,0 88%,0 12%,6% 12%,6% 6%,12% 6%);
+  background: repeating-linear-gradient(0deg, #63ffff22 0 2px, transparent 2px 5px);
+  box-shadow: inset 0 0 0 3px #86ffff66;
+  animation: tr-pixels .77s steps(7) both;
+}
+[data-theme="arcade"] .tr-podium .tr-figure { animation: tr-pixels 1s steps(10) backwards; }
+[data-theme="arcade"] .tr-stage i::before {
+  height: 8px;
+  width: 8px;
+  border-radius: 0;
+  background: #69fbff;
+  box-shadow: 0 0 6px #8beaff;
+  animation-timing-function: steps(10);
+  animation-duration: 1.85s;
+}
+[data-theme="arcade"] .tr-stage i:nth-child(3n)::before { background: #f778ff; }
+@keyframes tr-grid { to { background-position: 0 20px; } }
+@keyframes tr-pixels {
+  0% { transform: translateY(65px) scale(.25); opacity: 0; }
+  45% { transform: translateY(-26px) scale(.83); opacity: 1; }
+  65% { transform: translateY(8px) scale(1.09,.89); }
+  82% { transform: translateY(-6px); }
+}
+
+/* Bluebonnet Bloom. Rotating petal layers blossom behind the trophy. */
+.tr-reveal[data-theme="bloom"] {
+  border-color: #ddc7ff;
+  background: radial-gradient(ellipse at 50% 30%, #a560a6, #373566 38%, #141533 74%);
+}
+[data-theme="bloom"] .tr-stage::before {
+  background: repeating-conic-gradient(from 22deg, #a6caffab 0, transparent 16deg, #e7adff88 30deg);
+}
+[data-theme="bloom"] .tr-stage .tr-orbit {
+  height: 98%;
+  border-radius: 50%;
+  border: 1px solid #fae1ff70;
+  box-shadow: 0 0 24px #c79dff73, inset 0 0 40px #a5bdff;
+}
+[data-theme="bloom"] .tr-stage i::before {
+  opacity: .68;
+  background: linear-gradient(45deg, #7675ee, #cfceff);
+  border-radius: 50% 0 50% 0;
+  width: 13px;
+  height: 24px;
+  transform: translateY(-45cqh) rotate(36deg);
+  animation: tr-flower 1.52s cubic-bezier(.1,.67,.36,1.15) backwards;
+  animation-delay: inherit;
+}
+[data-theme="bloom"] .tr-stage i:nth-child(2n)::before { background: linear-gradient(45deg,#c171c3,#ffd4f6); width: 9px; height: 16px; }
+[data-theme="bloom"] .tr-podium .tr-figure { animation: tr-float-in 1.5s cubic-bezier(.26,.92,.36,1.15) backwards; }
+@keyframes tr-flower {
+  0% { transform: translateY(-22px) rotate(-65deg) scale(.2); opacity: 0; }
+  70% { opacity: .95; }
+}
+@keyframes tr-float-in {
+  0% { transform: translateY(34px) scale(.35) rotate(-22deg); opacity: 0; }
+  62% { transform: translateY(-9px) rotate(6deg); }
+}
+
+/* Austin Fiesta. A bouncing entrance with two offset bursts. */
+.tr-reveal[data-theme="fiesta"] {
+  background: radial-gradient(ellipse at 50% 28%, #ad4161, #56204b 34%, #1d1230 71%);
+  border-color: #ff9976;
+}
+[data-theme="fiesta"] .tr-stage::before {
+  background: repeating-conic-gradient(#f77f547d 0, transparent 15deg, transparent 23deg);
+}
+[data-theme="fiesta"] .tr-podium .tr-figure { animation: tr-dance-in 1.65s ease-out backwards; }
+[data-theme="fiesta"] .tr-stage i::before { height: 14px; background: #55ffe0; animation-duration: 2s; }
+[data-theme="fiesta"] .tr-stage i:nth-child(2n)::before { background: #ffce5b; }
+[data-theme="fiesta"] .tr-stage i:nth-child(3n)::before { background: #ff75b3; }
+.tr-firework {
+  position: absolute;
+  left: 19%;
+  top: 32%;
+  width: 40%;
+  aspect-ratio: 1;
+  opacity: .6;
+  background: repeating-conic-gradient(#ffda77 0 2deg, transparent 2deg 18deg);
+  mask-image: radial-gradient(circle, transparent 18%, black 25%, transparent 58%);
+  animation: tr-fireworks 1.1s .42s ease-out backwards;
+  transform: translate(-50%, -50%);
+}
+.tr-firework + .tr-firework { top: 51%; left: 82%; animation-delay: .83s; }
+@keyframes tr-fireworks {
+  0% { transform: translate(-50%, 40%) scale(.04); opacity: 0; }
+  46% { opacity: 1; }
+  75% { transform: translate(-50%, -50%) scale(1.19); }
+}
+@keyframes tr-dance-in {
+  0% { transform: translateY(80%) scale(.13) rotate(-28deg); opacity: 0; }
+  32% { transform: translateY(-11%) rotate(10deg); opacity: 1; }
+  50% { transform: translateY(3%) rotate(-9deg); }
+  67% { transform: translateY(-6%) rotate(5deg); }
+  81% { transform: translateY(1%) rotate(-3deg); }
+}
+
+@media (max-height: 750px) {
+  .tr-dialog.tr-reveal > div { padding-block: 25px; }
+  .tr-reveal .tr-stage { height: clamp(145px, 29vh, 210px); }
+  .tr-reveal .tr-principle { margin-top: 10px; }
+  .tr-choices button { min-height: 92px; }
+}
+@media (max-width: 450px) {
+  .tr-preview-room { padding: 0; }
+  .tr-choices strong { font-size: 13px; }
+  .tr-choices small { font-size: 11px; }
+  .tr-test-actions button { padding: 9px 10px; font-size: 14px; }
+  .tr-reveal .tr-stage { height: min(54vw, 221px); }
+}

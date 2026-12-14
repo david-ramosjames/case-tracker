@@ -6,7 +6,7 @@ The feature uses the existing Case Tracker accounts, staff directory, targets an
 
 1. Apply `supabase/sql/099_trophy_room_history.sql` to the shared Supabase project after `096_trophy_room.sql`. The new tables and publication function are server-only.
 2. Provide the existing Case Tracker Supabase service credentials and `CRON_SECRET`. Confirm the service can read the Intake Manager `leads` table in that project. Set `TROPHY_TEST_PHONE_TAILS` to the comma-separated test handset suffixes from Intake Manager (last ten digits each). The query also excludes test leads and non-work caller classes.
-3. Apply `supabase/sql/100_trophy_quo_daily_reports.sql` once, then connect [Quo Reporting](#quo-reporting-handoff). If you already ran 099, only 100 is new. No extra Quo environment variables or copies of Router settings are needed in Case Tracker. Keep existing settings for other features.
+3. Apply `supabase/sql/100_trophy_quo_daily_reports.sql` once, then connect [Quo Reporting](#quo-reporting-handoff). No extra Quo environment variables or copies of Router settings are needed in Case Tracker. Keep existing settings for other features.
 4. Staff assigned the Intake role in DocketFlow qualify automatically when it appears in Case Tracker contacts. Use **Admin Awards → Intake eligibility** only for additional employees. This leaves shared roles and login access unchanged. Legal assistants already get signing credit. An Intake assignment gives a five-signing weekly streak goal. Other signers have a one-signing goal. Only the saved Intake handler receives individual credit. Correct source data in Intake Manager if the saved name is ambiguous or missing.
 5. Use **Refresh results** to initialize or refresh. The first import reads history. Avoid changing a Spotlight or review during the five-minute publication window. The admin form will ask you to retry a change affecting the sealed week. It labels imported snapshots and uses only verified prior service or phone data. Missing history remains unknown. No message or award notification is sent externally.
 
@@ -74,6 +74,14 @@ The existing evening calls remain compatible. A forced refresh bypasses the sche
 - Sum **Answered** and **Sent messages** across the final daily reports. For call coverage, evaluate **Available missed** by day. A reported miss confirms availability even if a merged seat lost its duty flag. Zero counts only on an assigned day. Five misses pass and six fail. A missing report leaves phone awards pending.
 - At noon the job seals the prior week's inputs. At 12:05 it publishes that saved data, even if the original sources have changed. A missed noon capture stays pending. A manager can recover the week with a reason under Admin Awards.
 - Review corrections with **Admin Awards → Correct a finalized result**. Choose the actual week, person or firm, metric and corrected number. Enter performance as a percentage. A production correction does not overwrite a separately scored percentage or the firm's independent totals. Correct each affected result if needed. The before and after snapshots, actor ID and reason are saved in `trophy_corrections`.
+
+## Trophy reveals
+
+Apply `supabase/sql/103_trophy_reveal_claims.sql` once to the Case Tracker Supabase project. No new environment variables are needed. The service uses the signed-in Supabase user ID. Each personal or firm reveal is recorded separately for the viewer, with one key per achievement, period and milestone. Acknowledgement never changes the published awards. Simultaneous claims only play for the request that inserted the row. If sync is unavailable, the shelves stay visible and the user can retry.
+
+The original browser-only version may still have local keys. On that browser, the room imports matching active keys after the server verifies the award. Clearing that browser before the first sync loses any local-only acknowledgements. The development sample room stays isolated.
+
+Admins and managers can select **Preview reveals** in the Trophy Room sidebar or open `/trophy#reveals`. The sample room also supports `/trophy-preview#reveals`. Pick a sample and an animation or select **Surprise me**. The rehearsal uses sample achievements only. Preview music starts when the user plays a show, and the **Sound & music** switch controls ordinary wins separately.
 
 ## Verification
 

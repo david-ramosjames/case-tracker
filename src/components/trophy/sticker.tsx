@@ -1,8 +1,9 @@
 "use client";
 
-import { Check, Flame, LockKeyhole, Sparkles, X } from "lucide-react";
+import { Check, Flame, LockKeyhole, RotateCcw, Shuffle, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
-import { CATEGORIES, ROLE_LABEL } from "@/lib/trophy/catalog";
+import { REVEALS, type RevealStyle } from "@/lib/trophy/reveals";
+import { CATEGORIES, METRICS, ROLE_LABEL } from "@/lib/trophy/catalog";
 import { displayValue, milestoneAfter, periodLabel, type Sticker, type Win } from "@/lib/trophy/achievements";
 import { figure, progressLabel, revealWin, shelves, valueFor, VALUES } from "@/lib/trophy/showcase";
 
@@ -71,8 +72,8 @@ function pathToWin(item: Sticker) {
   return item.met ? "Target reached" : item.criteria;
 }
 
-export function StickerTile({ item, onOpen, onClaim }: {
-  item: Sticker; onOpen: () => void; onClaim?: () => void;
+export function StickerTile({ item, onOpen, onClaim, saving }: {
+  item: Sticker; onOpen: () => void; onClaim?: () => void; saving?: boolean;
 }) {
   const { def, history, target, current } = item;
   const locked = !history.length;
@@ -113,7 +114,7 @@ export function StickerTile({ item, onOpen, onClaim }: {
           </span>}
         </span>
       </button>
-      {onClaim && <button type="button" className="tr-claim" onClick={onClaim} aria-label={"Claim " + def.title + " · " + CATEGORIES[def.kind]}>
+      {onClaim && <button type="button" className="tr-claim" disabled={saving} onClick={onClaim} aria-label={"Claim " + def.title + " · " + CATEGORIES[def.kind]}>
         <Sparkles size={12} />Claim
       </button>}
     </div>
@@ -127,8 +128,8 @@ export function resultText(item: Sticker, win: Win) {
   if (def.rule === "perfect") return `${win.value} qualifying weeks`;
   if (def.rule === "zero") return win.milestone ? win.milestone + "-week milestone · Goal met" : "Goal met";
   const actual = displayValue(def.metric, win.value);
-  const value = def.goal && win.target ? `${actual} of ${displayValue(def.metric, win.target)}` : actual;
-  if (win.milestone) return def.kind === "streak" ? `${win.milestone}-${def.period} milestone · ${value}` : `${value} · ${win.milestone}+ earned`;
+  const value = def.goal && win.target ? `${actual} · goal ${displayValue(def.metric, win.target)}` : actual;
+  if (win.milestone) return def.kind === "streak" ? `${win.milestone}-${def.period} milestone · ${value}` : win.value === win.milestone ? `${win.milestone}+ earned` : `${value} · ${win.milestone}+ earned`;
   return value;
 }
 
@@ -151,7 +152,7 @@ function History({ item, entries, role = false }: { item: Sticker; entries: Win[
   );
 }
 
-export function Modal({ children, close, reveal }: { children: ReactNode; close: () => void; reveal?: boolean }) {
+export function Modal({ children, close, reveal, theme }: { children: ReactNode; close: () => void; reveal?: boolean; theme?: RevealStyle }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = dialog.current!;
@@ -168,7 +169,7 @@ export function Modal({ children, close, reveal }: { children: ReactNode; close:
     };
   }, []);
   return (
-    <dialog ref={dialog} aria-labelledby="tr-title" onCancel={close}
+    <dialog ref={dialog} data-theme={theme} aria-labelledby="tr-title" onCancel={close}
       onClick={e => { if (e.target === dialog.current) close(); }}
       className={reveal ? "tr-dialog tr-reveal" : "tr-dialog tr-drawer"}>
       <div>
@@ -179,8 +180,8 @@ export function Modal({ children, close, reveal }: { children: ReactNode; close:
   );
 }
 
-export function StickerDetail({ item, close, since, claim }: {
-  item: Sticker; close: () => void; since: string; claim?: () => void;
+export function StickerDetail({ item, close, since, claim, saving, error }: {
+  item: Sticker; close: () => void; since: string; claim?: () => void; saving?: boolean; error?: string;
 }) {
   const { def } = item;
   const next = milestoneAfter(item.run ?? 0);
@@ -192,7 +193,8 @@ export function StickerDetail({ item, close, since, claim }: {
         <p className="tr-label">{CATEGORIES[def.kind]} · {status(item)}</p>
         <h2 id="tr-title">{def.title}</h2>
         <p>{item.criteria.replace("Upgrade this sticker", "Upgrade this trophy")}</p>
-        {claim && <button className="tr-gold" onClick={claim}><Sparkles size={16} />Claim trophy</button>}
+        {claim && <button disabled={saving} className="tr-gold" onClick={claim}><Sparkles size={16} />{saving ? "Saving…" : "Claim trophy"}</button>}
+        {error && <p role="alert">{error}</p>}
       </div>
       <section className="tr-summary">
         <b>{valueLabel(item)}</b>
@@ -214,26 +216,48 @@ export function StickerDetail({ item, close, since, claim }: {
   );
 }
 
+function revealCopy(item: Sticker, win: Win) {
+  const { def } = item;
+  if (def.kind === "streak") {
+    const detail = win.milestone ? win.milestone + " " + def.period + "s in a row" : "First qualifying " + def.period;
+    return { title: def.title, detail };
+  }
+  if (def.kind === "award" && win.milestone) {
+    const title = displayValue(def.metric, win.value) + " " + METRICS[def.metric].toLowerCase();
+    const detail = win.value === win.milestone
+      ? (def.period === "week" ? "Weekly" : "Monthly") + " milestone unlocked"
+      : win.milestone + "+ milestone unlocked";
+    return { title, detail };
+  }
+  return { title: def.title, detail: resultText(item, win) };
+}
+
 const revealTitles = {
-  award: "Trophy claimed", streak: "Streak celebrated", record: "Record set", champion: "Weekly title claimed",
+  award: "Trophy claimed", streak: "Streak unlocked", record: "Record set", champion: "Weekly title claimed",
 };
 
-export function AwardReveal({ items, close, next, firm }: {
+export function AwardReveal({ items, close, next, firm, theme, preview, saving, error }: {
   items: Sticker[]; close: () => void; next?: () => void; firm: boolean;
+  theme: RevealStyle; saving?: boolean; error?: string;
+  preview?: { replay: () => void; shuffle: () => void; back: () => void; unavailable: boolean };
 }) {
   const item = items[0];
   const win = revealWin(item)!;
   const value = valueFor[item.def.metric];
   const batch = items.length > 1;
   const label = batch ? "Trophies claimed" : revealTitles[item.def.kind];
+  const copy = revealCopy(item, win);
   const art = [...new Set(items.map(figure))].slice(0, 3);
   return (
-    <Modal reveal close={close}>
+    <Modal reveal theme={theme} close={close}>
       <div className="tr-celebrate">
+        {preview && <p className="tr-sample-tag">Preview · {REVEALS[theme].name}</p>}
         <p className="tr-label">{firm && "Firm · "}{label}</p>
         <div className="tr-stage" aria-hidden>
+          <div className="tr-orbit" />
+          {theme === "fiesta" && <><div className="tr-firework" /><div className="tr-firework" /></>}
           {Array.from({ length: 36 }, (_, i) => <i key={i} style={{
-            transform: "rotate(" + (i * 10) + "deg)", animationDelay: (i % 6) * 0.04 + "s",
+            transform: "rotate(" + (i * 10) + "deg)", animationDelay: (i % 6) * 0.045 + "s",
           }} />)}
           <div className="tr-podium">
             {art.map(index => <Figurine key={index} index={index} />)}
@@ -246,13 +270,25 @@ export function AwardReveal({ items, close, next, firm }: {
           ))}</div>
           <p className="tr-principle">Sí se puede. Let’s do it together.</p>
         </> : <>
-          <h2 id="tr-title">{item.def.title}</h2>
-          <strong>{resultText(item, win)}</strong>
+          <h2 id="tr-title">{copy.title}</h2>
+          <strong>{copy.detail}</strong>
           <p>{periodLabel(win.start, item.def.period)}</p>
           <p className="tr-principle"><b>{value}</b> · {VALUES[value]}</p>
         </>}
-        <button type="button" className="tr-gold" onClick={next || close}>{next ? "Claim next trophy" : "Back to the room"}</button>
-        {next && <button type="button" className="tr-back" onClick={close}>Back to the room</button>}
+        {error && <p role="alert">{error}</p>}
+        {preview ? <>
+          {preview.unavailable && <small role="status">Audio is unavailable in this browser.</small>}
+          <div className="tr-test-actions">
+            <button type="button" className="tr-replay" onClick={preview.replay}><RotateCcw size={16} />Replay</button>
+            <button type="button" className="tr-gold" onClick={preview.shuffle}><Shuffle size={16} />Surprise me</button>
+          </div>
+          <button type="button" className="tr-back" onClick={preview.back}>Change preview</button>
+        </> : <>
+          <button type="button" className="tr-gold" disabled={saving} onClick={next || close}>
+            {saving ? "Saving…" : next ? "Claim next trophy" : "Back to the room"}
+          </button>
+          {next && <button type="button" className="tr-back" onClick={close}>Back to the room</button>}
+        </>}
       </div>
     </Modal>
   );
