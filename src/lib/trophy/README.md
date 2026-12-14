@@ -1,0 +1,80 @@
+# Trophy Room operations
+
+The feature uses the existing Case Tracker accounts, staff directory, targets and reporting weeks. No Case Tracker, DocketFlow, Quo or Intake Manager tables are modified.
+
+## One-time setup
+
+1. Apply `supabase/sql/099_trophy_room_history.sql` to the shared Supabase project after `096_trophy_room.sql`. The new tables and publication function are server-only.
+2. Provide the existing Case Tracker Supabase service credentials and `CRON_SECRET`. Confirm the service can read the Intake Manager `leads` table in that project. Set `TROPHY_TEST_PHONE_TAILS` to the comma-separated test handset suffixes from Intake Manager (last ten digits each). The query also excludes test leads and non-work caller classes.
+3. Apply `supabase/sql/100_trophy_quo_daily_reports.sql` once, then connect [Quo Reporting](#quo-reporting-handoff). If you already ran 099, only 100 is new. No extra Quo environment variables or copies of Router settings are needed in Case Tracker. Keep existing settings for other features.
+4. Staff assigned the Intake role in DocketFlow qualify automatically when it appears in Case Tracker contacts. Use **Admin Awards → Intake eligibility** only for additional employees. This leaves shared roles and login access unchanged. Legal assistants already get signing credit. An Intake assignment gives a five-signing weekly streak goal. Other signers have a one-signing goal. Only the saved Intake handler receives individual credit. Correct source data in Intake Manager if the saved name is ambiguous or missing.
+5. Use **Refresh results** to initialize or refresh. The first import reads history. Avoid changing a Spotlight or review during the five-minute publication window. The admin form will ask you to retry a change affecting the sealed week. It labels imported snapshots and uses only verified prior service or phone data. Missing history remains unknown. No message or award notification is sent externally.
+
+## Quo Reporting handoff
+
+This step belongs in `quo-reporting/report.js`, outside Case Tracker. The morning **Yesterday Call Stats** email covers the previous Chicago calendar day. Its **By User** table already includes Router availability, merged seats, filters and transfer handling. The raw ledger alone cannot reproduce those final figures.
+
+For RJL, confirm the default reporting firm is RJL and the existing Router firm ID is `ramosjames`. Use the same Case Tracker Supabase writer as Needs Response. In `runDailyCallStatsReport`, place this block immediately after the successful `await sendEmail({ htmlBody: html, plainText, subject, to: recipients })` inside the send branch. Only the completed morning window belongs here.
+
+```js
+if (win.slot.window === 'prior_day' && firmCtx().id === firmStore.DEFAULT_FIRM_ID) {
+  const day = win.dayStart.toISODate();
+  try {
+    const cfg = caseTrackerWriteConfig();
+    if (!cfg) throw new Error('Case Tracker writer unavailable');
+    const available = meta.availabilityConfigured === true &&
+      curMisses?.firmId === QUO_ROUTER_FIRM_ID && Array.isArray(curMisses.byUser);
+    // Keep roster links for identity and zero-miss shifts. Use the email for every count.
+    const links = new Map(consolidateAvailabilityByUser(available ? curMisses.byUser : [])
+      .map(u => [availabilityCanonicalName(u.name), u]));
+    const report = {
+      firm_id: QUO_ROUTER_FIRM_ID, report_day: day, report_window: win.slot.window,
+      reported_at: new Date().toISOString(), availability_complete: available,
+      staff: userRows.map(u => {
+        const link = links.get(availabilityCanonicalName(u.name));
+        return {
+          name: u.name, slackUserId: link?.slackUserId,
+          answered: u.answered, messages: u.messages, onDuty: Boolean(u.onDuty || link?.onDuty),
+          availableMissed: available ? (u.availableMissed || 0) : null,
+        };
+      }),
+    };
+    const result = await fetch(cfg.baseUrl + '/rest/v1/trophy_quo_daily_reports?on_conflict=firm_id,report_day', {
+      method: 'POST',
+      headers: { ...cfg.headers, Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify(report), signal: AbortSignal.timeout(10000),
+    });
+    if (!result.ok) throw new Error('Supabase status ' + result.status);
+  } catch (err) {
+    // The email already went out. Retry only the report write if needed.
+    console.error('Trophy Room daily report failed for ' + day, err.message);
+  }
+}
+```
+
+- Keep every daily report, including weekends and empty reports. If a weekend send is skipped, that day remains missing. A resend replaces the whole day. Exclude midday and afternoon updates, prior-week comparisons, raw events and client details.
+- Each reported person must match a unique staff name or linked Slack ID. A verified link for a short display name carries across the same reporting week. Conflicting links, unknown names and duplicate staff rows pause phone results for that week. Check **Admin Awards → Refresh results** before noon Monday. Missing availability alone leaves calls and messages usable.
+- The first complete week needs seven daily reports. For earlier weeks, use verified final figures only. A later import cannot change sealed or published awards without an audited correction.
+
+## Scheduler change outside this branch
+
+Use the existing authenticated GET route `/api/cron/trophy-quo-facts` with the Case Tracker cron bearer secret. The two evening entries in shared `vercel.json` alone cannot run the meeting cycle. Schedule these two UTC expressions in the deployment scheduler. The handler checks America/Chicago and filters unused slots across daylight saving changes.
+
+| Cron | Purpose |
+| --- | --- |
+| `0 * * * *` | Refresh current progress each hour, including Monday 8 AM and noon |
+| `5-55/5 13-18 * * 1` | Refresh during the meeting, publish at 12:05 PM and retry at 12:10 PM |
+
+The existing evening calls remain compatible. A forced refresh bypasses the schedule filter only. It cannot move the cutoff or replace a finalized snapshot.
+
+## Monday review
+
+- Case Tracker assigns work to its reporting week. The new week starts Monday at midnight Central. Last week's scores and production remain provisional until noon.
+- The first morning check from 8 AM freezes client contact, negative sentiment and responses due separately from performance. Verify the daily Needs Response report runs first. Missed checks cannot be reconstructed from the live queue. The client service strip continues to show the latest refresh.
+- Sum **Answered** and **Sent messages** across the final daily reports. For call coverage, evaluate **Available missed** by day. A reported miss confirms availability even if a merged seat lost its duty flag. Zero counts only on an assigned day. Five misses pass and six fail. A missing report leaves phone awards pending.
+- At noon the job seals the prior week's inputs. At 12:05 it publishes that saved data, even if the original sources have changed. A missed noon capture stays pending. A manager can recover the week with a reason under Admin Awards.
+- Review corrections with **Admin Awards → Correct a finalized result**. Choose the actual week, person or firm, metric and corrected number. Enter performance as a percentage. A production correction does not overwrite a separately scored percentage or the firm's independent totals. Correct each affected result if needed. The before and after snapshots, actor ID and reason are saved in `trophy_corrections`.
+
+## Verification
+
+Use the sample-only `/trophy-preview` route in development to switch roles and preview Monday review. Run `node node_modules/tsx/dist/cli.mjs --test src/lib/trophy/*.test.ts` and `node node_modules/typescript/bin/tsc --noEmit --incremental false`. Confirm scheduled diagnostics show no missing Quo days, missing availability, invalid staff rows or unmatched signings before treating the affected results as complete.

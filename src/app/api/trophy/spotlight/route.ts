@@ -1,8 +1,11 @@
+import { recognitionLocked, refreshRecognition } from "@/lib/trophy/publish";
 import { NextResponse } from "next/server";
 import { requireSessionUser } from "@/lib/auth/session";
 import { canManageTrophyAwards } from "@/lib/trophy/access";
 import { clearSpotlight, upsertSpotlight } from "@/lib/trophy/repository";
 import { findContactForSession } from "@/lib/auth/access";
+import { weekStartMondayCt } from "@/lib/performance/weeks";
+import { trophyPeopleFromUsers, trophyStaff } from "@/lib/trophy/staff";
 import { getUsers } from "@/lib/supabase/services";
 
 export const dynamic = "force-dynamic";
@@ -19,14 +22,22 @@ export async function POST(request: Request) {
     clear?: boolean;
   };
   const weekStart = String(body.weekStart ?? "").slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart) || weekStart >= weekStartMondayCt() ||
+      new Date(weekStart + "T12:00:00Z").getUTCDay() !== 1) {
     return NextResponse.json({ error: "weekStart required" }, { status: 400 });
   }
-  if (body.clear || !body.contactId) {
+  if (await recognitionLocked(weekStart)) {
+    return NextResponse.json({ error: "Awards are being published. Please retry after publication." }, { status: 409 });
+  }
+  if (body.clear === true) {
     await clearSpotlight(weekStart);
+    await refreshRecognition(sessionUser.id, "Spotlight cleared");
     return NextResponse.json({ ok: true, cleared: true });
   }
   const users = await getUsers();
+  if (!trophyPeopleFromUsers(await trophyStaff()).some((p) => p.id === body.contactId)) {
+    return NextResponse.json({ error: "Select an eligible employee." }, { status: 400 });
+  }
   const actor = findContactForSession(users, sessionUser);
   await upsertSpotlight({
     weekStart,
@@ -34,5 +45,6 @@ export async function POST(request: Request) {
     note: body.note ?? null,
     assignedBy: actor?.id ?? null,
   });
+  await refreshRecognition(sessionUser.id, "Spotlight assigned");
   return NextResponse.json({ ok: true });
 }

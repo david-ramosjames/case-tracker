@@ -1,100 +1,70 @@
-import { Client } from "pg";
-import { weekStartMondayCt, shiftWeekStart, weekEndFromStart } from "@/lib/performance/weeks";
-import { type AppUser } from "@/lib/types";
-import { upsertIntakeWeekFacts, type TrophyIntakeWeekFact } from "@/lib/trophy/repository";
+import { chicagoTodayYmd, weekStartMondayCt } from "@/lib/performance/weeks";
+import { pages } from "./paging";
+import { trophyDb } from "./repository";
+import { uniqueContact, type StaffContact } from "./staff";
 
-type LeadSignedRow = {
+type SignedLead = {
+  id: string;
+  case_id?: string | null;
+  case_number?: string | null;
   intake_by: string | null;
-  signed_at: string | null;
   date_signed: string | null;
-  signed_case: boolean | null;
+  signed_at?: string | null;
+  caller_class?: string | null;
+  test?: boolean;
+  phone?: string | null;
+  phone_e164?: string | null;
 };
 
-function normalizeName(value: string) {
-  return value.trim().toLowerCase().replace(/\s+/g, " ");
-}
+// Match Intake Manager's work-lead exclusions. Test handsets stay in server config.
+const excluded = new Set(["spam", "vendor", "employment", "existing_client", "insurance",
+  "other_law_office", "wrong_number", "return_call", "data_error"]);
 
-function matchContactId(intakeBy: string | null, users: AppUser[]) {
-  if (!intakeBy?.trim()) return null;
-  const want = normalizeName(intakeBy);
-  const exact = users.find((user) => normalizeName(user.name) === want);
-  if (exact) return exact.id;
-  const first = want.split(" ")[0] ?? "";
-  if (!first) return null;
-  const byFirst = users.filter((user) => normalizeName(user.name).startsWith(first));
-  return byFirst.length === 1 ? byFirst[0]!.id : null;
-}
+export type Signing = { lead: string; contact: string; day: string; week: string };
 
-function signedDay(row: LeadSignedRow) {
-  const raw = (row.signed_at || row.date_signed || "").slice(0, 10);
-  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null;
-}
-
-/**
- * Pull signed leads from the shared reporting/intake Postgres and credit intake_by
- * (the intake-line person after consultation).
- */
-export async function syncIntakeWeekFactsFromReporting(input: {
-  users: AppUser[];
-  weeksBack?: number;
-}) {
-  const connectionString = process.env.REPORTING_DATABASE_URL?.trim();
-  if (!connectionString) return { synced: 0, reason: "no_reporting_database_url" as const };
-
-  const weeksBack = input.weeksBack ?? 26;
-  const current = weekStartMondayCt();
-  const oldest = shiftWeekStart(current, -(weeksBack - 1));
-  const local = /@(localhost|127\.0\.0\.1)[:/]/.test(connectionString);
-  const client = new Client({
-    connectionString,
-    ssl: local ? false : { rejectUnauthorized: false },
-  });
-
-  let rows: LeadSignedRow[] = [];
-  try {
-    await client.connect();
-    const result = await client.query(
-      `select intake_by, signed_at, date_signed, signed_case
-       from leads
-       where coalesce(signed_case, false) = true
-         and (
-           signed_at is not null
-           or (date_signed is not null and length(trim(date_signed::text)) >= 10)
-         )
-         and coalesce(signed_at, (date_signed::text || 'T12:00:00Z')::timestamptz) >= $1::timestamptz`,
-      [`${oldest}T00:00:00Z`],
-    );
-    rows = result.rows as LeadSignedRow[];
-  } catch (error) {
-    console.warn("[trophy] intake facts sync skipped", error instanceof Error ? error.message : error);
-    return { synced: 0, reason: "query_failed" as const };
-  } finally {
-    await client.end().catch(() => undefined);
-  }
-
-  const tallies = new Map<string, number>();
-  const newestEnd = weekEndFromStart(current);
+export function signedCredits(staff: StaffContact[], rows: SignedLead[], testPhones: string[] = []) {
+  const tail = (phone: string) => phone.replace(/\D/g, "").slice(-10);
+  const skip = new Set(testPhones.map(tail).filter(Boolean));
+  const groups = new Map<string, Map<string, SignedLead>>();
   for (const row of rows) {
-    const day = signedDay(row);
-    if (!day || day < oldest || day > newestEnd) continue;
-    const contactId = matchContactId(row.intake_by, input.users);
-    if (!contactId) continue;
-    const weekStart = weekStartMondayCt(new Date(`${day}T12:00:00`));
-    const key = `${weekStart}:${contactId}`;
-    tallies.set(key, (tallies.get(key) ?? 0) + 1);
+    if (row.test || excluded.has(row.caller_class ?? "") || skip.has(tail(row.phone_e164 || row.phone || ""))) continue;
+    // Most leads do not yet have a case number when they sign.
+    const key = row.case_id ? "id:" + row.case_id : row.case_number?.trim() ? "case:" + row.case_number.trim() : "lead:" + row.id;
+    const matches = groups.get(key) ?? new Map();
+    matches.set(row.id, row);
+    groups.set(key, matches);
   }
-
-  const facts: TrophyIntakeWeekFact[] = [...tallies.entries()].map(([key, signedCases]) => {
-    const [weekStart, contactId] = key.split(":");
-    return { weekStart: weekStart!, contactId: contactId!, signedCases };
-  });
-
-  try {
-    await upsertIntakeWeekFacts(facts);
-  } catch (error) {
-    console.warn("[trophy] intake facts upsert skipped", error instanceof Error ? error.message : error);
-    return { synced: 0, reason: "upsert_failed" as const };
+  const credits: Signing[] = [];
+  let unmatched = 0;
+  for (const group of groups.values()) {
+    const matches = [...group.values()].map((lead) => {
+      const contact = uniqueContact(staff, "name", lead.intake_by)
+        ?? staff.find((p) => p.id === lead.intake_by)?.id;
+      const day = lead.date_signed?.slice(0, 10) || (lead.signed_at ? chicagoTodayYmd(new Date(lead.signed_at)) : "");
+      return { lead: lead.id, contact, day };
+    });
+    const { lead, contact, day } = matches[0];
+    if (!contact || !day || matches.some((s) => s.contact !== contact || s.day !== day)) {
+      unmatched++;
+      continue;
+    }
+    credits.push({ lead, contact, day, week: weekStartMondayCt(new Date(day + "T12:00:00Z")) });
   }
+  return { credits, unmatched };
+}
 
-  return { synced: facts.length, reason: "ok" as const };
+// Select only the saved second handler. The screening person and the case team are never fallbacks.
+// Firm totals continue to come from Case Tracker. These rows supply personal credit only.
+export async function readSignings(staff: StaffContact[], since: string, through: string) {
+  const admin = trophyDb();
+  const fromUtc = since + "T00:00:00Z";
+  const toUtc = new Date(Date.parse(through) + 2 * 86400000).toISOString();
+  const rows = await pages((from, to) => admin.from("leads")
+    .select("id,case_id,case_number,intake_by,date_signed,signed_at,caller_class,phone,phone_e164")
+    .eq("test", false)
+    .or("and(date_signed.gte." + since + ",date_signed.lte." + through + "),and(date_signed.is.null,signed_at.gte." +
+      fromUtc + ",signed_at.lt." + toUtc + ")")
+    .order("id").range(from, to));
+  const result = signedCredits(staff, rows, (process.env.TROPHY_TEST_PHONE_TAILS ?? "").split(","));
+  return { ...result, credits: result.credits.filter((c) => c.day >= since && c.day <= through) };
 }

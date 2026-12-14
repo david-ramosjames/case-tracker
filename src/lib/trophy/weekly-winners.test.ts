@@ -60,7 +60,7 @@ describe("weekly winners", () => {
     assert.ok(weeks[0]!.rows.every((row) => row.status === "pending"));
   });
 
-  it("keeps highest individual score, top paralegal, and top attorney as separate titles", () => {
+  it("ranks each score role independently without a cross-role title", () => {
     const weeks = buildWeeklyWinners({
       people,
       bagsByPerson: new Map([
@@ -75,11 +75,10 @@ describe("weekly winners", () => {
     const score = weeks[0]!.rows.filter((row) => row.metric === "score");
     assert.deepEqual(
       score.map((row) => row.title),
-      ["Highest individual weekly score", "Top paralegal", "Top attorney"],
+      ["Top paralegal", "Top attorney"],
     );
     assert.equal(score[0]!.holder, "Pat Paralegal");
-    assert.equal(score[1]!.holder, "Pat Paralegal");
-    assert.equal(score[2]!.holder, "Alex Attorney");
+    assert.equal(score[1]!.holder, "Alex Attorney");
     // An individual score is not a firm aggregate.
     assert.equal(score.some((row) => /firm goal/i.test(row.title)), false);
   });
@@ -97,8 +96,8 @@ describe("weekly winners", () => {
       weeks: 1,
     });
     const score = weeks[0]!.rows.filter((row) => row.metric === "score");
-    assert.equal(score.length, 3);
-    assert.equal(score.find((row) => row.key === "score-firm")!.holder, "Alex Attorney");
+    assert.equal(score.length, 2);
+    assert.equal(score.find((row) => row.key === "score-attorney")!.holder, "Alex Attorney");
     assert.equal(score.find((row) => row.key === "score-paralegal")!.holder, "Pat Paralegal");
   });
 
@@ -140,6 +139,15 @@ describe("weekly winners", () => {
     assert.deepEqual(old.map((week) => week.weekStart), ["2025-03-03"]);
   });
 
+  it("filters title candidates using employment dates for the selected week", () => {
+    const [result] = buildWeeklyWinners({
+      people, currentWeekStart: "2026-12-07", eligible: (id) => id !== "p1",
+      bagsByPerson: new Map([["p1", [bag("2026-11-30", { overall: 1.1 })]]]),
+      quoFacts: [], spotlightsByWeek: new Map(),
+    });
+    assert.equal(result.rows[0].status, "pending");
+  });
+
   it("finds the longest streak run in history", () => {
     const bags = [
       bag("2026-11-23", { demand_sent: 1 }),
@@ -149,6 +157,6 @@ describe("weekly winners", () => {
       bag("2026-10-26", { demand_sent: 1 }),
       bag("2026-10-19", { demand_sent: 1 }),
     ];
-    assert.equal(longestRun(bags, (row) => row.demand_sent >= 1), 3);
+    assert.equal(longestRun(bags, (row) => (row.demand_sent ?? 0) >= 1), 3);
   });
 });

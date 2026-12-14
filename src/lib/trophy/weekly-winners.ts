@@ -1,3 +1,4 @@
+import { supportsPhones } from "./catalog";
 import { shiftWeekStart } from "@/lib/performance/weeks";
 import { formatPct, weekLabel, type WeekMetricBag } from "@/lib/trophy/compute";
 
@@ -14,56 +15,42 @@ export type WinnerRow = {
   holderId?: string;
   holder?: string;
   value?: string;
-  badges?: string[];
+  result?: number;
+  holderIds?: string[];
 };
 
 export type WeeklyWinnersWeek = {
   weekStart: string;
   label: string;
   rows: WinnerRow[];
-  spotlight: { status: "won" | "pending"; holderId?: string; holder?: string };
+  spotlight: { status: "won" | "pending"; holderId?: string; holder?: string; note?: string };
 };
 
 type PersonLite = { id: string; name: string; roles: string[] };
 
 type Candidate = { id: string; name: string; value: number };
 
-function pickWinner(candidates: Candidate[]): Candidate | null {
-  let best: Candidate | null = null;
-  for (const row of candidates) {
-    // A zero is never a win — nobody gets crowned for 0 events or a 0% score.
-    if (!(row.value > 0)) continue;
-    if (!best || row.value > best.value) best = row;
-  }
-  return best;
-}
-
-function rowFrom(input: {
-  key: string;
-  metric: WinnerMetric;
-  title: string;
-  roles: WinnerRole[];
-  winner: Candidate | null;
-  dataReady: boolean;
-  format: (value: number) => string;
-}): WinnerRow {
-  const base = { key: input.key, metric: input.metric, title: input.title, roles: input.roles };
-  if (!input.dataReady) return { ...base, status: "pending" };
-  if (!input.winner) return { ...base, status: "none" };
+function ranked(row: Pick<WinnerRow, "key" | "title" | "roles" | "metric">, candidates: Candidate[]): WinnerRow {
+  if (!candidates.length) return { ...row, status: "pending" };
+  const high = Math.max(...candidates.map((c) => c.value));
+  if (high <= 0) return { ...row, status: "none" };
+  const tied = candidates.filter((c) => c.value === high);
   return {
-    ...base,
-    status: "won",
-    holderId: input.winner.id,
-    holder: input.winner.name,
-    value: input.format(input.winner.value),
+    ...row, status: "won",
+    holderId: tied.length === 1 ? tied[0].id : undefined,
+    holderIds: tied.map((c) => c.id),
+    holder: tied.map((c) => c.name).join(" & "),
+    result: high,
+    value: row.metric === "score" ? formatPct(high) : String(high),
   };
 }
 
 export function buildWeeklyWinners(input: {
   people: PersonLite[];
+  eligible?: (personId: string, week: string) => boolean;
   bagsByPerson: Map<string, WeekMetricBag[]>;
-  quoFacts: Array<{ weekStart: string; contactId: string; callsAnswered: number; textsSent: number }>;
-  spotlightsByWeek: Map<string, { contactId: string; name: string }>;
+  quoFacts: Array<{ weekStart: string; contactId: string; callsAnswered?: number; textsSent?: number }>;
+  spotlightsByWeek: Map<string, { contactId: string; name: string; note?: string | null }>;
   currentWeekStart: string;
   /** Explicit weeks to build, newest first. Overrides `weeks`. */
   weekStarts?: string[];
@@ -76,129 +63,39 @@ export function buildWeeklyWinners(input: {
     Array.from({ length: input.weeks ?? 1 }, (_, i) =>
       shiftWeekStart(input.currentWeekStart, -(i + 1)),
     );
-  const nameOf = new Map(input.people.map((person) => [person.id, person.name]));
-
+  const phoneByWeek = new Map(input.quoFacts.map((row) => [row.contactId + ":" + row.weekStart, row]));
+  const cards = new Map<string, WeekMetricBag>();
+  for (const [id, weeks] of input.bagsByPerson) {
+    for (const row of weeks) cards.set([id, row.weekStart, row.role].join(":"), row);
+  }
   for (const weekStart of targets) {
-
-    const scorePeople = input.people.filter(
-      (person) => person.roles.includes("paralegal") || person.roles.includes("attorney"),
-    );
-    const bagFor = (personId: string) =>
-      (input.bagsByPerson.get(personId) ?? []).find((bag) => bag.weekStart === weekStart) ?? null;
-
-    const scoreBags = scorePeople.map((person) => ({ person, bag: bagFor(person.id) }));
-    const scoreReady = scoreBags.some((row) => row.bag != null);
-
-    const firmScore = pickWinner(
-      scoreBags
-        .filter((row) => row.bag?.overall != null)
-        .map((row) => ({ id: row.person.id, name: row.person.name, value: row.bag!.overall! })),
-    );
-    const paraScore = pickWinner(
-      scoreBags
-        .filter((row) => row.person.roles.includes("paralegal") && row.bag?.overall != null)
-        .map((row) => ({ id: row.person.id, name: row.person.name, value: row.bag!.overall! })),
-    );
-    const attorneyScore = pickWinner(
-      scoreBags
-        .filter((row) => row.person.roles.includes("attorney") && row.bag?.overall != null)
-        .map((row) => ({ id: row.person.id, name: row.person.name, value: row.bag!.overall! })),
-    );
-    const paraLit = pickWinner(
-      scoreBags
-        .filter((row) => row.person.roles.includes("paralegal") && row.bag)
-        .map((row) => ({
-          id: row.person.id,
-          name: row.person.name,
-          value: row.bag!.lit_event_scheduled,
-        })),
-    );
-
-    const quoWeek = input.quoFacts.filter((row) => row.weekStart === weekStart);
-    const quoReady = quoWeek.length > 0;
-    const calls = pickWinner(
-      quoWeek.map((row) => ({
-        id: row.contactId,
-        name: nameOf.get(row.contactId) ?? "Staff",
-        value: row.callsAnswered,
-      })),
-    );
-    const texts = pickWinner(
-      quoWeek.map((row) => ({
-        id: row.contactId,
-        name: nameOf.get(row.contactId) ?? "Staff",
-        value: row.textsSent,
-      })),
-    );
-
-    const rows: WinnerRow[] = [];
-    const firmRow = rowFrom({
-      key: "score-firm",
-      metric: "score",
-      title: "Highest individual weekly score",
-      roles: ["paralegal", "attorney"],
-      winner: firmScore,
-      dataReady: scoreReady,
-      format: (value) => formatPct(value),
-    });
-    const paraRow = rowFrom({
-      key: "score-paralegal",
-      metric: "score",
-      title: "Top paralegal",
-      roles: ["paralegal"],
-      winner: paraScore,
-      dataReady: scoreReady,
-      format: (value) => formatPct(value),
-    });
-    const attorneyRow = rowFrom({
-      key: "score-attorney",
-      metric: "score",
-      title: "Top attorney",
-      roles: ["attorney"],
-      winner: attorneyScore,
-      dataReady: scoreReady,
-      format: (value) => formatPct(value),
-    });
-
-    rows.push(firmRow, paraRow, attorneyRow);
-
-    rows.push(
-      rowFrom({
-        key: "lit-paralegal",
-        metric: "lit",
-        title: "Most litigation events scheduled by a paralegal",
-        roles: ["paralegal"],
-        winner: paraLit,
-        dataReady: scoreReady,
-        format: (value) => String(value),
-      }),
-      rowFrom({
-        key: "calls",
-        metric: "calls",
-        title: "Most calls answered",
-        roles: ["legal_assistant"],
-        winner: calls,
-        dataReady: quoReady,
-        format: (value) => String(value),
-      }),
-      rowFrom({
-        key: "texts",
-        metric: "texts",
-        title: "Most texts sent",
-        roles: ["legal_assistant"],
-        winner: texts,
-        dataReady: quoReady,
-        format: (value) => String(value),
-      }),
-    );
-
+    if (weekStart >= input.currentWeekStart) continue;
+    function candidates(role: WinnerRole, metric: WinnerMetric) {
+      return input.people.flatMap((person) => {
+        const competes = role === "legal_assistant" ? supportsPhones(person.roles) : person.roles.includes(role);
+        if (!competes || input.eligible?.(person.id, weekStart) === false) return [];
+        const key = person.id + ":" + weekStart;
+        const fact = phoneByWeek.get(key);
+        const bag = cards.get(key + ":" + role) ?? cards.get(key + ":");
+        const value = metric === "calls" ? fact?.callsAnswered : metric === "texts" ? fact?.textsSent
+          : metric === "score" ? bag?.overall : bag?.lit_event_scheduled;
+        return value == null || !Number.isFinite(value) ? [] : [{ id: person.id, name: person.name, value }];
+      });
+    }
+    const rows = [
+      ranked({ key: "score-paralegal", title: "Top paralegal", metric: "score", roles: ["paralegal"] }, candidates("paralegal", "score")),
+      ranked({ key: "score-attorney", title: "Top attorney", metric: "score", roles: ["attorney"] }, candidates("attorney", "score")),
+      ranked({ key: "lit-paralegal", title: "Most litigation events scheduled by a paralegal", metric: "lit", roles: ["paralegal"] }, candidates("paralegal", "lit")),
+      ranked({ key: "calls", title: "Most calls answered", metric: "calls", roles: ["legal_assistant", "intake"] }, candidates("legal_assistant", "calls")),
+      ranked({ key: "texts", title: "Most texts sent", metric: "texts", roles: ["legal_assistant", "intake"] }, candidates("legal_assistant", "texts")),
+    ];
     const spot = input.spotlightsByWeek.get(weekStart);
     out.push({
       weekStart,
       label: weekLabel(weekStart),
       rows,
       spotlight: spot
-        ? { status: "won", holderId: spot.contactId, holder: spot.name }
+        ? { status: "won", holderId: spot.contactId, holder: spot.name, note: spot.note ?? undefined }
         : { status: "pending" },
     });
   }
@@ -223,7 +120,7 @@ export function personWinHistory(weeks: WeeklyWinnersWeek[], personId: string): 
   const wins: PersonWin[] = [];
   for (const week of weeks) {
     for (const row of week.rows) {
-      if (row.status === "won" && row.holderId === personId) {
+      if (row.status === "won" && row.holderIds?.includes(personId)) {
         wins.push({
           weekStart: week.weekStart,
           label: week.label,

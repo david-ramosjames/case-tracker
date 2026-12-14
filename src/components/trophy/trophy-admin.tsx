@@ -1,203 +1,185 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { type AppUser } from "@/lib/types";
-import { type TrophyFiveStarReview, type TrophySpotlight } from "@/lib/trophy/repository";
+import { chicagoTodayYmd, formatWeekRangeLabel, shiftWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
+import type { TrophyFiveStarReview, TrophySpotlight } from "@/lib/trophy/repository";
+import type { TrophyPerson } from "@/lib/trophy/wall";
+import { heading, link, panel } from "./sticker";
 
-export function TrophyAdminView({
-  weekStart,
-  weekLabel,
-  people,
-  spotlight,
-  fiveStars,
-}: {
-  weekStart: string;
-  weekLabel: string;
-  people: AppUser[];
-  spotlight: TrophySpotlight | null;
-  fiveStars: TrophyFiveStarReview[];
+const field = "mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium";
+const primary = "rounded-xl bg-pink-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50";
+const empty = { id: "", caseNumber: "", reviewedOn: "", platform: "Google", note: "", url: "" };
+
+async function submit(endpoint: string, body: object, method = "POST") {
+  const response = await fetch("/api/trophy/" + endpoint, {
+    method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || "Could not save this change.");
+  return result;
+}
+
+export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveStars, operations }: {
+  operations: React.ReactNode;
+  weekStart: string; weekLabel: string; people: TrophyPerson[];
+  spotlight: TrophySpotlight | null; fiveStars: TrophyFiveStarReview[];
 }) {
   const router = useRouter();
+  const params = useSearchParams();
   const [contactId, setContactId] = useState(spotlight?.contactId ?? "");
-  const [caseNumber, setCaseNumber] = useState("");
+  const [note, setNote] = useState(spotlight?.note ?? "");
+  const [review, setReview] = useState(empty);
+  const [ids, setIds] = useState<string[]>();
+  const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState("");
+  const current = weekStartMondayCt();
+  const reviewStaff = people;
+  const changeWeek = (date: string) => {
+    const next = new URLSearchParams(params);
+    next.set("week", date);
+    router.push("/trophy/admin?" + next);
+  };
 
-  async function saveSpotlight(clear = false) {
+  async function run(action: () => Promise<string>) {
+    setMessage("");
     setBusy(true);
-    setMessage(null);
     try {
-      const response = await fetch("/api/trophy/spotlight", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          weekStart,
-          contactId: clear ? null : contactId,
-          clear,
-        }),
-      });
-      if (!response.ok) throw new Error(await response.text());
-      setMessage(clear ? "Spotlight cleared." : "Bud Light Spotlight saved.");
+      setMessage(await action());
       router.refresh();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not save spotlight.");
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Could not save changes.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function addFiveStar() {
-    setBusy(true);
-    setMessage(null);
-    try {
-      const response = await fetch("/api/trophy/five-star", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ weekStart, caseNumber }),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || "Could not save review.");
-      setCaseNumber("");
-      setMessage("Five-star review logged. Credit goes to staff on that case.");
-      router.refresh();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not save review.");
-    } finally {
-      setBusy(false);
-    }
+  function reset() {
+    setReview(empty);
+    setIds(undefined);
+    setConfirmed(false);
   }
 
-  async function removeFiveStar(id: string) {
-    setBusy(true);
-    setMessage(null);
-    try {
-      const response = await fetch("/api/trophy/five-star", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id }),
-      });
-      if (!response.ok) throw new Error(await response.text());
-      setMessage("Review removed.");
-      router.refresh();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not remove review.");
-    } finally {
-      setBusy(false);
-    }
+  function edit(row: TrophyFiveStarReview) {
+    setReview({
+      id: row.id, caseNumber: row.caseNumber, reviewedOn: row.reviewedOn ?? "",
+      platform: row.platform ?? "Google", url: row.url ?? "", note: row.note ?? "",
+    });
+    setIds(row.contactIds);
+    setConfirmed(false);
+    setMessage("");
+    document.getElementById("review-form")?.scrollIntoView({ block: "start" });
   }
 
   return (
-    <div className="space-y-6">
-      <header className="rounded-[28px] bg-gradient-to-br from-[#101938] to-[#1c2b5c] p-6 text-white sm:p-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-pink-200">Trophy admin</p>
-        <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Week awards</h1>
-        <p className="mt-2 max-w-2xl text-sm text-white/70">
-          Assign Bud Light Spotlight and log five-star reviews for {weekLabel}. Review credit follows
-          whoever is on the case.
-        </p>
+    <div className="space-y-5">
+      <header className="rounded-2xl bg-[#121e43] p-5 text-white">
+        <h1 className="text-2xl font-extrabold">Admin Awards</h1>
+        <div className="mt-3 flex flex-wrap items-center gap-4 text-sm font-bold">
+          <button onClick={() => changeWeek(shiftWeekStart(weekStart, -1))}>← Older</button>
+          <span>{weekLabel}</span>
+          <button className="disabled:opacity-40" disabled={weekStart >= current} onClick={() => changeWeek(shiftWeekStart(weekStart, 1))}>Newer →</button>
+        </div>
       </header>
-
-      {message ? (
-        <div className="rounded-2xl border border-[#d5dcf3] bg-white px-4 py-3 text-sm text-navy-900">{message}</div>
-      ) : null}
-
-      <section className="rounded-[24px] bg-white p-6 shadow-[0_12px_30px_rgba(17,28,68,0.08)]">
-        <h2 className="text-lg font-extrabold text-navy-950">Bud Light Spotlight</h2>
-        <p className="mt-1 text-sm text-navy-800/65">One person for the week.</p>
-        <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="text-sm">
-            <span className="mb-1 block font-semibold text-navy-800/70">Staff</span>
-            <select
-              className="min-w-[16rem] rounded-xl border px-3 py-2"
-              value={contactId}
-              onChange={(event) => setContactId(event.target.value)}
-            >
-              <option value="">Select someone</option>
-              {people.map((person) => (
-                <option key={person.id} value={person.id}>
-                  {person.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            type="button"
-            disabled={busy || !contactId}
-            onClick={() => void saveSpotlight(false)}
-            className="rounded-xl bg-pink-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
-          >
-            Save spotlight
-          </button>
-          <button
-            type="button"
-            disabled={busy || !spotlight}
-            onClick={() => void saveSpotlight(true)}
-            className="rounded-xl border px-4 py-2 text-sm font-bold text-navy-900 disabled:opacity-50"
-          >
-            Clear
-          </button>
-        </div>
-        {spotlight ? (
-          <p className="mt-3 text-sm text-navy-800/70">
-            Current: {people.find((person) => person.id === spotlight.contactId)?.name ?? spotlight.contactId}
-          </p>
-        ) : null}
+      {message && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">{message}</p>}
+      <section className={panel}>
+        <h2 className={heading}>Bud Light Spotlight</h2>
+        {weekStart === current ? <p>Choose a recipient when the week closes.</p> :
+          <div className="mt-3 flex flex-wrap items-end gap-4 text-sm font-bold">
+            <label>Recipient<select className={field} value={contactId} onChange={(e) => setContactId(e.target.value)}>
+              <option value="">Choose staff</option>
+              {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select></label>
+            <label className="min-w-48 flex-1">Leadership note (optional)
+              <input className={field} value={note} onChange={(e) => setNote(e.target.value)} />
+            </label>
+            <button className={primary} disabled={busy || !contactId} onClick={() => run(async () => {
+              await submit("spotlight", { weekStart, contactId, note });
+              return "Spotlight saved.";
+            })}>Save spotlight</button>
+            {spotlight && <button disabled={busy} className={link + " p-2"} onClick={() => {
+              if (window.confirm("Clear the Spotlight for this week?")) void run(async () => {
+                await submit("spotlight", { weekStart, clear: true });
+                setContactId(""); setNote("");
+                return "Spotlight cleared.";
+              });
+            }}>Clear</button>}
+          </div>}
       </section>
 
-      <section className="rounded-[24px] bg-white p-6 shadow-[0_12px_30px_rgba(17,28,68,0.08)]">
-        <h2 className="text-lg font-extrabold text-navy-950">Five-star reviews</h2>
-        <p className="mt-1 text-sm text-navy-800/65">
-          Enter the case number. Attorney, paralegal, and legal assistant on that case get credit for the week.
-        </p>
-        <div className="mt-4 flex flex-wrap items-end gap-3">
-          <label className="text-sm">
-            <span className="mb-1 block font-semibold text-navy-800/70">Case number</span>
-            <input
-              className="min-w-[12rem] rounded-xl border px-3 py-2"
-              value={caseNumber}
-              onChange={(event) => setCaseNumber(event.target.value)}
-              placeholder="1185"
-            />
-          </label>
-          <button
-            type="button"
-            disabled={busy || !caseNumber.trim()}
-            onClick={() => void addFiveStar()}
-            className="rounded-xl bg-pink-500 px-4 py-2 text-sm font-bold text-white disabled:opacity-50"
-          >
-            Log review
+      <section className={panel + " scroll-mt-20"} id="review-form">
+        <h2 className={heading}>{review.id ? "Correct a five-star review" : "Log a five-star review"}</h2>
+        <p className="mt-1 text-sm text-slate-600">The review date determines the reporting week. One entry per case per week.</p>
+        <form className="mt-4 space-y-4" onSubmit={(event) => {
+          event.preventDefault();
+          void run(async () => {
+            if (!ids) {
+              const data = await submit("five-star", { ...review, preview: true });
+              setIds(data.ids);
+              setConfirmed(false);
+              return "Check the suggested team against the review date.";
+            }
+            const saved = await submit("five-star", { ...review, contactIds: ids, confirmed });
+            reset();
+            if (saved.weekStart !== weekStart) changeWeek(saved.weekStart);
+            return "Review saved for " + formatWeekRangeLabel(saved.weekStart) + ".";
+          });
+        }}>
+          <fieldset disabled={busy} className="grid gap-3 text-sm font-bold sm:grid-cols-3">
+            {(["caseNumber", "reviewedOn", "platform", "note", "url"] as const).map((key) => (
+              <label key={key} className={key === "note" ? "sm:col-span-2" : ""}>
+                {{ caseNumber: "Case number", reviewedOn: "Review date", platform: "Platform", url: "Review URL (optional)", note: "Review text (optional)" }[key]}
+                <input className={field} type={key === "reviewedOn" ? "date" : key === "url" ? "url" : "text"}
+                  max={key === "reviewedOn" ? chicagoTodayYmd() : undefined} required={key !== "note" && key !== "url"}
+                  value={review[key]} onChange={(e) => {
+                    setReview({ ...review, [key]: e.target.value });
+                    if (key === "caseNumber" || key === "reviewedOn") { setIds(undefined); setConfirmed(false); }
+                  }} />
+              </label>
+            ))}
+          </fieldset>
+          {ids && <fieldset className="rounded-xl bg-slate-50 p-4 text-sm" disabled={busy}>
+            <legend className="font-extrabold">Review credit</legend>
+            <p>New suggestions use the current case team. Select who was assigned on the review date.</p>
+            <div className="my-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {reviewStaff.map((person) => <label key={person.id} className="flex items-center gap-2">
+                <input type="checkbox" checked={ids.includes(person.id)} onChange={(e) => {
+                  setIds(e.target.checked ? [...ids, person.id] : ids.filter((id) => id !== person.id));
+                  setConfirmed(false);
+                }} />{person.name}
+              </label>)}
+            </div>
+            <label className="flex items-center gap-2 font-bold">
+              <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+              I verified the credited staff for this date.
+            </label>
+          </fieldset>}
+          <button className={primary} disabled={busy || (ids != null && (!ids.length || !confirmed))}>
+            {ids ? "Save review" : "Check attribution"}
           </button>
-        </div>
-        <ul className="mt-5 space-y-3">
-          {fiveStars.length === 0 ? (
-            <li className="text-sm text-navy-800/55">No five-star reviews logged for this week yet.</li>
-          ) : (
-            fiveStars.map((review) => (
-              <li
-                key={review.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e7eaf5] px-4 py-3"
-              >
-                <div>
-                  <p className="text-sm font-bold text-navy-950">
-                    Case {review.caseNumber}
-                    {review.clientNameSnapshot ? ` · ${review.clientNameSnapshot}` : ""}
-                  </p>
-                  <p className="text-xs text-navy-800/55">Week of {review.weekStart}</p>
-                </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void removeFiveStar(review.id)}
-                  className="rounded-lg border px-3 py-1.5 text-xs font-bold text-navy-900"
-                >
-                  Remove
-                </button>
-              </li>
-            ))
-          )}
-        </ul>
+          <button className={link + " ml-3"} type="button" disabled={busy} onClick={reset}>Cancel</button>
+        </form>
+        <h3 className="mt-6 font-bold">Reviews for {weekLabel}</h3>
+        {!fiveStars.length && <p className="mt-2 text-sm text-slate-600">No reviews logged this week.</p>}
+        {fiveStars.map((row) => (
+          <div key={row.id} className="mt-2 flex flex-wrap items-center gap-3 border-t py-2 text-sm">
+            <div className="flex-1">
+              <p className="font-bold">Case {row.caseNumber} · {row.reviewedOn ?? "Date needed"} · {row.platform ?? "Google"}</p>
+              <p>{row.contactIds?.map((id) => people.find((p) => p.id === id)?.name ?? "Former staff").join(", ") || "Attribution needs confirmation"}</p>
+            </div>
+            <button className={link} disabled={busy} onClick={() => edit(row)}>Edit</button>
+            <button className={link} disabled={busy} onClick={() => {
+              if (window.confirm("Remove this review and its credit?")) void run(async () => {
+                await submit("five-star", { id: row.id }, "DELETE");
+                if (review.id === row.id) reset();
+                return "Review removed.";
+              });
+            }}>Remove</button>
+          </div>
+        ))}
       </section>
+      {operations}
     </div>
   );
 }

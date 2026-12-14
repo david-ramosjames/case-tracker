@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  BookOpen,
-  Flame,
   Home,
   LogOut,
   Menu,
@@ -20,19 +18,17 @@ import { type SessionUser } from "@/lib/auth/types";
 import { cn } from "@/lib/utils";
 
 const ICONS: Partial<Record<TrophyViewId, typeof Home>> = {
-  home: Home,
-  streaks: Flame,
-  records: BookOpen,
+  home: Trophy,
   team: Users,
   admin: Settings2,
-  champions: Trophy,
-  trophies: Trophy,
 };
 
-function TrophyShellChrome({
+export function TrophyShellChrome({
+  preview,
   sessionUser,
   children,
 }: {
+  preview?: boolean;
   sessionUser: SessionUser;
   children: React.ReactNode;
 }) {
@@ -45,9 +41,9 @@ function TrophyShellChrome({
   );
 
   return (
-    <div className="trophy-app min-h-screen bg-[#f4efe6] text-navy-950">
+    <div className="trophy-app min-h-screen bg-[#f7f5ef] text-navy-950">
       <div className="mx-auto flex min-h-screen max-w-[1440px]">
-        <aside className="relative hidden w-[248px] shrink-0 flex-col bg-[#0b1230] text-white lg:flex">
+        <aside className="sticky top-0 hidden h-screen w-[218px] shrink-0 flex-col bg-[#0b1230] text-white lg:flex">
           <div className="px-6 pb-4 pt-7">
             <div className="flex items-center gap-3">
               <div className="h-11 w-11 overflow-hidden rounded-xl bg-white/10">
@@ -70,6 +66,7 @@ function TrophyShellChrome({
               return (
                 <button
                   key={item.id}
+                  aria-current={selected ? "page" : undefined}
                   type="button"
                   onClick={() => navigate(item.id)}
                   className={cn(
@@ -87,12 +84,13 @@ function TrophyShellChrome({
           </nav>
 
           <div className="mt-auto px-4 pb-5 pt-6">
-            <div className="h-24 overflow-hidden rounded-2xl bg-white/5">
-              <PlaceholderArt src={TROPHY_ART.skyline} label="Austin skyline" shape="skyline" />
+            <div className="h-14 overflow-hidden rounded-2xl bg-white/5">
+              <PlaceholderArt src={TROPHY_ART.skyline} label="Austin skyline" shape="skyline" imgClassName="object-cover object-bottom" className="h-24 -translate-y-10" />
             </div>
             <p className="mt-3 text-center text-[11px] font-medium uppercase tracking-[0.16em] text-white/45">
               Austin, Texas
             </p>
+            {preview ? <p className="mt-4 text-center text-xs text-amber-200">Preview · Sample data</p> :
             <form action="/auth/signout" method="post" className="mt-4">
               <button
                 type="submit"
@@ -101,15 +99,16 @@ function TrophyShellChrome({
                 <LogOut className="h-3.5 w-3.5" />
                 Sign out
               </button>
-            </form>
+            </form>}
           </div>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-[#e4dcc8] bg-[#f4efe6]/95 px-4 py-3 backdrop-blur lg:hidden">
+          <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-[#e4dcc8] bg-[#f7f5ef]/95 px-4 py-3 backdrop-blur lg:hidden">
             <button
               type="button"
               className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#0b1230] text-white"
+              aria-expanded={mobileOpen}
               aria-label={mobileOpen ? "Close menu" : "Open menu"}
               onClick={() => setMobileOpen((open) => !open)}
             >
@@ -117,12 +116,12 @@ function TrophyShellChrome({
             </button>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold">RJL Trophy Room</p>
-              <p className="truncate text-xs text-navy-800/60">{sessionUser.name}</p>
+              <p className="truncate text-xs text-navy-800/60">{preview ? "Preview · Sample data" : "Ramos James Law"}</p>
             </div>
           </header>
 
           {mobileOpen ? (
-            <div className="border-b border-[#d9e0f5] bg-[#0b1230] px-3 py-3 lg:hidden">
+            <div className="sticky top-16 z-20 border-b border-[#d9e0f5] bg-[#0b1230] px-3 py-3 lg:hidden">
               <nav className="flex flex-col gap-1" aria-label="Trophy room mobile">
                 {nav.map((item) => {
                   const Icon = ICONS[item.id] ?? Home;
@@ -130,10 +129,12 @@ function TrophyShellChrome({
                   return (
                     <button
                       key={item.id}
+                  aria-current={selected ? "page" : undefined}
                       type="button"
                       onClick={() => {
                         setMobileOpen(false);
                         navigate(item.id);
+                        window.scrollTo(0, 0);
                       }}
                       className={cn(
                         "flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold",
@@ -149,7 +150,7 @@ function TrophyShellChrome({
             </div>
           ) : null}
 
-          <main className="flex-1 px-4 py-5 sm:px-6 lg:px-7 lg:py-7">{children}</main>
+          <main className="flex-1 px-4 py-5 sm:px-6 lg:px-7 lg:py-5">{children}</main>
         </div>
       </div>
     </div>
@@ -164,7 +165,7 @@ export function TrophyShell({
   children: React.ReactNode;
 }) {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#f4efe6]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-[#f7f5ef]" />}>
       <TrophyWallProvider>
         <TrophyShellChrome sessionUser={sessionUser}>{children}</TrophyShellChrome>
       </TrophyWallProvider>

@@ -2,14 +2,16 @@ import { formatWeekRangeLabel, shiftWeekStart, weekEndFromStart } from "@/lib/pe
 
 export type WeekMetricBag = {
   weekStart: string;
+  role?: "paralegal" | "attorney";
+  targets?: { demand_sent?: number; lawsuit_filed?: number };
   overall: number | null;
-  demand_sent: number;
-  lawsuit_filed: number;
-  discovery_responses: number;
-  lit_event_scheduled: number;
-  lit_completed_combined: number;
-  settlement: number;
-  disbursement: number;
+  demand_sent?: number;
+  lawsuit_filed?: number;
+  discovery_responses?: number;
+  lit_event_scheduled?: number;
+  lit_completed_combined?: number;
+  settlement?: number;
+  disbursement?: number;
 };
 
 export function metricValue(bag: WeekMetricBag, key: keyof WeekMetricBag) {
@@ -57,7 +59,7 @@ export function sumMetric(bags: WeekMetricBag[], key: keyof WeekMetricBag) {
 
 export function bestWeek(
   bags: WeekMetricBag[],
-  score: (bag: WeekMetricBag) => number | null,
+  score: (bag: WeekMetricBag) => number | null | undefined,
 ): { weekStart: string; value: number } | null {
   let best: { weekStart: string; value: number } | null = null;
   for (const bag of bags) {
@@ -70,7 +72,7 @@ export function bestWeek(
 
 export function formatPct(ratio: number | null) {
   if (ratio == null || !Number.isFinite(ratio)) return "—";
-  return `${Math.round(ratio * 100)}%`;
+  return `${Number((ratio * 100).toFixed(2))}%`;
 }
 
 export function weekLabel(weekStart: string) {

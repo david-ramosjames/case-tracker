@@ -15,13 +15,12 @@ export async function GET(request: Request) {
     });
     return NextResponse.json(wall, {
       headers: {
-        // Browser fetch uses no-store; this still helps intermediaries during the request.
-        "Cache-Control": "private, max-age=0, stale-while-revalidate=30",
+        "Cache-Control": "private, no-store",
       },
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to load trophy wall";
     const status = message.toLowerCase().includes("login") ? 401 : 500;
-    return NextResponse.json({ error: message }, { status });
+    return NextResponse.json({ error: status === 401 ? "Sign in to continue." : "The Trophy Room is waiting for a refresh." }, { status });
   }
 }

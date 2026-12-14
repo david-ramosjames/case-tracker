@@ -1,0 +1,177 @@
+import type { Fact, Sticker } from "./achievements";
+import { definitionsFor, type Metric } from "./catalog";
+import type { TrophyClock } from "./clock";
+import { shiftWeekStart, type WeekMetricBag } from "./compute";
+import { collection, reportingStart, type ClientCare, type TrophyPerson, type TrophyWall, type Week } from "./wall";
+import { buildWeeklyWinners } from "./weekly-winners";
+
+// Only trophy inputs and stable source references. No phones, client names, case files or emails.
+export type Frame = {
+  start: string;
+  stage: "current" | "review" | "sealed" | "final";
+  capturedAt: string;
+  serviceAt?: string;
+  imported?: boolean;
+  staff: Record<string, { person: TrophyPerson; week: Week; care?: ClientCare; leads?: string[] }>;
+  firm: Week;
+  months: Fact[];
+  quarters: Fact[];
+  spotlight?: { contactId: string; name: string; note?: string | null };
+};
+
+export type Correction = {
+  week: string;
+  owner: string;
+  metric: Metric | "responses";
+  value: number;
+  reason: string;
+};
+
+export function allowedCorrections(frame: Frame, owner: string): Correction["metric"][] {
+  const seat = Object.hasOwn(frame.staff, owner) ? frame.staff[owner] : undefined;
+  if (owner !== "firm" && !seat) return [];
+  const metrics = definitionsFor(seat?.person.roles ?? ["firm"], !!seat?.week.values.signed)
+    .map((d) => d.metric).filter((m) => !["reviews", "spotlight", "fees"].includes(m));
+  // Firm signings and fees use calendar totals from Case Tracker, not a sum of weekly credits.
+  const keys = new Set<Correction["metric"]>(metrics);
+  if (owner === "firm") keys.delete("signed");
+  if (seat?.care?.assigned) { keys.add("responses"); keys.add("contact"); }
+  else { keys.delete("contact"); keys.delete("sentiment"); }
+  return [...keys];
+}
+
+export function correctFrame(frame: Frame, change: Correction): Frame {
+  if (frame.stage !== "final" || frame.start !== change.week) throw new Error("Select a finalized week.");
+  const next = structuredClone(frame);
+  const seat = next.staff[change.owner];
+  const week = change.owner === "firm" ? next.firm : seat?.week;
+  if (!week) throw new Error("Select a participant in this week.");
+  const { metric, value } = change;
+  const client = metric === "contact" || metric === "sentiment" || metric === "responses";
+  if (client) {
+    if (!seat?.care?.assigned) throw new Error("No client assignments were captured for this person.");
+    seat.care[metric] = value;
+  }
+  if (metric !== "responses") {
+    if (metric === "coverage") week.offDuty = false;
+    week.values[metric] = value;
+  }
+  return next;
+}
+
+// The 8 AM service check is independent of the editable scorecard and is never
+// reconstructed from live Monday afternoon data, even when a job is retried.
+export function advanceFrame(old: Frame | undefined, fresh: Frame, clock: TrophyClock, initial = false): Frame {
+  if (old?.stage === "final") return old;
+  if (old?.stage === "sealed") return clock.publish || old.start < clock.prior ? { ...old, stage: "final" } : old;
+  if (fresh.start === clock.current) return fresh;
+  const historical = fresh.start < clock.prior;
+  const enteringReview = fresh.start === clock.prior && clock.reviewing;
+  const capture = enteringReview && clock.captureService && !old?.serviceAt;
+  if (!historical && !enteringReview && !clock.seal && !initial) {
+    // A missed cutoff must never silently award a late edit. An administrator can recover it.
+    return old ? { ...old, stage: "review" } : { ...fresh, stage: "review" };
+  }
+  const result: Frame = {
+    ...fresh, stage: enteringReview ? "review" : !clock.publish && !historical ? "sealed" : "final",
+    serviceAt: old?.serviceAt ?? (capture ? fresh.capturedAt : undefined),
+    imported: initial && !enteringReview && (historical || !clock.seal),
+  };
+  for (const [id, row] of Object.entries(result.staff)) {
+    const care = old?.serviceAt ? old.staff[id]?.care : capture ? row.care : undefined;
+    row.care = care;
+    if (!result.imported || old?.serviceAt) {
+      row.week.values.contact = care?.contact;
+      row.week.values.sentiment = care?.sentiment;
+      row.week.noClients = care?.assigned === 0;
+    }
+  }
+  return result;
+}
+
+function winnersFromSnapshot(frame: Frame) {
+  const seats = Object.values(frame.staff);
+  const bagsByPerson = new Map<string, WeekMetricBag[]>();
+  const quoFacts = [];
+  for (const { person, week } of seats) {
+    const { values, attorney } = week;
+    const rows: WeekMetricBag[] = [{ weekStart: frame.start, ...values, overall: values.overall ?? null }];
+    if (attorney) rows.push({ weekStart: frame.start, role: "attorney", ...attorney, overall: attorney.overall ?? null });
+    bagsByPerson.set(person.id, rows);
+    quoFacts.push({ contactId: person.id, weekStart: frame.start, callsAnswered: values.calls, textsSent: values.texts });
+  }
+  return buildWeeklyWinners({
+    people: seats.map((s) => s.person), eligible: (id) => frame.staff[id]?.week.eligible !== false,
+    bagsByPerson, quoFacts, currentWeekStart: shiftWeekStart(frame.start, 1),
+    spotlightsByWeek: new Map(frame.spotlight ? [[frame.start, frame.spotlight]] : []),
+  })[0];
+}
+
+function calendar(frames: Frame[], kind: "months" | "quarters", today: string) {
+  const current = reportingStart(today, kind === "months" ? "month" : "quarter");
+  const confirmed = new Map<string, number | undefined>();
+  const latest = new Map<string, Fact>();
+  for (const frame of frames) {
+    for (const fact of frame[kind]) {
+      if (frame.stage === "final") confirmed.set(fact.start, fact.value);
+      latest.set(fact.start, { ...fact, open: frame.stage !== "final" || fact.start === current,
+        confirmed: confirmed.get(fact.start) });
+    }
+  }
+  return [...latest.values()].sort((a, b) => a.start.localeCompare(b.start));
+}
+
+export type PersonalProgress = Pick<TrophyWall, "personal" | "person" | "score" | "care"> & {
+  pending?: Week["values"]; meetingCare?: ClientCare;
+};
+export type FirmProgress = Pick<TrophyWall, "firm" | "currentWeek" | "quarter" | "winners" | "historySince"> & {
+  pending?: Week["values"]; prior: string; published: boolean;
+};
+export type Progress = { firm: FirmProgress; personal: Map<string, PersonalProgress> };
+
+export function compileProgress(source: Frame[], clock: TrophyClock): Progress {
+  const frames = [...source].sort((a, b) => a.start.localeCompare(b.start));
+  const current = frames.find((f) => f.start === clock.current);
+  if (!current) throw new Error("Missing open week.");
+  const prior = frames.find((f) => f.start === clock.prior);
+  const pending = prior?.stage !== "final" ? prior : undefined;
+  const winners = frames.filter((f) => f.stage === "final").reverse().map(winnersFromSnapshot);
+  const roster = new Map<string, TrophyPerson>();
+  for (const frame of frames) for (const row of Object.values(frame.staff)) roster.set(row.person.id, row.person);
+  const people = [...roster.values()];
+  const weeksByPerson = new Map<string, Week[]>();
+  for (const person of people) {
+    weeksByPerson.set(person.id, frames.map((frame) => {
+      const seat = frame.staff[person.id];
+      return { ...(seat?.week ?? { start: frame.start, eligible: false, values: {} }),
+        roles: seat?.person.roles, provisional: frame.stage !== "final" };
+    }));
+  }
+  const firmWeeks = frames.map((f) => ({ ...f.firm, provisional: f.stage !== "final" }));
+  const quarters = calendar(frames, "quarters", clock.today);
+  const signedMonths = calendar(frames, "months", clock.today);
+  const personal = new Map<string, PersonalProgress>();
+  const firm: FirmProgress = {
+    currentWeek: clock.current, quarter: quarters.at(-1)!,
+    firm: collection({ currentWeek: clock.current, weeks: firmWeeks, quarters, signedMonths }),
+    winners: winners.map((w) => ({ ...w, spotlight: { ...w.spotlight, note: undefined } })),
+    pending: pending?.firm.values, published: prior?.stage === "final", prior: clock.prior,
+    historySince: frames[0].start,
+  };
+  for (const person of people) {
+    const row = current.staff[person.id];
+    const weeks = weeksByPerson.get(person.id)!;
+    const items = collection({ person, people, weeks, peers: weeksByPerson, currentWeek: clock.current, winners });
+    personal.set(person.id, {
+      person, personal: items, score: row?.week.eligible === false ? undefined : row?.week.values.overall,
+      care: row?.care, pending: pending?.staff[person.id]?.week.values, meetingCare: pending?.staff[person.id]?.care,
+    });
+  }
+  return { firm, personal };
+}
+
+export function eventRows(owner: string, items: Sticker[]) {
+  return items.flatMap((item) => item.history.map((win) => ({
+    owner_key: owner, achievement: item.def.id, period_start: win.start, result: win,
+  })));
+}

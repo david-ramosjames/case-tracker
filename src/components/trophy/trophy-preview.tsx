@@ -2,69 +2,30 @@
 
 import { Nunito } from "next/font/google";
 import { useMemo, useState } from "react";
-import { TrophyHome } from "@/components/trophy/trophy-home";
-import {
-  TrophyRecordsPage,
-  TrophyStreaksPage,
-  TrophyTeamPage,
-} from "@/components/trophy/trophy-subpages";
-import { TROPHY_FIXTURE_IDS, trophyFixture, type TrophyFixtureId } from "@/lib/trophy/fixtures";
+import { trophyFixture } from "@/lib/trophy/fixtures";
+import type { TrophyViewId } from "@/lib/trophy/catalog";
+import { TrophyWallContext } from "./trophy-wall-context";
+import { TrophyCabinet } from "./trophy-cabinet";
+import { TrophyShellChrome } from "./trophy-shell";
 
-const trophyFont = Nunito({
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
-});
-
-const VIEWS = [
-  ["home", "My trophies"],
-  ["streaks", "Streaks"],
-  ["team", "Firm trophies"],
-  ["records", "Record book"],
-] as const;
+const trophyFont = Nunito({ subsets: ["latin"], weight: ["500", "600", "700", "800"] });
 
 export function TrophyPreview() {
-  const [fixture, setFixture] = useState<TrophyFixtureId>("paralegal");
-  const [view, setView] = useState<(typeof VIEWS)[number][0]>("home");
-  const wall = useMemo(() => trophyFixture(fixture), [fixture]);
-  const label = `Fixture · ${fixture.replace("_", " ")}`;
-
+  const [id, setPersonId] = useState("paralegal");
+  const [view, navigate] = useState<TrophyViewId>("home");
+  const [review, setReview] = useState(false);
+  const wall = useMemo(() => trophyFixture(id, review), [id, review]);
   return (
-    <div className={`${trophyFont.className} min-h-screen bg-[#f4efe6] text-navy-950`}>
-      <div className="mx-auto max-w-[1440px] px-6 py-5">
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#6b4f12]">
-            Development preview · labeled fixtures
-          </p>
-          {TROPHY_FIXTURE_IDS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setFixture(id)}
-              className={`rounded-full px-3 py-1 text-xs font-bold ${
-                fixture === id ? "bg-[#1a2450] text-white" : "bg-white text-[#1a2450]"
-              }`}
-            >
-              {id.replace("_", " ")}
-            </button>
-          ))}
-          {VIEWS.map(([id, labelText]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setView(id)}
-              className={`rounded-full px-3 py-1 text-xs font-bold ${
-                view === id ? "bg-pink-500 text-white" : "bg-white text-[#1a2450]"
-              }`}
-            >
-              {labelText}
-            </button>
-          ))}
-        </div>
-        {view === "home" ? <TrophyHome wall={wall} fixtureLabel={label} /> : null}
-        {view === "streaks" ? <TrophyStreaksPage wall={wall} fixtureLabel={label} /> : null}
-        {view === "team" ? <TrophyTeamPage wall={wall} fixtureLabel={label} fixtureWeeks /> : null}
-        {view === "records" ? <TrophyRecordsPage wall={wall} fixtureLabel={label} /> : null}
-      </div>
+    <div className={trophyFont.className}>
+      <TrophyWallContext.Provider value={{ wall, view, navigate, setPersonId, refresh: () => {} }}>
+        <TrophyShellChrome preview sessionUser={{ name: "Sample data", email: "", id, role: null, avatarInitials: "" }}>
+          <label className="mb-3 flex items-center gap-2 text-xs font-bold text-slate-600">
+            <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
+            Preview Monday review
+          </label>
+          <TrophyCabinet />
+        </TrophyShellChrome>
+      </TrophyWallContext.Provider>
     </div>
   );
 }

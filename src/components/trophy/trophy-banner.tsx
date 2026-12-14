@@ -1,82 +1,33 @@
 "use client";
 
-import { Trophy } from "lucide-react";
-import { PlaceholderArt } from "@/components/trophy/placeholder-art";
-import { TrophyPeopleSwitcher } from "@/components/trophy/people-switcher";
-import { firstName, scopeLabel, TROPHY_ART } from "@/lib/trophy/catalog";
-import { type TrophyWall } from "@/lib/trophy/wall";
-import { personShelfRoles } from "@/lib/trophy/wall-view";
+import { ChevronDown, Trophy } from "lucide-react";
+import { ROLE_LABEL, TROPHY_ART } from "@/lib/trophy/catalog";
+import type { TrophyWall } from "@/lib/trophy/wall";
+import { useTrophyWall } from "./trophy-wall-context";
 
-export function TrophyBanner({
-  wall,
-  mode,
-  fixtureLabel,
-}: {
-  wall: TrophyWall;
-  mode: "personal" | "team" | "streaks" | "records";
-  corner?: string;
-  fixtureLabel?: string;
-}) {
-  const roles = personShelfRoles(wall);
-  const roleLabel = roles.map((role) => scopeLabel(role)).join(" · ");
-  const canSwitch = wall.people.length > 1;
-  const isSelf = wall.viewerId === wall.person.id;
-  const displayName = isSelf ? wall.person.name : wall.person.name;
-  void firstName;
-  const personal = mode !== "team";
-
-  const title =
-    mode === "team"
-      ? "Firm trophies"
-      : mode === "streaks"
-        ? "Streaks"
-        : mode === "records"
-          ? "Record book"
-          : "My trophies";
-
+export function TrophyBanner({ wall, firm }: { wall: TrophyWall; firm: boolean }) {
+  const { setPersonId } = useTrophyWall();
   return (
-    <header className="relative overflow-hidden rounded-[18px] bg-[#121a38] text-white shadow-[0_8px_18px_rgba(17,28,68,0.12)]">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(240,212,138,0.18),transparent_55%),linear-gradient(180deg,#1a2450_0%,#121a38_70%)]" />
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 opacity-40">
-        <PlaceholderArt
-          src={TROPHY_ART.skyline}
-          label="Austin skyline"
-          shape="banner"
-          className="h-full object-cover"
-          imgClassName="h-full object-cover object-bottom opacity-80"
-        />
+    <header className="relative isolate flex min-h-24 items-center justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-[#111a3d] via-[#1b2b5c] to-[#3d2859] px-5 py-3 text-white shadow-sm sm:px-6">
+      <div aria-hidden className="absolute bottom-0 right-0 -z-10 h-14 w-full bg-bottom bg-no-repeat opacity-60 sm:w-2/3 mix-blend-lighten"
+        style={{ backgroundSize: "100% 110px", backgroundImage: `url(${TROPHY_ART.skyline})` }} />
+      <div className="min-w-0">
+        <p className="text-[11px] font-extrabold uppercase tracking-[.2em] text-[#ffacd5]">{firm ? "Firm Trophies" : "My Trophies"}</p>
+        <h1 className="mt-0.5 truncate text-xl sm:text-2xl font-extrabold tracking-tight">
+          {firm ? "Ramos James Law" : wall.people.length > 1 ? (
+            <label className="relative inline-flex max-w-full cursor-pointer items-center gap-2 rounded-md focus-within:ring-2 focus-within:ring-pink-300">
+              <span aria-hidden className="truncate">{wall.person.name}</span><ChevronDown className="h-5 w-5 shrink-0 text-pink-200" />
+              <select aria-label="View trophies for" value={wall.person.id} onChange={(e) => setPersonId(e.target.value)}
+                className="absolute inset-0 w-full cursor-pointer text-base text-slate-950 opacity-0">
+                {wall.people.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.roles.map((role) => ROLE_LABEL[role]).join(" & ") || "Signing credit"}</option>)}
+              </select>
+            </label>
+          ) : wall.person.name}
+        </h1>
+        <p className="text-sm font-semibold text-indigo-100">{firm ? "Shared by the whole firm" : wall.person.roles.map((role) => ROLE_LABEL[role]).join(" · ") || (wall.personal.length ? "Signing credit" : "")}</p>
       </div>
-      <div className="pointer-events-none absolute right-3 top-2 hidden h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-b from-[#fff4d2] to-[#d4a84b] text-[#6b4f12] sm:flex">
-        <Trophy className="h-5 w-5" />
-      </div>
-
-      {fixtureLabel ? (
-        <p className="absolute right-14 top-2 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#f0d48a]">
-          {fixtureLabel}
-        </p>
-      ) : null}
-
-      <div className="relative flex flex-wrap items-end justify-between gap-3 px-4 py-3 pr-16">
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#f0d48a]">{title}</p>
-          {personal ? (
-            <div className="mt-0.5 min-w-0">
-              {canSwitch ? (
-                <TrophyPeopleSwitcher
-                  people={wall.people}
-                  selectedId={wall.person.id}
-                  tone="dark"
-                  variant="name"
-                />
-              ) : (
-                <h1 className="truncate text-xl font-extrabold tracking-tight">{displayName}</h1>
-              )}
-              <p className="text-sm text-white/65">{roleLabel}</p>
-            </div>
-          ) : (
-            <p className="mt-0.5 text-sm text-white/70">Whole firm · weekly results, milestones, streaks, and records</p>
-          )}
-        </div>
+      <div aria-hidden className="ml-2 grid h-14 w-14 shrink-0 rotate-6 place-items-center rounded-2xl border-2 border-[#ffe6a9] bg-gradient-to-br from-[#fff1bf] to-[#efb74b] text-amber-950 shadow-[0_4px_0_#b37a24]">
+        <Trophy size={30} strokeWidth={2.4} />
       </div>
     </header>
   );

@@ -1,0 +1,121 @@
+import { trophyClock } from "./clock";
+import { collectFrames } from "./collect";
+import { pages } from "./paging";
+import { listFiveStarReviewsSince, listSpotlightsSince, trophyDb } from "./repository";
+import { reviewCount } from "./reviews";
+import { compileProgress, correctFrame, eventRows, type Correction, type Frame } from "./snapshots";
+
+type Action =
+  | { kind: "refresh" }
+  | { kind: "recover"; week: string; actor: string; reason: string }
+  | { kind: "correct"; change: Correction; actor: string }
+  | { kind: "recognition"; actor: string; reason: string };
+
+export async function readFrame(start: string): Promise<Frame | undefined> {
+  const { data, error } = await trophyDb().from("trophy_weekly_snapshots").select("snapshot")
+    .eq("week_start", start).maybeSingle();
+  if (error) throw error;
+  return data?.snapshot;
+}
+
+// Keep administrative updates from being accepted and then silently skipped between
+// the noon snapshot and its publication. A moved review affects both reporting weeks.
+export async function recognitionLocked(week?: string, reviewId?: string) {
+  const db = trophyDb();
+  const affected = new Set(week ? [week] : []);
+  if (reviewId) {
+    const { data, error } = await db.from("trophy_five_star_reviews").select("week_start").eq("id", reviewId).maybeSingle();
+    if (error) throw error;
+    if (data) affected.add(data.week_start);
+  }
+  if (!affected.size) return false;
+  const clock = trophyClock();
+  if (affected.has(clock.prior) && !clock.reviewing && !clock.publish) return true;
+  const { data, error } = await db.from("trophy_weekly_snapshots").select("week_start")
+    .in("week_start", [...affected]).eq("stage", "sealed");
+  if (error) throw error;
+  return data.length > 0;
+}
+
+// Manual recognitions may be assigned after a meeting. Rebuild only those fields,
+// including the old week when a review was moved, leaving production and service frozen.
+async function updateRecognition(frames: Frame[]) {
+  const [stars, spots] = await Promise.all([
+    listFiveStarReviewsSince(frames[0].start), listSpotlightsSince(frames[0].start),
+  ]);
+  const changes: Frame[] = [];
+  for (const original of frames) {
+    if (original.stage === "sealed") continue;
+    const frame = structuredClone(original);
+    const rows = stars.filter((r) => r.weekStart === frame.start);
+    const spot = spots.find((s) => s.weekStart === frame.start);
+    frame.spotlight = spot ? { name: frame.staff[spot.contactId]?.person.name ?? "Staff",
+      contactId: spot.contactId, note: spot.note } : undefined;
+    frame.firm.values.reviews = reviewCount(rows);
+    for (const [id, row] of Object.entries(frame.staff)) row.week.values.reviews = reviewCount(rows, id);
+    if (JSON.stringify(frame) !== JSON.stringify(original)) changes.push(frame);
+  }
+  return changes;
+}
+
+async function publish(action: Action, now: Date) {
+  const db = trophyDb();
+  const clock = trophyClock(now);
+  const { data: head, error: headError } = await db.from("trophy_progress").select("revision")
+    .eq("owner_key", "firm").maybeSingle();
+  if (headError) throw headError;
+  const rows = await pages((from, to) => db.from("trophy_weekly_snapshots").select("snapshot")
+    .order("week_start").range(from, to));
+  const stored: Frame[] = rows.map((r) => r.snapshot);
+  const frames = new Map(stored.map((f) => [f.start, f]));
+  let changes: Frame[];
+  let diagnostics;
+  if (action.kind === "correct") {
+    const target = frames.get(action.change.week);
+    if (!target) throw new Error("Snapshot missing.");
+    changes = [correctFrame(target, action.change)];
+  } else if (action.kind === "recognition") {
+    if (!stored.length) return { initialized: false };
+    changes = await updateRecognition(stored);
+  } else if (action.kind === "refresh" && clock.publish && frames.get(clock.prior)?.stage === "sealed") {
+    // Publication is independent of live systems. The sealed noon batch includes the new week.
+    changes = [{ ...frames.get(clock.prior)!, stage: "final" }];
+  } else {
+    if (action.kind === "recover") {
+      const existing = frames.get(action.week);
+      if (action.week >= clock.current || (action.week === clock.prior && !clock.publish) ||
+        existing?.stage === "sealed" || existing?.stage === "final") {
+        throw new Error("Only a missed close can be recovered.");
+      }
+    }
+    ({ changes, diagnostics } = await collectFrames(stored, clock, now, action.kind === "recover" ? action.week : undefined));
+  }
+  for (const frame of changes) frames.set(frame.start, frame);
+  const room = compileProgress([...frames.values()], clock);
+  const progress = { firm: room.firm, ...Object.fromEntries(room.personal) };
+  const events = [
+    ...eventRows("firm", room.firm.firm),
+    ...Array.from(room.personal, ([id, row]) => eventRows(id, row.personal)).flat(),
+  ];
+  const { error } = await db.rpc("trophy_publish", {
+    p_expected: head?.revision ?? null, p_frames: changes, p_progress: progress, p_events: events,
+    p_actor: action.kind === "refresh" ? null : action.actor,
+    p_reason: action.kind === "refresh" ? null : action.kind === "correct" ? action.change.reason : action.reason,
+  });
+  if (error) throw error;
+  return { updatedWeeks: changes.length, previousWeek: frames.get(clock.prior)?.stage ?? "missing", diagnostics };
+}
+
+export async function publishTrophies(action: Action = { kind: "refresh" }, now = new Date()) {
+  try {
+    return await publish(action, now);
+  } catch (error) {
+    if ((error as { code?: string })?.code !== "40001") throw error;
+    // Reload after a concurrent publish. A sealed or final week cannot be reopened.
+    return publish(action, now);
+  }
+}
+
+export async function refreshRecognition(actor: string, reason: string) {
+  return publishTrophies({ kind: "recognition", actor, reason });
+}
