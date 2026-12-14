@@ -13,7 +13,7 @@ describe("detectPulseSignal discovery", () => {
     assert.equal(detectPulseSignal("Ch. 18 Affidavits filed"), "discovery_responses");
   });
 
-  it("matches Disclosure completed examples from Pulse (e-served / eserved / supplemental)", () => {
+  it("still matches disclosures and discovery requests so they can be noted", () => {
     assert.equal(
       detectPulseSignal("Litigation · Disclosure — completed (high confidence) (e-served)"),
       "discovery_responses",
@@ -33,6 +33,7 @@ describe("detectPulseSignal discovery", () => {
       detectPulseSignal("Served Pltfs' First Supplemental Disclosures to Def and emailed copy to OC"),
       "discovery_responses",
     );
+    assert.equal(detectPulseSignal("P's discovery requests served"), "discovery_responses");
   });
 
   it("does not treat a plain demand or lawsuit label as discovery", () => {
@@ -62,7 +63,7 @@ https://ramosjames.slack.com/archives/C123/p1
     assert.match(items[0]?.excerpt || items[0]?.reason || "", /ROGS/i);
   });
 
-  it("parses Litigation · Disclosure — completed as discovery credit, not Lit", () => {
+  it("parses Litigation · Disclosure — completed as a discovery note, not Lit", () => {
     const items = parseDailyPulseMessage(`Pulse — potential case status changes (disclosure catch-up)
 Completed / filed-sent-signed-served
 #angelcorona-3rd-1437 → Litigation · Disclosure — completed (high confidence) (e-served)

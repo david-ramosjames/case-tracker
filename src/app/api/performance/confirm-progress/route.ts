@@ -9,6 +9,7 @@ import {
   targetStageForProgressConfirm,
 } from "@/lib/performance/confirm-stage";
 import {
+  discoverySignalAlreadyCredited,
   hasDoneDeliverableForCase,
   isSingleCreditDeliverableType,
 } from "@/lib/performance/credit-from-suggestion";
@@ -78,7 +79,17 @@ export async function POST(request: Request) {
           )
         : null);
 
-    if (!alreadyCredited) {
+    const discoveryAlreadyCounted =
+      body.deliverableType === "discovery_responses" &&
+      !deliverable &&
+      (await discoverySignalAlreadyCredited({
+        caseId: body.caseId,
+        caseNumber: body.caseNumber,
+        stageSuggestionId: body.stageSuggestionId,
+        signalDay: body.completedAt?.slice(0, 10) ?? null,
+      }));
+
+    if (!alreadyCredited && !discoveryAlreadyCounted) {
       if (!deliverable) {
         const type =
           body.deliverableType === "hearing" ||

@@ -1,5 +1,6 @@
 import { deliverableCredit } from "@/lib/performance/client-share";
 import { isTrialScheduledDeliverable } from "@/lib/performance/lit-event-kind";
+import { isExcludedDiscoveryCredit } from "@/lib/performance/discovery-rules";
 import { pairDisplayName, pairsActiveOn } from "@/lib/performance/pairs";
 import { type PairWeekCounts, type PairWeekRow } from "@/lib/performance/pair-metrics";
 import { type PerformanceDeliverable, type PerformancePair } from "@/lib/performance/types";
@@ -51,7 +52,9 @@ function metricKeyForDeliverable(item: PerformanceDeliverable): keyof PairWeekCo
   const type = item.deliverableType;
   if (type === "demand_sent") return "demand_sent";
   if (type === "lawsuit_filed") return "lawsuit_filed";
-  if (type === "discovery_responses") return "discovery_responses";
+  if (type === "discovery_responses") {
+    return isExcludedDiscoveryCredit(item) ? null : "discovery_responses";
+  }
   if (type === "lit_event_scheduled") {
     return isTrialScheduledDeliverable(item) ? "trial_scheduled" : "lit_event_scheduled";
   }

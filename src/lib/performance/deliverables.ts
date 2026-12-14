@@ -1,4 +1,5 @@
 import { buildIdentityKey, identityFromCreateInput } from "@/lib/performance/identity";
+import { findDuplicateEntry } from "@/lib/performance/duplicate-entry";
 import { createPerformanceClient } from "@/lib/performance/db";
 import {
   type CreateDeliverableInput,
@@ -104,6 +105,51 @@ export async function findOpenDuplicateDeliverable(input: {
   return data ? rowToDeliverable(data as UnknownRow) : null;
 }
 
+export class SimilarDeliverableError extends Error {
+  existing: PerformanceDeliverable;
+  proposed: Record<string, unknown>;
+
+  constructor(existing: PerformanceDeliverable, proposed: Record<string, unknown>) {
+    super("A matching entry already exists except for the notes. Confirm this is not a duplicate.");
+    this.name = "SimilarDeliverableError";
+    this.existing = existing;
+    this.proposed = proposed;
+  }
+}
+
+async function listComparableDeliverables(caseId: string | null | undefined, caseNumber: string, excludeId?: string | null) {
+  const client = await createPerformanceClient();
+  let query = client
+    .from("performance_deliverables")
+    .select("*")
+    .in("workflow_status", ["backlog", "committed", "done"]);
+  if (caseId) query = query.eq("case_id", caseId);
+  else query = query.eq("case_number", caseNumber);
+  if (excludeId) query = query.neq("id", excludeId);
+  const { data, error } = await query;
+  if (error) throw error;
+  return (data ?? []).map((row) => rowToDeliverable(row as UnknownRow));
+}
+
+async function assertEntryIsNotDuplicate(input: {
+  proposed: Parameters<typeof findDuplicateEntry>[0];
+  excludeId?: string | null;
+  allowSimilarNotesDuplicate?: boolean;
+  proposedView: Record<string, unknown>;
+}) {
+  const rows = await listComparableDeliverables(
+    input.proposed.caseId,
+    input.proposed.caseNumber ?? "",
+    input.excludeId,
+  );
+  const found = findDuplicateEntry(input.proposed, rows);
+  if (!found) return;
+  if (found.kind === "exact") throw new DuplicateDeliverableError(found.match);
+  if (!input.allowSimilarNotesDuplicate) {
+    throw new SimilarDeliverableError(found.match, input.proposedView);
+  }
+}
+
 export class DuplicateDeliverableError extends Error {
   existing: PerformanceDeliverable;
 
@@ -158,14 +204,55 @@ export async function createDeliverable(
   input: CreateDeliverableInput,
   actorUserId?: string | null,
 ): Promise<PerformanceDeliverable> {
-  const { identityKey, identityLabel } = identityFromCreateInput(input);
+  let { identityKey, identityLabel } = identityFromCreateInput(input);
+  await assertEntryIsNotDuplicate({
+    proposed: {
+      caseId: input.caseId,
+      caseNumber: input.caseNumber,
+      deliverableType: input.deliverableType,
+      hearingType: input.hearingType,
+      documentLabel: input.documentLabel,
+      roundNumber: input.roundNumber,
+      recipientLabel: input.recipientLabel,
+      litPersonName: input.litPersonName,
+      requestedCompletionDate: input.requestedCompletionDate,
+      attorneyUserId: input.attorneyUserId,
+      assigneeUserId: input.assigneeUserId,
+      docketEventId: input.docketEventId,
+      notes: input.notes,
+    },
+    allowSimilarNotesDuplicate: input.allowSimilarNotesDuplicate,
+    proposedView: {
+      caseNumber: input.caseNumber,
+      clientNameSnapshot: input.clientNameSnapshot ?? null,
+      deliverableType: input.deliverableType,
+      hearingType: input.hearingType ?? null,
+      documentLabel: input.documentLabel ?? null,
+      requestedCompletionDate: input.requestedCompletionDate ?? null,
+      notes: input.notes ?? null,
+    },
+  });
   const existing = await findOpenDuplicateDeliverable({
     caseId: input.caseId,
     deliverableType: input.deliverableType,
     identityKey,
   });
   if (existing) {
-    throw new DuplicateDeliverableError(existing);
+    if (input.allowSimilarNotesDuplicate) {
+      identityKey = `${identityKey}:distinct:${crypto.randomUUID().slice(0, 8)}`;
+    } else if ((existing.notes ?? "").trim() !== (input.notes ?? "").trim()) {
+      throw new SimilarDeliverableError(existing, {
+        caseNumber: input.caseNumber,
+        clientNameSnapshot: input.clientNameSnapshot ?? null,
+        deliverableType: input.deliverableType,
+        hearingType: input.hearingType ?? null,
+        documentLabel: input.documentLabel ?? null,
+        requestedCompletionDate: input.requestedCompletionDate ?? null,
+        notes: input.notes ?? null,
+      });
+    } else {
+      throw new DuplicateDeliverableError(existing);
+    }
   }
 
   const client = await createPerformanceClient();
@@ -455,6 +542,7 @@ export async function updateDeliverable(input: {
   hearingType?: string | null;
   documentLabel?: string | null;
   actorUserId?: string | null;
+  allowSimilarNotesDuplicate?: boolean;
 }): Promise<PerformanceDeliverable> {
   const client = await createPerformanceClient();
   const { data: existing, error: loadError } = await client
@@ -508,8 +596,41 @@ export async function updateDeliverable(input: {
     input.hearingType !== undefined ||
     input.documentLabel !== undefined;
 
+  const nextDate =
+    input.requestedCompletionDate !== undefined
+      ? input.requestedCompletionDate?.trim() || null
+      : current.requestedCompletionDate;
+  await assertEntryIsNotDuplicate({
+    proposed: {
+      caseId: current.caseId,
+      caseNumber: current.caseNumber,
+      deliverableType: nextType,
+      hearingType: nextHearing,
+      documentLabel: nextDocument,
+      roundNumber: current.roundNumber,
+      recipientLabel: current.recipientLabel,
+      litPersonName: current.litPersonName,
+      requestedCompletionDate: nextDate,
+      attorneyUserId: current.attorneyUserId,
+      assigneeUserId: current.assigneeUserId,
+      docketEventId: current.docketEventId,
+      notes: nextNotesForIdentity,
+    },
+    excludeId: current.id,
+    allowSimilarNotesDuplicate: input.allowSimilarNotesDuplicate,
+    proposedView: {
+      caseNumber: current.caseNumber,
+      clientNameSnapshot: current.clientNameSnapshot,
+      deliverableType: nextType,
+      hearingType: nextHearing,
+      documentLabel: nextDocument,
+      requestedCompletionDate: nextDate,
+      notes: nextNotesForIdentity,
+    },
+  });
+
   if (classificationChanged) {
-    const { identityKey, identityLabel } = buildIdentityKey({
+    let { identityKey, identityLabel } = buildIdentityKey({
       deliverableType: nextType,
       hearingType: nextHearing,
       documentLabel: nextDocument,
@@ -525,7 +646,23 @@ export async function updateDeliverable(input: {
       identityKey,
       excludeId: current.id,
     });
-    if (duplicate) throw new DuplicateDeliverableError(duplicate);
+    if (duplicate) {
+      if (input.allowSimilarNotesDuplicate) {
+        identityKey = `${identityKey}:distinct:${crypto.randomUUID().slice(0, 8)}`;
+      } else if ((duplicate.notes ?? "").trim() !== (nextNotesForIdentity ?? "").trim()) {
+        throw new SimilarDeliverableError(duplicate, {
+          caseNumber: current.caseNumber,
+          clientNameSnapshot: current.clientNameSnapshot,
+          deliverableType: nextType,
+          hearingType: nextHearing,
+          documentLabel: nextDocument,
+          requestedCompletionDate: nextDate,
+          notes: nextNotesForIdentity,
+        });
+      } else {
+        throw new DuplicateDeliverableError(duplicate);
+      }
+    }
 
     if (input.deliverableType !== undefined && input.deliverableType !== current.deliverableType) {
       patch.deliverable_type = input.deliverableType;

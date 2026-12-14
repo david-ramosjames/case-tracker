@@ -2,7 +2,12 @@ import { NextResponse } from "next/server";
 import { unauthorizedResponse, requireApiSession } from "@/lib/auth/api";
 import { findContactForSession } from "@/lib/auth/access";
 import { canViewPerformance } from "@/lib/performance/access";
-import { updateDeliverable } from "@/lib/performance/deliverables";
+import {
+  DuplicateDeliverableError,
+  SimilarDeliverableError,
+  formatDuplicateDeliverableMessage,
+  updateDeliverable,
+} from "@/lib/performance/deliverables";
 import { getUsers } from "@/lib/supabase/services";
 import { errorMessage } from "@/lib/utils";
 
@@ -20,6 +25,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       deliverableType?: string;
       hearingType?: string | null;
       documentLabel?: string | null;
+      allowSimilarNotesDuplicate?: boolean;
     };
     const hasNotes = Object.prototype.hasOwnProperty.call(body, "notes");
     const hasDate = Object.prototype.hasOwnProperty.call(body, "requestedCompletionDate");
@@ -41,9 +47,29 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       ...(hasHearing ? { hearingType: body.hearingType ?? null } : {}),
       ...(hasDocument ? { documentLabel: body.documentLabel ?? null } : {}),
       actorUserId: contact?.id ?? sessionUser.id,
+      allowSimilarNotesDuplicate: body.allowSimilarNotesDuplicate === true,
     });
     return NextResponse.json({ deliverable });
   } catch (error) {
+    if (error instanceof SimilarDeliverableError) {
+      return NextResponse.json(
+        {
+          error: error.message,
+          code: "similar_duplicate",
+          existing: error.existing,
+          proposed: error.proposed,
+        },
+        { status: 409 },
+      );
+    }
+    if (error instanceof DuplicateDeliverableError) {
+      const users = await getUsers();
+      const nameById = Object.fromEntries(users.map((u) => [u.id, u.name]));
+      return NextResponse.json(
+        { error: formatDuplicateDeliverableMessage(error.existing, nameById) },
+        { status: 409 },
+      );
+    }
     return NextResponse.json({ error: errorMessage(error) }, { status: 400 });
   }
 }

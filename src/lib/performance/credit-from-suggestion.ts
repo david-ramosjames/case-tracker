@@ -40,6 +40,110 @@ export async function hasDoneDeliverableForCase(
   return Boolean(data && data.length > 0);
 }
 
+export function normalizeDiscoveryText(value: string | null | undefined) {
+  return (value ?? "")
+    .toLowerCase()
+    .replace(/[’']/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+export function discoverySignalTopic(value: string | null | undefined) {
+  const text = normalizeDiscoveryText(value);
+  if (!text) return "";
+  if (text.includes("disclos")) return "disclosure";
+  if (text.includes("supplement")) return "supplemental";
+  if (
+    text.includes("discover") ||
+    text.includes("response") ||
+    text.includes("rog") ||
+    text.includes("rfp")
+  ) {
+    return "responses";
+  }
+  return text;
+}
+
+/** A done discovery row already covers this Slack signal when the topic and week match. */
+export function discoveryCreditCoversSignal(
+  done: {
+    notes?: string | null;
+    documentLabel?: string | null;
+    identityLabel?: string | null;
+    completedAt?: string | null;
+  },
+  signalText: string | null | undefined,
+  signalDay: string | null | undefined,
+) {
+  const topic = discoverySignalTopic(signalText);
+  if (!topic || !signalDay) return false;
+  const doneTopic = discoverySignalTopic(
+    [done.notes, done.documentLabel, done.identityLabel].filter(Boolean).join(" "),
+  );
+  if (doneTopic !== topic) return false;
+  const doneDay = (done.completedAt ?? "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(doneDay) || !/^\d{4}-\d{2}-\d{2}$/.test(signalDay)) return false;
+  const gap = Math.abs(Date.parse(`${doneDay}T12:00:00Z`) - Date.parse(`${signalDay}T12:00:00Z`)) / 86_400_000;
+  return gap <= 14;
+}
+
+export async function discoverySignalAlreadyCredited(input: {
+  caseId: string;
+  caseNumber: string;
+  stageSuggestionId?: string | null;
+  signalDay?: string | null;
+}) {
+  const client = await createPerformanceClient();
+  let excerpt = "";
+  if (input.stageSuggestionId) {
+    const { data: current } = await client
+      .from("case_tracker_stage_suggestions")
+      .select("id, excerpt")
+      .eq("id", input.stageSuggestionId)
+      .maybeSingle();
+    excerpt = typeof current?.excerpt === "string" ? current.excerpt : "";
+    const normalized = normalizeDiscoveryText(excerpt);
+    if (normalized) {
+      const { data: siblings } = await client
+        .from("case_tracker_stage_suggestions")
+        .select("id, excerpt, confirmed_at")
+        .eq("case_id", input.caseId);
+      const sameConfirmed = (siblings ?? []).some(
+        (row) =>
+          row.id !== input.stageSuggestionId &&
+          Boolean(row.confirmed_at) &&
+          normalizeDiscoveryText(typeof row.excerpt === "string" ? row.excerpt : "") === normalized,
+      );
+      if (
+        sameConfirmed &&
+        (await hasDoneDeliverableForCase("discovery_responses", input.caseId, input.caseNumber))
+      ) {
+        return true;
+      }
+    }
+  }
+
+  if (!excerpt || !input.signalDay) return false;
+  const { data: doneRows } = await client
+    .from("performance_deliverables")
+    .select("notes, document_label, identity_label, completed_at")
+    .eq("workflow_status", "done")
+    .eq("deliverable_type", "discovery_responses")
+    .or(`case_id.eq.${input.caseId},case_number.eq.${input.caseNumber}`);
+  return (doneRows ?? []).some((row) =>
+    discoveryCreditCoversSignal(
+      {
+        notes: typeof row.notes === "string" ? row.notes : null,
+        documentLabel: typeof row.document_label === "string" ? row.document_label : null,
+        identityLabel: typeof row.identity_label === "string" ? row.identity_label : null,
+        completedAt: typeof row.completed_at === "string" ? row.completed_at : null,
+      },
+      excerpt,
+      input.signalDay,
+    ),
+  );
+}
+
 const SINGLE_CREDIT_TYPES = new Set<PerformanceDeliverableType>([
   "lawsuit_filed",
   "demand_sent",

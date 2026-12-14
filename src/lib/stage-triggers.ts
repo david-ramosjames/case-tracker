@@ -93,6 +93,7 @@ export function parsePulseStageLabel(raw: string): CaseStage | null {
   // Discovery / Disclosure completions are weekly-goal credits, never a stage move —
   // even when Pulse prefixes them with "Litigation · Disclosure — completed".
   if (detectPulseSignal(raw) === "discovery_responses") return null;
+  if (/\bdisclosures?\b/.test(normalized) || /\bdiscovery\s+requests?\b/.test(normalized)) return null;
   if (normalized.includes("disengaged")) return "Disengaged";
   if (normalized.includes("terminated")) return "Terminated";
   if (normalized.includes("referred")) return "Referred";

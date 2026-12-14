@@ -500,7 +500,7 @@ export async function getTrackerEntryByCaseId(caseId: string): Promise<TrackerEn
 }
 
 const CASE_EVENT_COLUMNS =
-  "id, case_id, title, date, deadline_end_date, start_date_time, end_date_time, category, event_kind, schedule_kind, included, completed, calendar_origin, created_at";
+  "id, case_id, title, date, deadline_end_date, start_date_time, end_date_time, category, event_kind, schedule_kind, included, completed, calendar_origin, created_at, updated_at";
 
 /** Next upcoming DocketFlow calendar rows for a linked case (`case_events`). */
 export async function getNextScheduledDocketFlowEvents(

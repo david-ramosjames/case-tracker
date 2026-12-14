@@ -7,6 +7,7 @@ import {
   type PerformanceDeliverableType,
 } from "@/lib/performance/types";
 import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
+import { normalizeDiscoveryText } from "@/lib/performance/credit-from-suggestion";
 import { type CaseRecord, type DocketFlowScheduledEvent, type StageSuggestion } from "@/lib/types";
 
 export type AutoProgressKind =
@@ -489,7 +490,14 @@ function matchDeliverable(input: {
         : caseMatches.filter((d) => !(d.hearingType ?? "").trim());
     if (pool.length === 0) return null;
     // One open item of this kind — safe to auto-link (Trial vs Mediation already filtered).
-    if (pool.length === 1) return pool[0];
+    // A plaintiff deposition must not complete the only open defendant depo plan row.
+    if (pool.length === 1) {
+      const only = pool[0]!;
+      const planSide = litPartySide(litPlanText(only));
+      const eventSide = litPartySide(input.eventTitle);
+      if (planSide && eventSide && planSide !== eventSide) return null;
+      return only;
+    }
     // Multiple depos/mediations on the same case: only auto-complete when the DF title
     // uniquely overlaps a plan row (e.g. "Juan Mora"). Never grab the first row.
     const eventTitle = input.eventTitle?.trim() || "";
@@ -613,6 +621,8 @@ export function buildAutoProgress(input: {
   /** Durable UI dismissals (performance_progress_dismissals). */
   dismissedCandidateIds?: Set<string> | null;
   dismissedDocketEventIds?: Set<string> | null;
+  /** Edit day for events changed from HOLD to a non-HOLD status. */
+  holdReleaseDayByEventId?: Record<string, string> | null;
 }): { candidates: AutoProgressCandidate[]; autoCompletes: AutoCompleteAction[] } {
   const signalSince = asYmdPrefix(input.signalSince) || input.weekStart;
   const open = openPlannedItems(input.deliverables);
@@ -915,11 +925,19 @@ export function buildAutoProgress(input: {
         if (consumedGroups.has(groupIndex)) continue;
         // Scheduling credit requires DocketFlow created_at in the week (not event date).
         const event = groupEvents.find((e) => {
-          const day = asYmdPrefix(e.createdAt) || "";
+          const day =
+            input.holdReleaseDayByEventId?.[e.id] ||
+            groupEvents.map((member) => input.holdReleaseDayByEventId?.[member.id]).find(Boolean) ||
+            asYmdPrefix(e.createdAt) ||
+            "";
           return Boolean(day) && inSignalWindow(day, input.weekStart, signalSince);
         });
         if (!event) continue;
-        const createdDay = asYmdPrefix(event.createdAt) || "";
+        const createdDay =
+          input.holdReleaseDayByEventId?.[event.id] ||
+          groupEvents.map((member) => input.holdReleaseDayByEventId?.[member.id]).find(Boolean) ||
+          asYmdPrefix(event.createdAt) ||
+          "";
         const hold = titleLooksLikeHold(event.title);
         // Confirm / dismiss on any day of the group resolves the whole group.
         // A standalone "no matching plan" credit still leaves the plan item open — try to
@@ -1292,6 +1310,23 @@ export function buildAutoProgress(input: {
           role: input.role,
         });
         if (doneKeys.has(`discovery:${suggestion.id}`)) continue;
+        const excerpt = normalizeDiscoveryText(suggestion.excerpt);
+        const sameSignalAlreadyCredited =
+          Boolean(excerpt) &&
+          recordSuggestions.some(
+            (other) =>
+              other.id !== suggestion.id &&
+              Boolean(other.confirmedAt) &&
+              normalizeDiscoveryText(other.excerpt) === excerpt,
+          ) &&
+          input.deliverables.some(
+            (item) =>
+              item.workflowStatus === "done" &&
+              item.deliverableType === "discovery_responses" &&
+              ((item.caseId && item.caseId === record.shared.id) ||
+                item.caseNumber === record.shared.caseNumber),
+          );
+        if (sameSignalAlreadyCredited) continue;
         doneKeys.add(`discovery:${suggestion.id}`);
         candidates.push({
           id: `discovery:${suggestion.id}`,

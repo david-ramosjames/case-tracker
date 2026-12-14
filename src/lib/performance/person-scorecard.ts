@@ -1,6 +1,7 @@
 import { isNotCompletedBoardDismiss } from "@/lib/performance/attorney-board";
 import { deliverableCredit } from "@/lib/performance/client-share";
 import { isTrialScheduledDeliverable } from "@/lib/performance/lit-event-kind";
+import { isExcludedDiscoveryCredit } from "@/lib/performance/discovery-rules";
 import {
   ATTORNEY_SECTION_WEIGHTS,
   DEFAULT_ATTORNEY_TARGETS,
@@ -175,7 +176,9 @@ function addParalegalActual(counts: Record<ParalegalMetricKey, number>, item: Pe
   const type = item.deliverableType;
   if (type === "demand_sent") counts.demand_sent += creditFor(item);
   else if (type === "lawsuit_filed") counts.lawsuit_filed += creditFor(item);
-  else if (type === "discovery_responses") counts.discovery_responses += creditFor(item);
+  else if (type === "discovery_responses" && !isExcludedDiscoveryCredit(item)) {
+    counts.discovery_responses += creditFor(item);
+  }
   else if (type === "lit_event_scheduled" && !isTrialScheduledDeliverable(item)) {
     counts.lit_event_scheduled += creditFor(item);
   }

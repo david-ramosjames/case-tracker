@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { performanceTypeFromStageSuggestion } from "@/lib/performance/credit-from-suggestion";
+import {
+  discoveryCreditCoversSignal,
+  performanceTypeFromStageSuggestion,
+} from "@/lib/performance/credit-from-suggestion";
 
 describe("performanceTypeFromStageSuggestion", () => {
   it("maps Demand / Litigation / Discovery metadata to goal types", () => {
@@ -18,6 +21,35 @@ describe("performanceTypeFromStageSuggestion", () => {
         metadata: { performance_deliverable: "discovery_responses" },
       }),
       "discovery_responses",
+    );
+  });
+
+  it("treats a later disclosure confirm as already counted by the planned disclosures row", () => {
+    assert.equal(
+      discoveryCreditCoversSignal(
+        {
+          notes: "P's Disclosures",
+          documentLabel: null,
+          identityLabel: "P's Disclosures",
+          completedAt: "2026-12-12T18:00:00.000Z",
+        },
+        "p’s initial disclosures eserved",
+        "2026-12-12",
+      ),
+      true,
+    );
+    assert.equal(
+      discoveryCreditCoversSignal(
+        {
+          notes: "P's Disclosures",
+          documentLabel: null,
+          identityLabel: "P's Disclosures",
+          completedAt: "2026-12-12T18:00:00.000Z",
+        },
+        "Discovery responses served",
+        "2026-12-12",
+      ),
+      false,
     );
   });
 });

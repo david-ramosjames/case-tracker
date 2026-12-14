@@ -8,6 +8,7 @@ import {
 import {
   createDeliverable,
   DuplicateDeliverableError,
+  SimilarDeliverableError,
   formatDuplicateDeliverableMessage,
   listAllOpenDeliverables,
   listDeliverablesForAssignee,
@@ -105,6 +106,17 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ deliverable });
   } catch (error) {
+    if (error instanceof SimilarDeliverableError) {
+      return NextResponse.json(
+        {
+          error: error.message,
+          code: "similar_duplicate",
+          existing: error.existing,
+          proposed: error.proposed,
+        },
+        { status: 409 },
+      );
+    }
     if (error instanceof DuplicateDeliverableError) {
       const users = await getUsers();
       const nameById = Object.fromEntries(users.map((u) => [u.id, u.name]));

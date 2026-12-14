@@ -119,6 +119,8 @@ export type CreateDeliverableInput = {
   identityKey?: string | null;
   identityLabel?: string | null;
   notes?: string | null;
+  /** Set after the user confirms a notes-only match is not a duplicate. */
+  allowSimilarNotesDuplicate?: boolean;
 };
 
 export type PerformancePair = {

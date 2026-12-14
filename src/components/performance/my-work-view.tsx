@@ -411,6 +411,11 @@ export function MyWorkView({
   const latestIdentifyWeek = shiftWeekStart(weekCap, 1);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [similarDuplicate, setSimilarDuplicate] = useState<{
+    existing: PerformanceDeliverable;
+    proposed: Partial<PerformanceDeliverable>;
+    confirm: () => void;
+  } | null>(null);
   const [coverOthers, setCoverOthers] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftNotes, setDraftNotes] = useState("");
@@ -561,18 +566,22 @@ export function MyWorkView({
    * Open backlog / in-progress rows whose expected completion falls in the week being
    * viewed — they belong in Committed for that week (not left under In progress).
    */
+  const localById = useMemo(() => new Map(deliverables.map((d) => [d.id, d])), [deliverables]);
+  const withLocalEdit = (row: PerformanceDeliverable) => localById.get(row.id) ?? row;
+
   const expectedInViewWeek = useMemo(() => {
     const fromBuckets = boardBuckets?.backlog ?? [];
     const fromDeliverables = boardDeliverables.filter((d) => d.workflowStatus === "backlog");
     const byId = new Map<string, PerformanceDeliverable>();
     for (const d of [...fromBuckets, ...fromDeliverables]) {
-      if (!isOpenRow(d)) continue;
-      if (deliverableLooksLikeHold(d)) continue;
-      if (!inWeek(expectedCompletionYmd(d), committedViewWeek)) continue;
-      byId.set(d.id, d);
+      const row = withLocalEdit(d);
+      if (!isOpenRow(row)) continue;
+      if (deliverableLooksLikeHold(row)) continue;
+      if (!inWeek(expectedCompletionYmd(row), committedViewWeek)) continue;
+      byId.set(row.id, row);
     }
     return [...byId.values()];
-  }, [boardBuckets, boardDeliverables, committedViewWeek]);
+  }, [boardBuckets, boardDeliverables, committedViewWeek, localById]);
 
   /**
    * Next week (planning ahead): everything still open on this week's Committed table carries
@@ -586,7 +595,7 @@ export function MyWorkView({
       return { futureWeekRows: [] as PerformanceDeliverable[], carryoverIds: new Set<string>() };
     }
     const currentOpen = boardBuckets
-      ? boardBuckets.committed
+      ? boardBuckets.committed.map(withLocalEdit)
       : boardDeliverables.filter((d) => d.workflowStatus === "committed");
     for (const d of currentOpen) if (isOpenRow(d)) carryover.set(d.id, d);
     for (const d of boardDeliverables) {
@@ -615,7 +624,7 @@ export function MyWorkView({
     let rows = isCommittedFutureWeek
       ? futureWeekRows
       : isCommittedCurrentWeek && boardBuckets
-        ? boardBuckets.committed
+        ? boardBuckets.committed.map(withLocalEdit)
         : boardDeliverables.filter((d) => {
             if (isNotCompletedBoardDismiss(d)) {
               // Keep dismissed "not completed" rows on the event/planned week.
@@ -652,6 +661,7 @@ export function MyWorkView({
     futureWeekRows,
     committedIdsForViewWeek,
     expectedInViewWeek,
+    localById,
   ]);
 
   /** Week used for New vs Carryover: board follows the committed week selector; Identify uses URL week. */
@@ -666,7 +676,7 @@ export function MyWorkView({
   }
   const backlog = useMemo(() => {
     const rows = boardBuckets
-      ? boardBuckets.backlog
+      ? boardBuckets.backlog.map(withLocalEdit)
       : boardDeliverables.filter((d) => d.workflowStatus === "backlog");
     // Rows that moved up into Committed (expected in viewed week / future-week plan) don't repeat here.
     const movedUp = new Set([
@@ -689,6 +699,7 @@ export function MyWorkView({
     futureWeekRows,
     expectedInViewWeek,
     freshnessWeek,
+    localById,
   ]);
 
   async function refresh() {
@@ -751,7 +762,10 @@ export function MyWorkView({
     };
   }
 
-  async function createItem(destination: Exclude<CreateDestination, "last_week">) {
+  async function createItem(
+    destination: Exclude<CreateDestination, "last_week">,
+    allowSimilarNotesDuplicate = false,
+  ) {
     setError(null);
     setBusyId(`create:${destination}`);
     try {
@@ -779,9 +793,27 @@ export function MyWorkView({
           assigneeUserId: isAttorney
             ? selected?.paralegalId
             : selectedPerson?.id ?? selected?.paralegalId,
+          allowSimilarNotesDuplicate,
         }),
       });
-      const body = (await res.json()) as { deliverable?: PerformanceDeliverable; error?: string };
+      const body = (await res.json()) as {
+        deliverable?: PerformanceDeliverable;
+        error?: string;
+        code?: string;
+        existing?: PerformanceDeliverable;
+        proposed?: Partial<PerformanceDeliverable>;
+      };
+      if (res.status === 409 && body.code === "similar_duplicate" && body.existing) {
+        setSimilarDuplicate({
+          existing: body.existing,
+          proposed: body.proposed ?? {},
+          confirm: () => {
+            setSimilarDuplicate(null);
+            void createItem(destination, true);
+          },
+        });
+        return;
+      }
       if (!res.ok) throw new Error(body.error ?? "Create failed");
       let deliverable = body.deliverable;
       if (!deliverable) throw new Error("Create failed");
@@ -927,8 +959,11 @@ export function MyWorkView({
     setDraftSubType("");
   }
 
-  async function saveEditRow(id: string) {
-    const current = deliverables.find((d) => d.id === id);
+  async function saveEditRow(id: string, allowSimilarNotesDuplicate = false) {
+    const current =
+      deliverables.find((d) => d.id === id) ??
+      boardBuckets?.committed.find((d) => d.id === id) ??
+      boardBuckets?.backlog.find((d) => d.id === id);
     if (!current) {
       cancelEditRow();
       return;
@@ -981,9 +1016,27 @@ export function MyWorkView({
                 documentLabel: classification.documentLabel,
               }
             : {}),
+          allowSimilarNotesDuplicate,
         }),
       });
-      const body = (await res.json()) as { deliverable?: PerformanceDeliverable; error?: string };
+      const body = (await res.json()) as {
+        deliverable?: PerformanceDeliverable;
+        error?: string;
+        code?: string;
+        existing?: PerformanceDeliverable;
+        proposed?: Partial<PerformanceDeliverable>;
+      };
+      if (res.status === 409 && body.code === "similar_duplicate" && body.existing) {
+        setSimilarDuplicate({
+          existing: body.existing,
+          proposed: body.proposed ?? {},
+          confirm: () => {
+            setSimilarDuplicate(null);
+            void saveEditRow(id, true);
+          },
+        });
+        return;
+      }
       if (!res.ok) throw new Error(body.error ?? "Save failed");
       let updated = body.deliverable;
       if (updated) {
@@ -1034,6 +1087,8 @@ export function MyWorkView({
           );
         }
         if (boardBuckets) router.refresh();
+      } else if (boardBuckets) {
+        router.refresh();
       }
 
       cancelEditRow();
@@ -2106,6 +2161,40 @@ export function MyWorkView({
           ) : null}
         </div>
       </div>
+
+      {similarDuplicate ? (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-2xl rounded-lg border bg-white p-4 shadow-xl">
+            <h2 className="text-base font-semibold">Possible duplicate</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              These entries match except for the notes. Confirm this is not a duplicate.
+            </p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {[
+                { title: "Existing entry", row: similarDuplicate.existing },
+                { title: "This entry", row: similarDuplicate.proposed },
+              ].map((item) => (
+                <div key={item.title} className="rounded-md border p-3 text-sm">
+                  <div className="font-medium">{item.title}</div>
+                  <div>Case {item.row.caseNumber ?? "—"}</div>
+                  <div>{item.row.deliverableType ?? "—"}</div>
+                  <div>{item.row.hearingType || item.row.documentLabel || "—"}</div>
+                  <div>Expected {item.row.requestedCompletionDate ?? "—"}</div>
+                  <div className="mt-1 whitespace-pre-wrap">{item.row.notes || "No notes"}</div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setSimilarDuplicate(null)}>
+                Cancel
+              </Button>
+              <Button type="button" onClick={() => similarDuplicate.confirm()}>
+                Not a duplicate
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {panel === "identify" ? (
         <>

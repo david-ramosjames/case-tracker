@@ -769,6 +769,34 @@ describe("auto-progress", () => {
     }
   });
 
+  it("dates a HOLD event edited to a real event by the edit day", () => {
+    const event = paraLitEvent(
+      "hold-released",
+      "Mediation Half day - MT",
+      "2027-02-19",
+      "2026-12-01T15:00:00.000Z",
+    );
+    const planned = deliverable({
+      id: "plan-med",
+      deliverableType: "lit_event_scheduled",
+      hearingType: "mediation",
+      notes: "Set Mediation",
+      workflowStatus: "committed",
+    });
+    const { autoCompletes } = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-12-07",
+      records: [paraRecord],
+      deliverables: [planned],
+      commitments: [commitment("plan-med")],
+      eventsByCaseId: { c1: [event] },
+      holdReleaseDayByEventId: { "hold-released": "2026-12-10" },
+    });
+    const match = autoCompletes.find((row) => row.deliverableId === "plan-med");
+    assert.equal(match?.completedAt, "2026-12-10T18:00:00.000Z");
+  });
+
   it("shows HOLD DF rows as one non-confirmable early signal", () => {
     const created = "2026-12-04T15:00:00.000Z";
     const events = [
@@ -791,6 +819,50 @@ describe("auto-progress", () => {
     assert.equal(rows[0]?.timing, "upcoming");
     assert.equal(isConfirmableAutoProgress(rows[0]!), false);
     assert.equal(autoCompletes.length, 0);
+  });
+
+  it("does not complete a defendant depo plan row from a plaintiff deposition", () => {
+    const defendantsDepo = deliverable({
+      id: "d-defendant",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "committed",
+      hearingType: "deposition",
+      documentLabel: "Defendant",
+      notes: "D's Depo [goals-import]",
+      identityLabel: "deposition · Defendant",
+    });
+    const { autoCompletes, candidates } = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-12-07",
+      signalSince: "2026-12-07",
+      records: [paraRecord],
+      deliverables: [defendantsDepo],
+      commitments: [],
+      eventsByCaseId: {
+        c1: [
+          paraLitEvent(
+            "ev-p",
+            "Sarah McCaskill 1362 - P- Deposition EH",
+            "2027-02-12",
+            "2026-12-11T15:50:00.000Z",
+          ),
+          paraLitEvent(
+            "ev-d",
+            "Sarah McCaskill 1362 - D- Deposition EH",
+            "2027-02-12",
+            "2026-12-11T15:51:00.000Z",
+          ),
+        ],
+      },
+    });
+    assert.equal(autoCompletes.length, 1);
+    assert.equal(autoCompletes[0]?.deliverableId, "d-defendant");
+    assert.equal(autoCompletes[0]?.docketEventId, "ev-d");
+    assert.equal(
+      candidates.some((candidate) => candidate.docketEventId === "ev-p" && candidate.kind === "lit_scheduled"),
+      true,
+    );
   });
 
   it("matches abbreviated DF depo titles to the open plan rows", () => {

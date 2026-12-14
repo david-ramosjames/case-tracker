@@ -509,6 +509,8 @@ export type DocketFlowScheduledEvent = {
   calendarOrigin: "docketflow" | "google_ics_mirror";
   /** When the calendar row was created in DocketFlow (ISO). */
   createdAt: string | null;
+  /** When the calendar row was last edited in DocketFlow (ISO). */
+  updatedAt?: string | null;
 };
 
 export type DataQualityFlag = {

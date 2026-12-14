@@ -7,6 +7,7 @@ import {
   type FirmWeeklyMetricKey,
 } from "@/lib/performance/firm-metrics";
 import { isTrialScheduledDeliverable } from "@/lib/performance/lit-event-kind";
+import { isExcludedDiscoveryCredit } from "@/lib/performance/discovery-rules";
 import { goalStatus } from "@/lib/performance/pair-metrics";
 import { resolveTargetValue } from "@/lib/performance/target-resolve";
 import { type PerformanceDeliverable, type PerformanceTarget } from "@/lib/performance/types";
@@ -58,6 +59,7 @@ function countDeliverableType(
   for (const item of deliverables) {
     if (item.workflowStatus !== "done" || !item.completedAt) continue;
     if (!types.includes(item.deliverableType)) continue;
+    if (isExcludedDiscoveryCredit(item)) continue;
     if (opts?.excludeTrialScheduled && isTrialScheduledDeliverable(item)) continue;
     if (opts?.onlyTrialScheduled && !isTrialScheduledDeliverable(item)) continue;
     const day = item.completedAt.slice(0, 10);

@@ -21,6 +21,7 @@ import { asYmdPrefix, shiftWeekStart, weekEndFromStart, weekStartMondayCt } from
 const PROGRESS_LOOKBACK_WEEKS = 8;
 import { loadViewerCaseBundle } from "@/lib/data/viewer-data";
 import { listDocketFlowCaseEventsForCases, getUsers } from "@/lib/supabase/services";
+import { observeHoldEventReleases } from "@/lib/performance/hold-event-releases";
 import { type DocketFlowScheduledEvent } from "@/lib/types";
 import { errorMessage } from "@/lib/utils";
 
@@ -102,6 +103,16 @@ export async function POST(request: Request) {
       (eventsByCaseId[event.caseId] ??= []).push(event);
     }
 
+    const holdReleases = await observeHoldEventReleases({
+      caseIds,
+      events: [...byDate, ...byCreated],
+    });
+    for (const event of holdReleases.events) {
+      if (!event.caseId || seen.has(event.id)) continue;
+      seen.add(event.id);
+      (eventsByCaseId[event.caseId] ??= []).push(event);
+    }
+
     const { candidates, autoCompletes } = buildAutoProgress({
       role,
       personId,
@@ -113,6 +124,7 @@ export async function POST(request: Request) {
       eventsByCaseId,
       dismissedCandidateIds: progressDismissals.candidateIds,
       dismissedDocketEventIds: progressDismissals.docketEventIds,
+      holdReleaseDayByEventId: holdReleases.releaseDayByEventId,
     });
 
     const applied: Array<{ deliverableId: string; kind: string; caseNumber: string }> = [];
