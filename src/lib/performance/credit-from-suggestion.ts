@@ -7,6 +7,9 @@ import {
 import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
 import { type PerformanceDeliverable, type PerformanceDeliverableType } from "@/lib/performance/types";
 import { asYmdPrefix } from "@/lib/performance/weeks";
+import { normalizeDiscoveryText } from "@/lib/performance/discovery-text";
+
+export { normalizeDiscoveryText };
 import { type CaseRecord, type StageSuggestion } from "@/lib/types";
 
 /** Which weekly-goal type a confirmed Slack/pulse suggestion should credit, if any. */
@@ -38,14 +41,6 @@ export async function hasDoneDeliverableForCase(
   if (identityKey) query = query.eq("identity_key", identityKey);
   const { data } = await query.limit(1);
   return Boolean(data && data.length > 0);
-}
-
-export function normalizeDiscoveryText(value: string | null | undefined) {
-  return (value ?? "")
-    .toLowerCase()
-    .replace(/[’']/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
 }
 
 export function discoverySignalTopic(value: string | null | undefined) {

@@ -214,7 +214,9 @@ export async function createDeliverable(
   input: CreateDeliverableInput,
   actorUserId?: string | null,
 ): Promise<PerformanceDeliverable> {
-  let { identityKey, identityLabel } = identityFromCreateInput(input);
+  const createdIdentity = identityFromCreateInput(input);
+  let identityKey = createdIdentity.identityKey;
+  const identityLabel = createdIdentity.identityLabel;
   await assertEntryIsNotDuplicate({
     proposed: {
       caseId: input.caseId,
@@ -640,7 +642,7 @@ export async function updateDeliverable(input: {
   });
 
   if (classificationChanged) {
-    let { identityKey, identityLabel } = buildIdentityKey({
+    const nextIdentity = buildIdentityKey({
       deliverableType: nextType,
       hearingType: nextHearing,
       documentLabel: nextDocument,
@@ -650,6 +652,8 @@ export async function updateDeliverable(input: {
       docketEventId: current.docketEventId,
       notes: nextNotesForIdentity,
     });
+    let identityKey = nextIdentity.identityKey;
+    const identityLabel = nextIdentity.identityLabel;
     const duplicate = await findOpenDuplicateDeliverable({
       caseId: current.caseId,
       deliverableType: nextType,

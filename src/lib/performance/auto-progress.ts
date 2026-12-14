@@ -7,7 +7,7 @@ import {
   type PerformanceDeliverableType,
 } from "@/lib/performance/types";
 import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
-import { normalizeDiscoveryText } from "@/lib/performance/credit-from-suggestion";
+import { normalizeDiscoveryText } from "@/lib/performance/discovery-text";
 import { type CaseRecord, type DocketFlowScheduledEvent, type StageSuggestion } from "@/lib/types";
 
 export type AutoProgressKind =
