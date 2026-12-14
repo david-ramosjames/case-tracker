@@ -25,15 +25,18 @@ export async function hasDoneDeliverableForCase(
   deliverableType: PerformanceDeliverableType,
   caseId: string,
   caseNumber: string,
+  /** When set, only a done row with this same identity counts as the duplicate. */
+  identityKey?: string | null,
 ) {
   const client = await createPerformanceClient();
-  const { data } = await client
+  let query = client
     .from("performance_deliverables")
     .select("id")
     .eq("workflow_status", "done")
     .eq("deliverable_type", deliverableType)
-    .or(`case_id.eq.${caseId},case_number.eq.${caseNumber}`)
-    .limit(1);
+    .or(`case_id.eq.${caseId},case_number.eq.${caseNumber}`);
+  if (identityKey) query = query.eq("identity_key", identityKey);
+  const { data } = await query.limit(1);
   return Boolean(data && data.length > 0);
 }
 

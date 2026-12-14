@@ -36,7 +36,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       isSingleCreditDeliverableType(existing.deliverableType) &&
       existing.caseId &&
       existing.workflowStatus !== "done" &&
-      (await hasDoneDeliverableForCase(existing.deliverableType, existing.caseId, existing.caseNumber))
+      (await hasDoneDeliverableForCase(
+        existing.deliverableType,
+        existing.caseId,
+        existing.caseNumber,
+        existing.identityKey,
+      ))
     ) {
       const cancelled = await cancelDeliverable({
         deliverableId: id,
