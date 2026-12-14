@@ -101,9 +101,12 @@ export function fanfare(ctx: AudioContext, style: RevealStyle) {
       chord.forEach(pitch => voice(hz(pitch), i * 4 + 1.5, .29, .035, "triangle")));
   }
   score.chord.forEach((pitch, i) => voice(hz(pitch), end + i * .065, 1.55, .065, "triangle"));
-  // Fade all scheduled voices together when replaying, closing or navigating.
-  return () => {
-    mix.gain.setTargetAtTime(0, ctx.currentTime, .015);
-    window.setTimeout(() => mix.disconnect(), 100);
+  return {
+    // Bring the room score back as the last chord dies away.
+    releaseAt: start + end * beat + .8,
+    stop() {
+      mix.gain.setTargetAtTime(0, ctx.currentTime, .015);
+      window.setTimeout(() => mix.disconnect(), 100);
+    },
   };
 }

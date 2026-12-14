@@ -110,8 +110,29 @@
 }
 .tr-controls { margin-top: auto; border-top: 1px solid var(--line); padding-top: 10px; }
 .tr-controls p { font-size: 12px; color: var(--soft); padding: 8px 12px; }
-#tr-sidebar .tr-controls button { font-size: 13px; gap: 8px; }
+#tr-sidebar .tr-controls { margin-inline: -4px; }
+#tr-sidebar .tr-controls button { font-size: 13px; gap: 6px; padding-inline: 5px; }
+@media (min-width: 961px) and (max-width: 1390px) {
+  #tr-sidebar .tr-controls button { font-size: 12px; }
+}
+.tr-controls [aria-checked="true"] svg { color: var(--gold); }
+.tr-music-level {
+  color: var(--lit);
+  padding: 3px 6px 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.tr-music-level label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
+.tr-music-level input { min-width: 0; flex: 1; height: 28px; accent-color: var(--gold); cursor: pointer; }
+.tr-music-level label span { min-width: 34px; text-align: right; }
 .tr-controls i {
+  flex-shrink: 0;
   background: #353e61;
   margin-left: auto;
   padding: 3px;
@@ -781,12 +802,17 @@
   100% { transform: translateY(-240px) rotate(220deg); opacity: 0; }
 }
 
-@media (min-width: 961px) and (max-height: 810px) {
-  #tr-sidebar { gap: 12px; padding-top: 18px; }
+/* Keep the soundtrack controls in reach on short desktop displays. */
+@media (min-width: 961px) and (max-height: 850px) {
+  #tr-sidebar { gap: clamp(8px, 1.25vh, 11px); padding-block: 15px 10px; }
   #tr-sidebar button, #tr-sidebar nav button { padding-block: 7px; }
-  .tr-brand { width: 103px; }
-  .tr-values { padding-top: 14px; }
-  .tr-values p { padding-top: 7px; min-height: 67px; }
+  #tr-sidebar .tr-values button { padding-block: 6px; }
+  .tr-brand { width: clamp(90px, 13vh, 110px); }
+  .tr-values { padding-top: 11px; }
+  .tr-values p { padding-block: 6px; min-height: 0; }
+  .tr-controls { padding-top: 6px; }
+}
+@media (min-width: 961px) and (max-height: 810px) {
   .tr-stats { padding-block: 13px; }
   .tr-service { margin-top: 12px; }
   .tr-section { margin-top: 19px; }
@@ -825,7 +851,9 @@
     font: 19px var(--serif);
     height: 52px;
   }
+  .tr-mobile-audio { display: flex; }
   .tr-mobile button { padding: 10px; }
+  .tr-mobile > span { white-space: nowrap; font-size: clamp(15px, 4.6vw, 19px); }
   .tr-mobile [aria-pressed="true"] { color: var(--gold); }
   #tr-sidebar {
     display: none;

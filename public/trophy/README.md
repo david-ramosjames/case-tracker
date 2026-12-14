@@ -1,4 +1,4 @@
-# Trophy Room art
+# Trophy Room art and music
 
 The Trophy Room serves the WebP images in this folder directly. The seasonal library uses a 3:1 composition with the cup right of center and shadowed bookcases under the heading. The room uses Austin time. Winter starts in December, spring in March, summer in June and autumn in September. The season selector overrides the calendar until you reload the room.
 
@@ -7,5 +7,11 @@ The Trophy Room serves the WebP images in this folder directly. The seasonal lib
 - `bud-light.webp` is the separate transparent Bud Light Spotlight statuette. It appears on the shelf, in reveals, on the weekly winners board and in Admin Awards.
 - `ramos-james.webp` is the [firm’s white logo](https://www.ramosjames.com/wp-content/uploads/2025/05/ramosjames-new-logo-white-revised-f.webp).
 - The existing SVGs are the previous placeholder artwork.
+
+## Background music
+
+`starlight.mp3` is *Starlight in the Library*, an original 96-second stereo loop for this room. Its 40 bars in 6/8 feature celesta, harp, strings and flute. The short award fanfares live in `src/components/trophy/reveal-music.ts`.
+
+## Preview
 
 The local-only `/trophy-preview` route uses sample profiles. Verify locked and earned versions, a single claim, a group claim, and both room sizes after changing the art.

@@ -65,7 +65,7 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
     window.addEventListener("hashchange", deepLink);
     return () => window.removeEventListener("hashchange", deepLink);
   }, [canPreview]);
-  const { effects, music, toggleEffects, toggleMusic, sound, unavailable,
+  const { effects, music, musicState, volume, changeVolume, toggleEffects, toggleMusic, sound, unavailable,
     playReveal, stopReveal, prepareReveal } = useRoomAudio();
   return (
     <RoomContext.Provider value={{ sound, preview, season, setSeason, playReveal, stopReveal, prepareReveal }}>
@@ -76,9 +76,16 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
             {mobileOpen ? <X /> : <Menu />}
           </button>
           <span>Ramos James Law</span>
-          <button type="button" aria-label="Sound and music" aria-pressed={effects} onClick={toggleEffects}>
-            {effects ? <Volume2 /> : <VolumeX />}
-          </button>
+          <div className="tr-mobile-audio">
+            <button type="button" aria-label="Sound effects" title="Clicks and award fanfares"
+              aria-pressed={effects} onClick={toggleEffects}>
+              {effects ? <Volume2 /> : <VolumeX />}
+            </button>
+            <button type="button" aria-label="Background music" title="Starlight in the Library"
+              aria-pressed={music} onClick={toggleMusic}>
+              <Music2 />
+            </button>
+          </div>
         </header>
         <aside id="tr-sidebar" data-open={mobileOpen} onKeyDown={e => {
           if (e.key === "Escape") setMobileOpen(false);
@@ -109,12 +116,23 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
           </nav>
           <Principles />
           <div className="tr-controls">
-            <button type="button" role="switch" aria-checked={effects} onClick={toggleEffects}>
-              {effects ? <Volume2 size={16} /> : <VolumeX size={16} />} Sound &amp; music<i />
+            <button type="button" role="switch" aria-checked={effects} onClick={toggleEffects}
+              title="Clicks and award fanfares">
+              {effects ? <Volume2 size={16} /> : <VolumeX size={16} />} Sound effects<i />
             </button>
-            <button type="button" role="switch" aria-checked={music} onClick={toggleMusic}>
-              <Music2 size={16} /> Ambience<i />
+            <button type="button" role="switch" aria-checked={music} onClick={toggleMusic}
+              title="Starlight in the Library">
+              <Music2 size={16} /> Background music<i />
             </button>
+            {music && <div className="tr-music-level">
+              <span role="status">{musicState === "loading" ? "Loading music…" : "Starlight in the Library"}</span>
+              <label>
+                <input type="range" min={1} max={100} value={volume} aria-label="Background music volume"
+                  aria-valuetext={volume + "%"} onChange={e => changeVolume(e.target.valueAsNumber)} />
+                <span>{volume}%</span>
+              </label>
+            </div>}
+            {musicState === "error" && <p role="alert">Music couldn’t load. Switch it on to retry.</p>}
             {unavailable && <p role="status">Audio is unavailable in this browser.</p>}
             {preview ? <p>Preview · Sample data</p> : <form action="/auth/signout" method="post">
               <button type="submit"><LogOut size={16} />Sign out</button>
