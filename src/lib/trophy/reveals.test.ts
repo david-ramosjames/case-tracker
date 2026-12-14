@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { eligibleClaim, parseClaimRequest } from "./claims";
 import { trophyFixture } from "./fixtures";
 import { SAMPLES, sampleReveal, styles, surprise, type Sample } from "./reveals";
-import { revealWin, winKey } from "./showcase";
+import { figure, revealWin, winKey } from "./showcase";
 
 it("recognizes the actual award identifiers from every role and collection", () => {
   for (const role of ["paralegal", "attorney", "legal_assistant", "intake", "dual", "new"]) {
@@ -59,4 +59,13 @@ it("builds all previews from sample awards without a session or a database", () 
   }
   assert.equal(revealWin(sampleReveal("streak")[0])?.milestone, 5);
   assert.equal(revealWin(sampleReveal("firm")[0])?.milestone, 50);
+});
+
+it("uses the beer can for both the sample and the employee Spotlight", () => {
+  const [sample] = sampleReveal("spotlight");
+  const actual = trophyFixture("paralegal").personal.find(item => item.def.metric === "spotlight")!;
+  assert.equal(figure(sample), "spotlight");
+  assert.equal(figure(actual), "spotlight");
+  assert.equal(figure({ ...actual, history: [] }), "spotlight");
+  assert.equal(sample.def.id, actual.def.id);
 });

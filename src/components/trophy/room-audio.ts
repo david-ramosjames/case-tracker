@@ -84,9 +84,9 @@ export function useRoomAudio() {
     // Resume within the original click before waiting for the server.
     if (effects) start();
   }
-  function playReveal(choice?: RevealStyle, withMusic = effects) {
+  function playReveal(withMusic = effects) {
     stopReveal();
-    const style = choice ?? surprise(previous.current);
+    const style = surprise(previous.current);
     previous.current = style;
     if (withMusic) {
       const ctx = start()?.context;

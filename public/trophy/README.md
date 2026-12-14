@@ -4,6 +4,7 @@ The Trophy Room serves the WebP images in this folder directly. The seasonal lib
 
 - `winter.webp`, `spring.webp`, `summer.webp` and `autumn.webp` are original illustrated scenes. Only the selected scene loads.
 - `collection.webp` is a transparent 4 × 4 sheet of original collectible figures. Each square is 312 × 312 pixels. The index in `src/lib/trophy/showcase.ts` runs left to right from 0 to 15. Keep the bottoms of the bases aligned with the bottom of each square.
+- `bud-light.webp` is the separate transparent Bud Light Spotlight statuette. It appears on the shelf, in reveals, on the weekly winners board and in Admin Awards.
 - `ramos-james.webp` is the [firm’s white logo](https://www.ramosjames.com/wp-content/uploads/2025/05/ramosjames-new-logo-white-revised-f.webp).
 - The existing SVGs are the previous placeholder artwork.
 

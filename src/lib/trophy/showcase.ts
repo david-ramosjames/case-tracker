@@ -27,11 +27,12 @@ export const valueFor: Record<Metric, Value> = {
   disbursement: "Results", fees: "Results",
 };
 
-// The art file is a four-by-four sprite sheet, numbered across each row.
-const figures: Record<Metric, number> = {
+// The sheet is numbered across each row. The Spotlight has a separate illustration.
+export type Figure = number | "spotlight";
+const figures: Record<Metric, Figure> = {
   overall: 14, demand_sent: 4, lawsuit_filed: 2, discovery_responses: 5, lit_event_scheduled: 6,
   lit_completed_combined: 1, settlement: 9, disbursement: 15, reviews: 8, contact: 11,
-  sentiment: 3, coverage: 7, calls: 10, texts: 11, signed: 14, fees: 0, spotlight: 0,
+  sentiment: 3, coverage: 7, calls: 10, texts: 11, signed: 14, fees: 0, spotlight: "spotlight",
 };
 
 export function figure(item: Sticker) {

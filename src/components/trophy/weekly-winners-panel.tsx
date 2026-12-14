@@ -1,8 +1,9 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Crown, Star } from "lucide-react";
+import { ChevronLeft, ChevronRight, Crown } from "lucide-react";
 import { useState } from "react";
 import type { WeeklyWinnersWeek } from "@/lib/trophy/weekly-winners";
+import { Figurine } from "./sticker";
 import { useRoom } from "./trophy-shell";
 
 const names: Record<string, string> = {
@@ -41,7 +42,7 @@ export function WeeklyWinnersPanel({ weeks, reviewing }: { weeks: WeeklyWinnersW
           </li>
         )}
         <li>
-          <span><Star size={14} />Bud Light Spotlight</span>
+          <span><Figurine index="spotlight" />Bud Light Spotlight</span>
           <strong>{week.spotlight.holder ?? "Selection pending"}</strong>
           <b>Leadership</b>
         </li>

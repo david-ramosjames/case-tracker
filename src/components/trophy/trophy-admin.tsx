@@ -5,7 +5,7 @@ import { useState } from "react";
 import { chicagoTodayYmd, formatWeekRangeLabel, shiftWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
 import type { TrophyFiveStarReview, TrophySpotlight } from "@/lib/trophy/repository";
 import type { TrophyPerson } from "@/lib/trophy/wall";
-import { heading, link, panel } from "./sticker";
+import { Figurine, heading, link, panel } from "./sticker";
 
 const field = "mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium";
 const primary = "rounded-xl bg-pink-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50";
@@ -84,7 +84,7 @@ export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveS
       </header>
       {message && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">{message}</p>}
       <section className={panel}>
-        <h2 className={heading}>Bud Light Spotlight</h2>
+        <h2 className={heading + " flex items-center gap-2"}><Figurine index="spotlight" />Bud Light Spotlight</h2>
         {weekStart === current ? <p>Choose a recipient when the week closes.</p> :
           <div className="mt-3 flex flex-wrap items-end gap-4 text-sm font-bold">
             <label>Recipient<select className={field} value={contactId} onChange={(e) => setContactId(e.target.value)}>

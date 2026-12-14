@@ -2,10 +2,10 @@ import { CATALOG } from "./catalog";
 import { evaluate } from "./achievements";
 
 export const REVEALS = {
-  gold: { name: "Lone Star Gold", music: "Victory fanfare" },
-  arcade: { name: "Neon Arcade", music: "Retro game beat" },
-  bloom: { name: "Bluebonnet Bloom", music: "Music box waltz" },
-  fiesta: { name: "Austin Fiesta", music: "Latin dance groove" },
+  gold: "Lone Star Gold",
+  arcade: "Neon Arcade",
+  bloom: "Bluebonnet Bloom",
+  fiesta: "Austin Fiesta",
 } as const;
 export type RevealStyle = keyof typeof REVEALS;
 export const styles = Object.keys(REVEALS) as RevealStyle[];
@@ -16,10 +16,11 @@ export function surprise(previous?: RevealStyle, random = Math.random) {
 }
 
 export const SAMPLES = {
-  personal: "Personal award · Five-star reviews",
-  streak: "Milestone · Five-week streak",
-  firm: "Firm award · 50 cases signed",
-  group: "Claim all · Three trophies",
+  spotlight: ["Bud Light Spotlight", "Leadership recognition"],
+  personal: ["Five-star reviews", "Personal award"],
+  streak: ["Five-week streak", "Streak milestone"],
+  firm: ["50 cases signed", "Firm award"],
+  group: ["Claim all", "Three trophies"],
 } as const;
 export type Sample = keyof typeof SAMPLES;
 
@@ -33,6 +34,8 @@ export function sampleReveal(sample: Sample) {
     ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"]
       .map(start => ({ start, value: 5, goal: 4 })));
   switch (sample) {
+    case "spotlight": return [evaluate(CATALOG.find(d => d.metric === "spotlight")!,
+      [{ start: "2026-11-30", value: 1 }])];
     case "personal": return [reviews];
     case "streak": return [streak];
     case "firm": return [award("firm-month-signed", 50)];

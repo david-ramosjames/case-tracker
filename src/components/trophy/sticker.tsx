@@ -1,17 +1,18 @@
 "use client";
 
-import { Check, Flame, LockKeyhole, RotateCcw, Shuffle, Sparkles, X } from "lucide-react";
+import { Check, Flame, LockKeyhole, Shuffle, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { REVEALS, type RevealStyle } from "@/lib/trophy/reveals";
 import { CATEGORIES, METRICS, ROLE_LABEL } from "@/lib/trophy/catalog";
 import { displayValue, milestoneAfter, periodLabel, type Sticker, type Win } from "@/lib/trophy/achievements";
-import { figure, progressLabel, revealWin, shelves, valueFor, VALUES } from "@/lib/trophy/showcase";
+import { figure, type Figure, progressLabel, revealWin, shelves, valueFor, VALUES } from "@/lib/trophy/showcase";
 
 export const panel = "min-w-0 rounded-2xl border border-[#e5e2db] bg-white p-4 shadow-[0_3px_0_rgba(25,34,70,.045)] sm:px-5";
 export const heading = "text-[17px] font-extrabold tracking-tight text-[#121f46]";
 export const link = "inline-flex items-center gap-1 rounded-md text-xs font-extrabold text-pink-700 hover:underline";
 
-export function Figurine({ index }: { index: number }) {
+export function Figurine({ index }: { index: Figure }) {
+  if (index === "spotlight") return <span aria-hidden className="tr-figure tr-spotlight-can" />;
   return <span aria-hidden className="tr-figure" style={{
     backgroundPosition: (index % 4) * 100 / 3 + "% " + Math.floor(index / 4) * 100 / 3 + "%",
   }} />;
@@ -239,7 +240,7 @@ const revealTitles = {
 export function AwardReveal({ items, close, next, firm, theme, preview, saving, error }: {
   items: Sticker[]; close: () => void; next?: () => void; firm: boolean;
   theme: RevealStyle; saving?: boolean; error?: string;
-  preview?: { replay: () => void; shuffle: () => void; back: () => void; unavailable: boolean };
+  preview?: { shuffle: () => void; back: () => void; unavailable: boolean };
 }) {
   const item = items[0];
   const win = revealWin(item)!;
@@ -251,7 +252,7 @@ export function AwardReveal({ items, close, next, firm, theme, preview, saving, 
   return (
     <Modal reveal theme={theme} close={close}>
       <div className="tr-celebrate">
-        {preview && <p className="tr-sample-tag">Preview · {REVEALS[theme].name}</p>}
+        {preview && <p className="tr-sample-tag">Preview · {REVEALS[theme]}</p>}
         <p className="tr-label">{firm && "Firm · "}{label}</p>
         <div className="tr-stage" aria-hidden>
           <div className="tr-orbit" />
@@ -278,11 +279,8 @@ export function AwardReveal({ items, close, next, firm, theme, preview, saving, 
         {error && <p role="alert">{error}</p>}
         {preview ? <>
           {preview.unavailable && <small role="status">Audio is unavailable in this browser.</small>}
-          <div className="tr-test-actions">
-            <button type="button" className="tr-replay" onClick={preview.replay}><RotateCcw size={16} />Replay</button>
-            <button type="button" className="tr-gold" onClick={preview.shuffle}><Shuffle size={16} />Surprise me</button>
-          </div>
-          <button type="button" className="tr-back" onClick={preview.back}>Change preview</button>
+          <button type="button" className="tr-gold" onClick={preview.shuffle}><Shuffle size={16} />Play again</button>
+          <button type="button" className="tr-back" onClick={preview.back}>Try another award</button>
         </> : <>
           <button type="button" className="tr-gold" disabled={saving} onClick={next || close}>
             {saving ? "Saving…" : next ? "Claim next trophy" : "Back to the room"}

@@ -81,7 +81,7 @@ Apply `supabase/sql/103_trophy_reveal_claims.sql` once to the Case Tracker Supab
 
 The original browser-only version may still have local keys. On that browser, the room imports matching active keys after the server verifies the award. Clearing that browser before the first sync loses any local-only acknowledgements. The development sample room stays isolated.
 
-Admins and managers can select **Preview reveals** in the Trophy Room sidebar or open `/trophy#reveals`. The sample room also supports `/trophy-preview#reveals`. Pick a sample and an animation or select **Surprise me**. The rehearsal uses sample achievements only. Preview music starts when the user plays a show, and the **Sound & music** switch controls ordinary wins separately.
+Admins and managers can select **Preview reveals** in the Trophy Room sidebar or open `/trophy#reveals`. The sample room also supports `/trophy-preview#reveals`. Choose a sample award to start a randomly selected animation and its matching music. **Play again** always changes the theme. The rehearsal uses sample achievements only. Preview music starts when the user plays a show, and the **Sound & music** switch controls ordinary wins separately.
 
 ## Verification
 

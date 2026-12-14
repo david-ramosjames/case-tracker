@@ -13,7 +13,12 @@ it("shows every eligible collectible once, including ones still to earn", () => 
         assert.equal(new Set(row.items.map(figure)).size, row.items.length, id + " " + row.kind);
       }
       assert.equal(new Set(shown.map(s => s.def.id)).size, items.length);
-      assert.ok(items.every(item => shown.includes(item) && figure(item) >= 0 && figure(item) < 16));
+      for (const item of items) {
+        const art = figure(item);
+        assert.ok(shown.includes(item));
+        if (item.def.metric === "spotlight") assert.equal(art, "spotlight");
+        else assert.ok(typeof art === "number" && art >= 0 && art < 16);
+      }
       assert.ok(items.filter(item => !item.history.length).every(item => !winKey(item)));
     }
   }
