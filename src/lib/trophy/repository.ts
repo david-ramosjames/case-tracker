@@ -1,5 +1,6 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { pages } from "./paging";
+import type { DailyReport } from "./quo-facts";
 import { decodeReview, encodeReview } from "./reviews";
 import { chicagoTodayYmd, shiftWeekStart, weekEndFromStart, weekStartMondayCt } from "@/lib/performance/weeks";
 
@@ -39,15 +40,6 @@ export type TrophyHygieneSnapshot = {
   over30Count: number;
   negativeCount: number;
   needsResponseCount: number;
-};
-
-export type TrophyQuoWeekFact = {
-  weekStart: string;
-  contactId: string;
-  callsAnswered: number;
-  textsSent: number;
-  daysAvailableMissedOver5: number;
-  source?: string;
 };
 
 export async function getSpotlightForWeek(weekStart: string): Promise<TrophySpotlight | null> {
@@ -192,26 +184,20 @@ export async function listHygieneSnapshotsSince(weekStartFrom: string): Promise<
     }));
 }
 
-export async function listQuoWeekFactsSince(
-  weekStartFrom: string,
-  weekStartTo?: string,
-): Promise<TrophyQuoWeekFact[]> {
+export async function dailyQuoReports(since: string, today: string) {
   const admin = trophyDb();
-  let query = admin
-    .from("trophy_quo_week_facts")
-    .select("week_start, contact_id, calls_answered, texts_sent, days_available_missed_over_5, source")
-    .gte("week_start", weekStartFrom);
-  if (weekStartTo) query = query.lte("week_start", weekStartTo);
-  query = query.order("week_start").order("contact_id");
-  const data = await pages((from, to) => query.range(from, to));
-  return data.map((row) => ({
-    weekStart: String(row.week_start).slice(0, 10),
-    contactId: String(row.contact_id),
-    callsAnswered: Number(row.calls_answered) || 0,
-    textsSent: Number(row.texts_sent) || 0,
-    daysAvailableMissedOver5: Number(row.days_available_missed_over_5),
-    source: String(row.source),
-  }));
+  try {
+    const reports = await pages<DailyReport>((from, to) => admin.from("trophy_quo_daily_reports")
+      .select("report_day,availability_complete,staff")
+      .eq("firm_id", "ramosjames").eq("report_window", "prior_day")
+      .gte("report_day", since).lt("report_day", today).order("report_day").range(from, to));
+    return new Map(reports.map((report) => [report.report_day, report]));
+  } catch (error) {
+    // Existing installations can publish the other achievements before migration 100.
+    const code = (error as { code?: string })?.code;
+    if (code === "PGRST205" || code === "42P01") return null;
+    throw error;
+  }
 }
 
 export function defaultAwardWeekStart(date = new Date()) {

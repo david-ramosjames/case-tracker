@@ -9,7 +9,7 @@ import type { TrophyClock } from "./clock";
 import { currentQuarter, listWeekStartsInclusive, quarterBounds, type WeekMetricBag } from "./compute";
 import { readSignings } from "./intake-facts";
 import { phoneWeek } from "./quo-facts";
-import { listFiveStarReviewsSince, listHygieneSnapshotsSince, listQuoWeekFactsSince, listSpotlightsSince } from "./repository";
+import { dailyQuoReports, listFiveStarReviewsSince, listHygieneSnapshotsSince, listSpotlightsSince } from "./repository";
 import { reviewCount } from "./reviews";
 import { scoreData } from "./score-data";
 import { advanceFrame, type Frame } from "./snapshots";
@@ -46,12 +46,12 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
   const needPrior = (clock.reviewing || clock.seal) && prior?.stage !== "sealed" && prior?.stage !== "final";
   const since = initial ? "0001-01-01" : recover ?? (needPrior ? clock.prior : clock.current);
   const directory = await trophyStaff();
-  const [recordsRaw, scoring, signings, stars, spots, provider, legacy] = await Promise.all([
+  const [recordsRaw, scoring, signings, stars, spots, daily, legacy] = await Promise.all([
     getCases({ includeQuo: false, includeSignFlow: false }),
     scoreData(trophyPeopleFromUsers(directory), clock.current, since),
     readSignings(directory, since, clock.today),
     listFiveStarReviewsSince(since, clock.current), listSpotlightsSince(since, clock.current),
-    listQuoWeekFactsSince(since, clock.current),
+    dailyQuoReports(since, clock.today),
     initial ? listHygieneSnapshotsSince(since) : [],
   ]);
   const records = [...new Map(recordsRaw.map((r) => [r.shared.id, r])).values()];
@@ -62,11 +62,13 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
     for (const row of Object.values(frame.staff)) if (row.week.values.signed) signers.add(row.person.id);
   }
   const people = trophyPeopleFromUsers(directory, signers);
+  const reports = daily ?? new Map();
   const changes: Frame[] = [];
   const weeks = [clock.current];
   if (initial) {
     const oldest = [firstWeek, clock.prior, ...signings.credits.map((c) => c.week),
-      ...[stars, spots, provider, legacy].flatMap((feed) => feed.map((r) => r.weekStart)),
+      ...[...reports.keys()].map((day) => weekStartMondayCt(new Date(day + "T12:00:00Z"))),
+      ...[stars, spots, legacy].flatMap((feed) => feed.map((r) => r.weekStart)),
       ...records.flatMap((r) => [r.shared.dateSigned, r.tracker.result.disburseDate, ...r.tracker.disbursements.map((d) => d.disburseDate)])
         .filter((s): s is string => !!s && /^(19|20)\d\d-\d\d-\d\d/.test(s))
         .map((s) => weekStartMondayCt(new Date(s.slice(0, 10) + "T12:00:00Z")))].sort()[0];
@@ -88,17 +90,19 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
     work.set(key, items);
   }
   const checks = await clientCare(records, people, now);
-  const diagnostics = { unmatched: signings.unmatched, missingDays: 0, phoneCountsMissing: false, missingSlack: 0 };
-  const reports = new Map(provider.filter((p) => p.source === "quo-reporting").map((p) => [p.weekStart + p.contactId, p]));
+  const diagnostics = {
+    unmatched: signings.unmatched, missingQuoTable: daily === null,
+    missingDays: [] as string[], missingCoverage: [] as string[], invalidPhoneDays: [] as string[],
+  };
   for (const start of weeks) {
     const current = start === clock.current;
     const historic = start < clock.prior;
     const end = current ? clock.today : weekEndFromStart(start);
-    const phone = historic && start !== recover ? undefined : await phoneWeek(directory, people, start, clock.today);
-    if (phone) {
-      diagnostics.missingDays += phone.missingDays;
-      diagnostics.phoneCountsMissing ||= phone.countsMissing;
-      diagnostics.missingSlack = directory.filter((p) => phone.rows.has(p.id) && !p.slackUserId).length;
+    const phone = phoneWeek(directory, people, reports, start, clock.today);
+    if (daily && (!historic || start === recover)) {
+      diagnostics.missingDays.push(...phone.missingDays);
+      diagnostics.missingCoverage.push(...phone.missingCoverage);
+      diagnostics.invalidPhoneDays.push(...phone.invalidDays);
     }
     const result = computeFirmWeekActuals({ records, weekStart: start, deliverables: work.get(start) ?? [] });
     const reviews = stars.filter((s) => s.weekStart === start);
@@ -131,8 +135,7 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
       const second = cards.length > 1 ? cards.find((c) => c.role === "attorney") : undefined;
       const care = current || (clock.captureService && start === clock.prior) ? checks.get(id) : undefined;
       const before = legacy.find((r) => r.weekStart === start && r.contactId === id);
-      const reported = reports.get(start + id);
-      const activity = phone?.rows.get(id);
+      const activity = phone.rows.get(id);
       const leads = signings.credits.filter((c) => c.contact === id && c.week === start).map((c) => c.lead);
       const week: Week = {
         start, eligible: eligible(id, start),
@@ -140,8 +143,7 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
         attorney: second && scoreValues(second),
         offDuty: activity?.offDuty, noClients: care?.assigned === 0,
         values: { ...scoreValues(card), signed: leads.length, reviews: reviewCount(reviews, id),
-          calls: reported?.callsAnswered ?? activity?.calls, texts: reported?.textsSent ?? activity?.texts,
-          coverage: activity?.coverage ?? (activity?.offDuty ? undefined : reported?.daysAvailableMissedOver5),
+          calls: activity?.calls, texts: activity?.texts, coverage: activity?.coverage,
           contact: care?.contact ?? before?.over30Count, sentiment: care?.sentiment ?? before?.negativeCount },
       };
       frame.staff[id] = { person, week, care, leads: leads.length ? leads : undefined };

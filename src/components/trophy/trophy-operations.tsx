@@ -35,8 +35,10 @@ export function TrophyOperations({ week, results, directory, missed }: {
       if (!res.ok) throw new Error(data.error ?? "Could not save this change.");
       const info = data.diagnostics;
       const notes = info && [info.unmatched && info.unmatched + " unassigned or ambiguous signings",
-        info.missingDays && info.missingDays + " missing daily coverage reports",
-        info.missingSlack && info.missingSlack + " missing Slack links", info.phoneCountsMissing && "phone totals unavailable"]
+        info.missingQuoTable && "Quo reports need Trophy Room migration 100",
+        info.missingDays?.length && "Awaiting final Quo reports for " + info.missingDays.join(", "),
+        info.missingCoverage?.length && "Quo availability missing for " + info.missingCoverage.join(", "),
+        info.invalidPhoneDays?.length && "Check Quo staff matches and totals for " + info.invalidPhoneDays.join(", ")]
         .filter(Boolean).join(" · ");
       setMessage(data.pending ? "Eligibility saved. Refresh results to apply it." : "Saved. " + (notes || "Trophy Room updated."));
       setReason(""); setValue("");

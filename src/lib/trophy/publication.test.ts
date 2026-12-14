@@ -4,7 +4,7 @@ import { definitionsFor } from "./catalog";
 import { isMonday, trophyClock } from "./clock";
 import { signedCredits } from "./intake-facts";
 import { wallFromProgress } from "./load-wall";
-import { availabilityReport, completedDays, coverageFor, mapAgents } from "./quo-facts";
+import { completedDays, phoneWeek, type DailyReport } from "./quo-facts";
 import { advanceFrame, compileProgress, correctFrame, eventRows, type Frame } from "./snapshots";
 import { trophyPeopleFromUsers } from "./staff";
 import { trophyFixture } from "./fixtures";
@@ -172,55 +172,102 @@ describe("Overlapping duties", () => {
     const room = compileProgress([past, sample(current)], clock("13:00"));
     assert.deepEqual(room.firm.winners[0].rows.find((r) => r.key === "calls")?.holderIds, ["one", "two"]);
   });
+});
 
-  it("requests the same completed day and bearer-authenticated report as the Quo email", async (t) => {
-    const env = { ...process.env };
-    const start = new Date("2026-12-07T06:00:00.000Z");
-    const end = new Date("2026-12-08T06:00:00.000Z");
-    try {
-      process.env.QUO_ROUTER_URL = "https://local.invalid/";
-      process.env.QUO_ROUTER_FIRM_ID = "example";
-      process.env.QUO_ROUTER_REPORT_TOKEN = "mock";
-      const fetch = t.mock.method(globalThis, "fetch", async (request: URL, init: RequestInit) => {
-        assert.equal(request.pathname, "/api/reports/example/availability-misses");
-        assert.equal(request.searchParams.get("createdAfter"), start.toISOString());
-        assert.equal(request.searchParams.get("createdBefore"), end.toISOString());
-        assert.deepEqual(init.headers, { Authorization: "Bearer mock" });
-        return Response.json({ firmId: "example", eventCount: 7,
-          byUser: [{ slackUserId: "A", onDuty: true, count: 6 }], events: [{ callId: "discard" }] });
-      });
-      const day = await availabilityReport(start, end);
-      assert.deepEqual(coverageFor([day], "A"), { coverage: 1 });
-      assert.equal(Object.hasOwn(day!, "events"), false);
-      fetch.mock.mockImplementation(async () => new Response(null, { status: 503 }));
-      assert.equal(await availabilityReport(start, end), null);
-      delete process.env.QUO_ROUTER_REPORT_TOKEN;
-      assert.equal(await availabilityReport(start, end), null);
-      assert.equal(fetch.mock.callCount(), 2);
-    } finally {
-      for (const name of ["QUO_ROUTER_URL", "QUO_ROUTER_FIRM_ID", "QUO_ROUTER_REPORT_TOKEN"]) {
-        if (env[name] == null) delete process.env[name];
-        else process.env[name] = env[name];
-      }
-    }
+describe("Quo Reporting final daily figures", () => {
+  const contacts = directory.map((entry) => ({ ...entry, slackUserId: "S" + entry.id }));
+  const people = trophyPeopleFromUsers(contacts);
+  const row = { name: "Staff A", answered: 3, messages: 7, availableMissed: 5, onDuty: true };
+  function reports() {
+    return new Map<string, DailyReport>(completedDays(prior, current).map((report_day) => [
+      report_day, { report_day, availability_complete: true, staff: [{ ...row }] },
+    ]));
+  }
+  const read = (days: Map<string, DailyReport>, today = current) => phoneWeek(contacts, people, days, prior, today);
+
+  it("adds the seven By User rows once and counts over-limit days, even after a resend", () => {
+    const days = reports();
+    const replacement = { ...row, answered: 10, messages: 2, availableMissed: 6,
+      total: 51, outgoing: 41, prev: { answered: 100, messages: 100, availableMissed: 99 } };
+    days.set(prior, { report_day: prior, availability_complete: true, staff: [
+      replacement, { ...row, name: "Short label", slackUserId: "S2", onDuty: false, availableMissed: 0 },
+      { ...row, name: "Staff C", answered: 500 },
+    ] });
+    days.get("2026-12-13")!.staff[0].availableMissed = 9;
+    const result = read(days);
+    assert.deepEqual(result.invalidDays, []);
+    assert.deepEqual(result.rows.get("1"), { calls: 28, texts: 44, coverage: 2 });
+    assert.deepEqual(result.rows.get("2"), { calls: 3, texts: 7, offDuty: true });
+    assert.equal(result.rows.has("3"), false);
   });
 
-  it("scores daily coverage only for assigned days with verified reports", () => {
-    const day = (count: number, onDuty = true) => ({ eventCount: 9, byUser: [{ slackUserId: "A", count, onDuty }] });
-    assert.deepEqual(coverageFor([day(5), day(5), day(12, false)], "A"), { coverage: 0 });
-    assert.deepEqual(coverageFor([day(6), day(2)], "A"), { coverage: 1 });
-    assert.deepEqual(coverageFor([day(0), null], "A"), {});
-    assert.deepEqual(coverageFor([day(0)], "B"), { offDuty: true });
-    assert.deepEqual(coverageFor([day(0)], null), {});
-    assert.deepEqual(coverageFor([], "A"), {});
-    assert.deepEqual(coverageFor([{ eventCount: 0, byUser: [] }], "A"), {});
-    const spring = completedDays("2026-03-02", "2026-03-09");
-    assert.equal(spring.length, 7);
-    assert.equal(+spring[6].end - +spring[6].start, 23 * 3600000);
-    assert.equal(completedDays(prior, "2026-12-09").length, 2);
-    const fall = completedDays("2026-10-26", "2026-11-02");
-    assert.equal(+fall[6].end - +fall[6].start, 25 * 3600000);
-    assert.deepEqual([...mapAgents([{ id: "q", email: "A@example.test" },
-      { id: "r", email: "a@example.test", name: "Staff B" }], directory)], [["q", "1"]]);
+  it("reuses a verified short label only in its own week and skips a confirmed off-duty week", () => {
+    const days = reports();
+    for (const day of days.values()) day.staff[0].name = "Short label";
+    days.get("2026-12-13")!.staff[0].slackUserId = "S1";
+    assert.equal(read(days, "2026-12-09").rows.size, 0);
+    assert.deepEqual(read(days).rows.get("1"), { calls: 21, texts: 49, coverage: 0 });
+    assert.deepEqual(read(days).rows.get("2"), { offDuty: true });
+    days.get(prior)!.staff[0].slackUserId = "S2";
+    assert.equal(read(days).rows.size, 0);
+  });
+
+  it("uses completed Chicago calendar days including both daylight saving weekends", () => {
+    assert.equal(completedDays("2026-03-02", "2026-03-09").at(-1), "2026-03-08");
+    assert.equal(completedDays("2026-10-26", "2026-11-02").at(-1), "2026-11-01");
+    assert.deepEqual(completedDays(prior, "2026-12-09"), [prior, "2026-12-08"]);
+    assert.equal(read(reports(), prior).rows.size, 0);
+    assert.deepEqual(read(reports(), "2026-12-09").rows.get("1"), { calls: 6, texts: 14, coverage: 0 });
+    assert.deepEqual(read(reports(), "2026-12-17").rows.get("1"), { calls: 21, texts: 49, coverage: 0 });
+  });
+
+  it("keeps both phone titles pending if Sunday's report is missing at the Monday cutoff", () => {
+    const days = reports();
+    days.delete("2026-12-13");
+    const phone = read(days);
+    assert.deepEqual(phone.missingDays, ["2026-12-13"]);
+    assert.equal(phone.rows.size, 0);
+    const fresh = sample(prior);
+    fresh.staff = Object.fromEntries(people.map((p) => [p.id, {
+      person: p, week: { start: prior, values: { ...phone.rows.get(p.id) } },
+    }]));
+    const sealed = advanceFrame(undefined, fresh, clock("12:00"));
+    const published = advanceFrame(sealed, sample(prior), clock("12:05"));
+    const room = compileProgress([published, sample(current)], clock("12:05"));
+    const titles = room.firm.winners[0].rows.filter((r) => ["calls", "texts"].includes(r.key));
+    assert.deepEqual(titles.map((r) => r.status), ["pending", "pending"]);
+  });
+
+  it("does not infer perfect coverage from missing availability or unverified duty", () => {
+    const days = reports();
+    days.get(prior)!.availability_complete = false;
+    days.get(prior)!.staff[0].availableMissed = 0;
+    assert.deepEqual(read(days).missingCoverage, [prior]);
+    assert.deepEqual(read(days).rows.get("1"), { calls: 21, texts: 49 });
+    days.get(prior)!.availability_complete = true;
+    for (const day of days.values()) {
+      day.staff[0].onDuty = false;
+      day.staff[0].availableMissed = 0;
+    }
+    assert.deepEqual(read(days).rows.get("1"), { calls: 21, texts: 49 });
+    days.get(prior)!.staff[0].onDuty = true;
+    assert.deepEqual(read(days).rows.get("1"), { calls: 21, texts: 49, coverage: 0 });
+  });
+
+  it("honors the displayed missed count when a shared seat loses its duty flag during the merge", () => {
+    const days = reports();
+    days.get(prior)!.staff = [{ ...row, onDuty: false, availableMissed: 6 }];
+    assert.deepEqual(read(days).rows.get("1"), { calls: 21, texts: 49, coverage: 1 });
+  });
+
+  it("rejects double credit, conflicting links, unmapped names and malformed daily counts", () => {
+    for (const extra of [row, { ...row, slackUserId: "S2" }, { ...row, name: "Unknown" },
+      { ...row, name: "Staff B", answered: -1 }, { ...row, name: "Staff B", messages: 2.5 }]) {
+      const days = reports();
+      days.get(prior)!.staff.push(extra);
+      const result = read(days);
+      assert.equal(result.invalidDays.includes(prior), true);
+      assert.equal(result.rows.size, 0);
+    }
   });
 });
