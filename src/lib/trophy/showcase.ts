@@ -1,0 +1,90 @@
+import { displayValue, type Sticker, type Win } from "./achievements";
+import type { Metric } from "./catalog";
+
+export const SEASONS = ["winter", "spring", "summer", "autumn"] as const;
+export type Season = typeof SEASONS[number];
+
+export function austinSeason(date: Date): Season {
+  const month = Number(new Intl.DateTimeFormat("en-US", {
+    month: "numeric", timeZone: "America/Chicago",
+  }).format(date));
+  return SEASONS[Math.floor((month % 12) / 3)];
+}
+
+export const VALUES = {
+  Integrity: "Be honest about what we know and clear about what comes next.",
+  Compassion: "Take time to listen. Every client deserves care and respect.",
+  Trust: "Keep clients informed and follow through on every promise.",
+  Advocacy: "Stand up for our clients at every step of their case.",
+  Results: "Help clients move forward with outcomes that matter to them.",
+};
+export type Value = keyof typeof VALUES;
+export const valueFor: Record<Metric, Value> = {
+  spotlight: "Integrity", overall: "Integrity", contact: "Trust", sentiment: "Compassion",
+  coverage: "Trust", reviews: "Compassion", calls: "Compassion", texts: "Trust", signed: "Trust",
+  demand_sent: "Advocacy", lawsuit_filed: "Advocacy", discovery_responses: "Integrity",
+  lit_event_scheduled: "Trust", lit_completed_combined: "Advocacy", settlement: "Results",
+  disbursement: "Results", fees: "Results",
+};
+
+// The art file is a four-by-four sprite sheet, numbered across each row.
+const figures: Record<Metric, number> = {
+  overall: 14, demand_sent: 4, lawsuit_filed: 2, discovery_responses: 5, lit_event_scheduled: 6,
+  lit_completed_combined: 1, settlement: 9, disbursement: 15, reviews: 8, contact: 11,
+  sentiment: 3, coverage: 7, calls: 10, texts: 11, signed: 14, fees: 0, spotlight: 0,
+};
+
+export function figure(item: Sticker) {
+  const { def } = item;
+  if (def.kind === "champion") return def.metric === "overall" ? 13 : figures[def.metric];
+  if (def.rule === "perfect") return def.period === "month" ? 7 : 13;
+  if (def.metric === "overall") return def.kind === "streak" ? 12 : 0;
+  if (def.kind === "award" && def.period === "week") {
+    if (def.metric === "signed") return 12;
+    if (def.metric === "lit_completed_combined") return 5;
+  }
+  if (def.metric === "fees" && def.kind === "streak") return 14;
+  return figures[def.metric];
+}
+
+export function progressLabel(item: Sticker) {
+  const { current, target, def } = item;
+  if (def.rule === "atLeast" && current != null && target && current > target) {
+    return displayValue(def.metric, current) + " this " + def.period + " · goal " + displayValue(def.metric, target) + "+";
+  }
+  return item.progress;
+}
+
+export function shelves(items: Sticker[]) {
+  return (["award", "streak", "record", "champion"] as const).map(kind => ({
+    kind,
+    items: items.filter(item => item.def.kind === kind).sort((a, b) =>
+      Number(!!b.active) - Number(!!a.active) || Number(!!b.history.length) - Number(!!a.history.length) ||
+      (b.run ?? 0) - (a.run ?? 0)),
+  })).filter(s => s.items.length);
+}
+
+// The latest confirmed win represents each collectible. A streak celebrates its
+// first success and every verified milestone, never the weekly counter alone.
+export function revealWin(item: Sticker): Win | undefined {
+  return item.def.kind === "streak"
+    ? item.history.find(win => win.milestone != null) ?? item.history.at(-1)
+    : item.history[0];
+}
+
+export function winKey(item: Sticker) {
+  const win = revealWin(item);
+  return win ? [item.def.id, win.start, win.milestone ?? 0].join("/") : undefined;
+}
+
+export function claimScope(viewer: string, person: string, firm: boolean, preview: boolean) {
+  if (!viewer || (!firm && viewer !== person)) return;
+  return ["rjl-reveals-v1", preview ? "demo" : "live", viewer, firm ? "firm" : "personal"].join(":");
+}
+
+export function pendingWins(items: Sticker[], seen: Set<string>) {
+  return items.filter(item => {
+    const key = winKey(item);
+    return !!key && !seen.has(key);
+  }).sort((a, b) => revealWin(b)!.start.localeCompare(revealWin(a)!.start));
+}

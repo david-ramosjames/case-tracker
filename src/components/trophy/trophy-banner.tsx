@@ -1,34 +1,89 @@
 "use client";
 
-import { ChevronDown, Trophy } from "lucide-react";
-import { ROLE_LABEL, TROPHY_ART } from "@/lib/trophy/catalog";
+import { useEffect, useState } from "react";
+import { ChevronDown, Flame, Flower2, Leaf, Snowflake, Sparkles, Star, Sun, Target, Trophy } from "lucide-react";
+import { ROLE_LABEL } from "@/lib/trophy/catalog";
+import { austinSeason, SEASONS, type Season } from "@/lib/trophy/showcase";
+import { formatPct, weekLabel } from "@/lib/trophy/compute";
 import type { TrophyWall } from "@/lib/trophy/wall";
 import { useTrophyWall } from "./trophy-wall-context";
+import { useRoom } from "./trophy-shell";
+import { Meter } from "./sticker";
 
-export function TrophyBanner({ wall, firm }: { wall: TrophyWall; firm: boolean }) {
+const scenes = { winter: Snowflake, spring: Flower2, summer: Sun, autumn: Leaf };
+const pretty = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+export function TrophyBanner({ wall, firm, count, onClaim }: {
+  wall: TrophyWall; firm: boolean; count: number; onClaim: () => void;
+}) {
   const { setPersonId } = useTrophyWall();
+  const { season, setSeason } = useRoom();
+  const [calendar, setCalendar] = useState(() => austinSeason(new Date()));
+  useEffect(() => {
+    const interval = window.setInterval(() => setCalendar(austinSeason(new Date())), 60 * 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
+  const scene = season === "auto" ? calendar : season;
+  const Weather = scenes[scene];
+  const items = firm ? wall.firm : wall.personal;
+  const earned = items.filter(s => s.history.length).length;
+  const runs = items.filter(s => s.def.kind === "streak");
+  const active = runs.filter(s => s.active).length;
+  const scoreRole = !firm && wall.person.roles.some(role => role === "attorney" || role === "paralegal");
+  const role = wall.person.roles.map(r => ROLE_LABEL[r]).join(" & ");
+  const hasSelector = wall.people.length > 1;
+  const { value, goal } = wall.quarter;
   return (
-    <header className="relative isolate flex min-h-24 items-center justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-[#111a3d] via-[#1b2b5c] to-[#3d2859] px-5 py-3 text-white shadow-sm sm:px-6">
-      <div aria-hidden className="absolute bottom-0 right-0 -z-10 h-14 w-full bg-bottom bg-no-repeat opacity-60 sm:w-2/3 mix-blend-lighten"
-        style={{ backgroundSize: "100% 110px", backgroundImage: `url(${TROPHY_ART.skyline})` }} />
-      <div className="min-w-0">
-        <p className="text-[11px] font-extrabold uppercase tracking-[.2em] text-[#ffacd5]">{firm ? "Firm Trophies" : "My Trophies"}</p>
-        <h1 className="mt-0.5 truncate text-xl sm:text-2xl font-extrabold tracking-tight">
-          {firm ? "Ramos James Law" : wall.people.length > 1 ? (
-            <label className="relative inline-flex max-w-full cursor-pointer items-center gap-2 rounded-md focus-within:ring-2 focus-within:ring-pink-300">
-              <span aria-hidden className="truncate">{wall.person.name}</span><ChevronDown className="h-5 w-5 shrink-0 text-pink-200" />
-              <select aria-label="View trophies for" value={wall.person.id} onChange={(e) => setPersonId(e.target.value)}
-                className="absolute inset-0 w-full cursor-pointer text-base text-slate-950 opacity-0">
-                {wall.people.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.roles.map((role) => ROLE_LABEL[role]).join(" & ") || "Signing credit"}</option>)}
-              </select>
-            </label>
-          ) : wall.person.name}
-        </h1>
-        <p className="text-sm font-semibold text-indigo-100">{firm ? "Shared by the whole firm" : wall.person.roles.map((role) => ROLE_LABEL[role]).join(" · ") || (wall.personal.length ? "Signing credit" : "")}</p>
+    <header className="tr-banner" data-season={scene}>
+      <div className="tr-scene" style={{ backgroundImage: "url(/trophy/" + scene + ".webp)" }}>
+        <div className="tr-weather" aria-hidden>
+          {Array.from({ length: 26 }, (_, i) => <i key={i} style={{
+            left: (41 + (i * 23) % 58) + "%", animationDelay: -(i * 1.91) + "s",
+            animationDuration: 6 + i % 8 + "s",
+          }} />)}
+        </div>
+        <div className="tr-hero-copy">
+          <label className="tr-season tr-label"><Weather size={15} />
+            {pretty(scene)} in Austin<ChevronDown size={13} />
+            <select aria-label="Room season" value={season} onChange={e => setSeason(e.target.value as Season | "auto")}>
+              <option value="auto">Automatic · Austin time</option>
+              {SEASONS.map(s => <option key={s} value={s}>{pretty(s)}</option>)}
+            </select>
+          </label>
+          <h1>{firm ? "Firm Trophies" : "Trophy Room"}</h1>
+          <p>Sí se puede. Let’s do it together.</p>
+          {firm ? <div className="tr-identity"><Star size={19} /> Ramos James Law</div> :
+            <label className="tr-identity">
+              <span className="tr-avatar">{wall.person.name.split(/\s+/).slice(0, 2).map(n => n[0]).join("")}</span>
+              <span><strong>{wall.person.name}</strong><small>{role || (items.length ? "Signing credit" : "Staff")}</small></span>
+              {hasSelector && <><ChevronDown size={17} />
+                <select aria-label="View trophies for" value={wall.person.id} onChange={e => setPersonId(e.target.value)}>
+                  {wall.people.map(p => <option key={p.id} value={p.id}>
+                    {p.name} · {p.roles.map(r => ROLE_LABEL[r]).join(" & ") || "Signing credit"}
+                  </option>)}
+                </select>
+              </>}
+            </label>}
+        </div>
       </div>
-      <div aria-hidden className="ml-2 grid h-14 w-14 shrink-0 rotate-6 place-items-center rounded-2xl border-2 border-[#ffe6a9] bg-gradient-to-br from-[#fff1bf] to-[#efb74b] text-amber-950 shadow-[0_4px_0_#b37a24]">
-        <Trophy size={30} strokeWidth={2.4} />
-      </div>
+      {items.length > 0 && <div className="tr-stats">
+        <div><Trophy /><div>
+          <span className="tr-label">Trophies earned</span>
+          <div className="tr-collection-total"><b>{earned}<small> / {items.length}</small></b><Meter value={earned} max={items.length} /></div>
+        </div></div>
+        {!!runs.length && <div><Flame /><div>
+          <span className="tr-label">Active streaks</span><b>{active}<small> / {runs.length}</small></b>
+        </div></div>}
+        <div><Target /><div>
+          <span className="tr-label">{firm ? "Quarterly fee goal" : scoreRole ? "Weekly performance" : "This week"}</span>
+          {firm ? <b>{goal && value != null ? formatPct(value / goal) : "Pending"}</b> :
+            scoreRole ? <b>{wall.score != null ? formatPct(wall.score) : "Pending"}</b> :
+              <b className="tr-week">{weekLabel(wall.currentWeek)}</b>}
+        </div></div>
+        {count > 0 && <button type="button" className="tr-gold" onClick={onClaim}>
+          <Sparkles size={17} />{count === 1 ? "Claim trophy" : <>Claim all <b>{count}</b></>}
+        </button>}
+      </div>}
     </header>
   );
 }

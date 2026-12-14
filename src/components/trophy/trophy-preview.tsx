@@ -19,7 +19,7 @@ export function TrophyPreview() {
     <div className={trophyFont.className}>
       <TrophyWallContext.Provider value={{ wall, view, navigate, setPersonId, refresh: () => {} }}>
         <TrophyShellChrome preview sessionUser={{ name: "Sample data", email: "", id, role: null, avatarInitials: "" }}>
-          <label className="mb-3 flex items-center gap-2 text-xs font-bold text-slate-600">
+          <label className="tr-preview flex items-center gap-2 text-xs font-bold text-slate-300">
             <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
             Preview Monday review
           </label>

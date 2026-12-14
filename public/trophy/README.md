@@ -1,24 +1,10 @@
-# Trophy room art
+# Trophy Room art
 
-Temporary SVG placeholders ship in this folder so `/trophy` looks complete before Codex art lands.
+The Trophy Room serves the WebP images in this folder directly. The seasonal library uses a 3:1 composition with the cup right of center and shadowed bookcases under the heading. The room uses Austin time. Winter starts in December, spring in March, summer in June and autumn in September. The season selector overrides the calendar until you reload the room.
 
-**To hand off a designed asset:** overwrite the matching file (keep the same filename), or drop a PNG/WebP beside it and update the path in `src/lib/trophy/catalog.ts`.
+- `winter.webp`, `spring.webp`, `summer.webp` and `autumn.webp` are original illustrated scenes. Only the selected scene loads.
+- `collection.webp` is a transparent 4 × 4 sheet of original collectible figures. Each square is 312 × 312 pixels. The index in `src/lib/trophy/showcase.ts` runs left to right from 0 to 15. Keep the bottoms of the bases aligned with the bottom of each square.
+- `ramos-james.webp` is the [firm’s white logo](https://www.ramosjames.com/wp-content/uploads/2025/05/ramosjames-new-logo-white-revised-f.webp).
+- The existing SVGs are the previous placeholder artwork.
 
-| File | Use |
-| --- | --- |
-| `logo-mark.svg` | Sidebar brand mark |
-| `skyline-austin.svg` | Sidebar footer silhouette |
-| `hero-banner.svg` | Home hero background (Austin sunset) |
-| `mascot-armadillo.svg` | Hero mascot (sunglasses + RJL jersey) |
-| `sticker-texas.svg` | Sticker — Texas |
-| `sticker-capitol.svg` | Sticker — Capitol |
-| `sticker-handshake.svg` | Sticker — Handshake |
-| `sticker-folder.svg` | Sticker — RJL folder |
-| `sticker-bridge.svg` | Sticker — Bridge |
-| `sticker-star.svg` | Sticker — Star |
-| `sticker-boot.svg` | Sticker — Boot (spare) |
-| `sticker-bud-light.svg` | Sticker — Bud Light Spotlight (locked for now) |
-| `sticker-longhorn.svg` | Sticker — Longhorn (locked for now) |
-| `sticker-five-star.svg` | Sticker — Five-star reviews (locked for now) |
-
-Preferred final format: PNG with transparent background for stickers and the mascot; wide PNG or WebP for `hero-banner`.
+The local-only `/trophy-preview` route uses sample profiles. Verify locked and earned versions, a single claim, a group claim, and both room sizes after changing the art.

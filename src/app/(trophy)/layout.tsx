@@ -10,7 +10,7 @@ const trophyFont = Nunito({
 
 export const metadata = {
   title: "RJL Rewards | Trophy Room",
-  description: "Ramos James Law employee achievements, streaks, and sticker collection.",
+  description: "Ramos James Law personal and firm trophies, streaks, records and weekly winners.",
 };
 
 export default async function TrophyLayout({ children }: { children: React.ReactNode }) {

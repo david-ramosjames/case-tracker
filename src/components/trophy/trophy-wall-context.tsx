@@ -46,7 +46,7 @@ export function TrophyWallProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!wall || admin) return;
-    // Keep a meeting tab up to date without dismissing a drawer or resetting filters.
+    // Keep a meeting tab up to date without interrupting a trophy reveal.
     const query = person ? "?person=" + encodeURIComponent(person) : "";
     const controller = new AbortController();
     const poll = async () => {
@@ -67,11 +67,12 @@ export function TrophyWallProvider({ children }: { children: ReactNode }) {
     };
   }, [admin, wall, person]);
 
+  const ready = !!wall;
   useEffect(() => {
-    if (!wall || admin) return;
-    const id = anchor ?? window.location.hash.slice(1);
+    if (!ready || admin) return;
+    const id = initialFilter && initialFilter !== "all" ? "tr-" + initialFilter : anchor ?? window.location.hash.slice(1);
     if (id) document.getElementById(id)?.scrollIntoView({ block: "start" });
-  }, [wall, anchor, initialFilter, path, admin]);
+  }, [ready, anchor, initialFilter, path, admin]);
 
   const href = (next: TrophyViewId, id: string | null) =>
     (next === "home" ? "/trophy" : "/trophy/" + next) + (id ? "?person=" + encodeURIComponent(id) : "");

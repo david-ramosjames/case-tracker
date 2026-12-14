@@ -1,58 +1,24 @@
 "use client";
 
-import {
-  BadgeCheck, BriefcaseBusiness, CalendarCheck, Check, ChevronRight, CircleDollarSign, CircleHelp,
-  ClipboardCheck, Crown, FileCheck2, Flame, Gavel, Handshake, Heart, Landmark, LockKeyhole,
-  Mail, MessagesSquare, PhoneCall, ShieldCheck, Star, Trophy, X, Zap,
-} from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { cn } from "@/lib/utils";
-import { CATEGORIES, ROLE_LABEL, type Kind, type Metric } from "@/lib/trophy/catalog";
+import { Check, Flame, LockKeyhole, Sparkles, X } from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { CATEGORIES, ROLE_LABEL } from "@/lib/trophy/catalog";
 import { displayValue, milestoneAfter, periodLabel, type Sticker, type Win } from "@/lib/trophy/achievements";
-
-const icons = {
-  overall: Zap, demand_sent: Mail, lawsuit_filed: Gavel, discovery_responses: ClipboardCheck,
-  lit_event_scheduled: CalendarCheck, lit_completed_combined: FileCheck2,
-  settlement: Handshake, disbursement: CircleDollarSign, reviews: Star, contact: MessagesSquare,
-  sentiment: Heart, coverage: ShieldCheck, calls: PhoneCall, texts: MessagesSquare, signed: BriefcaseBusiness,
-  fees: Landmark, spotlight: Star,
-} satisfies Record<Metric, typeof Star>;
-
-const kindStyle: Record<Kind, string> = {
-  champion: "bg-[#ffedac] text-[#975810] shadow-[#e7b350]",
-  record: "bg-[#dce9ff] text-[#2655b0] shadow-[#9ebaf5]",
-  award: "bg-[#ffddee] text-[#b51363] shadow-[#f6a2c8]",
-  streak: "bg-[#ffe3cf] text-[#c04d11] shadow-[#f3af7d]",
-};
+import { figure, progressLabel, revealWin, shelves, valueFor, VALUES } from "@/lib/trophy/showcase";
 
 export const panel = "min-w-0 rounded-2xl border border-[#e5e2db] bg-white p-4 shadow-[0_3px_0_rgba(25,34,70,.045)] sm:px-5";
 export const heading = "text-[17px] font-extrabold tracking-tight text-[#121f46]";
 export const link = "inline-flex items-center gap-1 rounded-md text-xs font-extrabold text-pink-700 hover:underline";
 
-export function Emblem({ item, small = false, locked = false }: { item: Sticker; small?: boolean; locked?: boolean }) {
-  const { kind, metric } = item.def;
-  const Icon = kind === "champion" ? Crown : kind === "record" ? Trophy :
-    item.def.rule === "perfect" ? BadgeCheck : icons[metric];
-  return (
-    <span aria-hidden className={cn("relative inline-grid shrink-0 -rotate-3 place-items-center rounded-[32%] border-2 border-white shadow-[0_3px_0]",
-      small ? "h-9 w-9" : "h-[50px] w-[50px]",
-      locked ? "bg-slate-100 text-slate-400 shadow-slate-200" : kindStyle[kind])}>
-      <Icon size={small ? 19 : 28} strokeWidth={2.3} />
-      {!small && <span className={cn("absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full border-2 border-white text-white",
-        locked ? "bg-slate-500" : kind === "streak" ? "bg-orange-600" : "bg-emerald-600")}>
-        {locked ? <LockKeyhole size={10} /> : kind === "streak" ? <Flame size={12} /> : <Check size={12} strokeWidth={3} />}
-      </span>}
-    </span>
-  );
+export function Figurine({ index }: { index: number }) {
+  return <span aria-hidden className="tr-figure" style={{
+    backgroundPosition: (index % 4) * 100 / 3 + "% " + Math.floor(index / 4) * 100 / 3 + "%",
+  }} />;
 }
 
-export function Meter({ value, max, gold }: { value: number; max: number; gold?: boolean }) {
-  return (
-    <div aria-hidden className="h-2 overflow-hidden rounded-full bg-[#eaeef7] shadow-inner">
-      <div className={cn("h-full rounded-full bg-gradient-to-r", gold ? "from-amber-400 to-orange-400" : "from-[#ca286f] to-[#ff71ad]")}
-        style={{ width: `${Math.min(100, Math.max(0, value / max * 100))}%` }} />
-    </div>
-  );
+export function Meter({ value, max }: { value: number; max: number }) {
+  const fraction = max > 0 ? Math.min(100, Math.max(0, value / max * 100)) : 0;
+  return <span className="tr-meter" aria-hidden><i style={{ width: fraction + "%" }} /></span>;
 }
 
 export function streakLength(item: Sticker) {
@@ -81,40 +47,85 @@ function valueLabel(item: Sticker) {
   return item.progress;
 }
 
-function subtitle(item: Sticker) {
-  const { kind, period, rule } = item.def;
-  if (rule === "manual") return "Recognition";
-  if (kind === "award") return (period === "week" ? "Weekly" : period === "month" ? "Monthly" : "Quarterly") + " award";
-  return { champion: "Champion", record: "Record", streak: "Streak" }[kind];
+function comparisonLabel(item: Sticker) {
+  const { def } = item;
+  if (def.metric === "signed") return "Firm signing";
+  if (def.roles.includes("intake")) return "Legal assistant and intake";
+  return def.compareRole ? ROLE_LABEL[def.compareRole] : "";
 }
 
-export function StickerTile({ item, onOpen }: { item: Sticker; onOpen: (item: Sticker) => void }) {
-  const locked = !item.history.length;
-  const streak = item.def.kind === "streak";
+function pathToWin(item: Sticker) {
+  const { def, history } = item;
+  if (def.kind === "streak") return progressLabel(item);
+  if (def.kind === "record") return history.length
+    ? periodLabel(history[0].start, def.period) : "Set a " + def.period + "ly high";
+  if (def.kind === "champion") return item.active ? "Current champion" :
+    def.metric === "lit_event_scheduled" ? "Schedule the most this week" :
+    def.metric === "calls" ? "Answer the most this week" : def.metric === "texts" ?
+      "Send the most this week" : "Lead your role this week";
+  if (def.rule === "manual") return "Chosen by leadership";
+  if (def.rule === "perfect") return item.next ?? "Every week above 100%";
+  if (!item.current && item.unavailable && def.thresholds?.length) return def.thresholds[0] + "+ in a " + def.period;
+  if (item.next) return item.next;
+  if (item.unavailable && def.metric === "fees") return "Reach the quarterly goal";
+  return item.met ? "Target reached" : item.criteria;
+}
+
+export function StickerTile({ item, onOpen, onClaim }: {
+  item: Sticker; onOpen: () => void; onClaim?: () => void;
+}) {
+  const { def, history, target, current } = item;
+  const locked = !history.length;
+  const streak = def.kind === "streak";
+  const progress = def.rule === "manual" && locked ? "Recognition award"
+    : def.kind === "award" && def.rule !== "manual" ? progressLabel(item) : valueLabel(item);
+  const tiers = def.thresholds ?? [];
+  const roleHigh = item.roleHistory[0];
+  const goal = streak && def.rule === "zero" ? 1 : target;
+  const amount = streak && def.rule === "zero" && current != null ? Number(item.met) : current;
   return (
-    <button type="button" onClick={() => onOpen(item)} aria-haspopup="dialog"
-      className={cn("group flex h-full min-w-0 flex-col items-center rounded-2xl border px-2 py-2.5 text-center shadow-[0_4px_0_#e3dfd6] hover:border-pink-400 focus-visible:ring-2 focus-visible:ring-pink-600",
-        locked ? "border-dashed border-slate-300 bg-[#f9fafb]" : "border-[#e5e2da] bg-white")}>
-      <span className="mb-1.5 text-[10px] font-extrabold uppercase tracking-[.11em] text-slate-500">{subtitle(item)}</span>
-      <Emblem item={item} locked={locked} />
-      <span className="mt-2 flex min-h-9 items-center text-sm font-extrabold leading-[1.15rem]">{item.def.title}</span>
-      <span className={cn("text-[13px] font-bold", locked ? "text-slate-600" : "text-indigo-800")}>{valueLabel(item)}</span>
-      {streak && (!item.unavailable || item.history.length > 0) && <span className="mt-0.5 text-xs font-medium leading-4 text-slate-600">{item.progress}</span>}
-      <span className="mt-auto pt-1.5">
-        <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-extrabold",
-          locked ? "bg-slate-200/80 text-slate-600" : item.active ? "bg-orange-50 text-orange-800" : "bg-emerald-50 text-emerald-800")}>
-          {item.unavailable && <CircleHelp size={12} />}{status(item)}
+    <div className="tr-piece" data-locked={locked}>
+      <button type="button" className="tr-examine" onClick={onOpen}>
+        <span className="tr-niche" data-lit={streak && item.active}>
+          <Figurine index={figure(item)} />
+          <span className="tr-seal">
+            {locked ? <LockKeyhole /> : streak && item.active ? <Flame /> : <Check />}
+            <span className="sr-only">{status(item)}</span>
+          </span>
         </span>
-      </span>
-    </button>
+        <span className="tr-plaque">
+          <strong>{def.title}</strong>
+          <b>{progress}</b>
+          {goal != null && goal > 0 && amount != null && <Meter value={amount} max={goal} />}
+          <span>{pathToWin(item)}</span>
+          {streak && <small>
+            Best {item.longest ?? 0} {def.period}{item.longest === 1 ? "" : "s"}
+            {!item.pending && <> · Next {milestoneAfter(item.run ?? 0)}</>}
+          </small>}
+          {def.compareRole && roleHigh && <small>
+            {comparisonLabel(item)} record · {displayValue(def.metric, roleHigh.value)}
+          </small>}
+          {def.kind === "award" && tiers.length > 0 && <span className="tr-tiers">
+            <small>{item.highest ? "Best" : "Goals"}</small>
+            {tiers.map(t => <small key={t} data-earned={(item.highest ?? 0) >= t}>
+              {(item.highest ?? 0) >= t ? <Check size={11} /> : null}{t}+
+            </small>)}
+          </span>}
+        </span>
+      </button>
+      {onClaim && <button type="button" className="tr-claim" onClick={onClaim} aria-label={"Claim " + def.title + " · " + CATEGORIES[def.kind]}>
+        <Sparkles size={12} />Claim
+      </button>}
+    </div>
   );
 }
 
 export function resultText(item: Sticker, win: Win) {
   const { def } = item;
   if (def.rule === "manual") return "Leadership recognition";
+  if (def.kind === "champion") return win.note ? "Shared weekly title" : "Weekly winner";
   if (def.rule === "perfect") return `${win.value} qualifying weeks`;
-  if (def.rule === "zero") return "Goal met";
+  if (def.rule === "zero") return win.milestone ? win.milestone + "-week milestone · Goal met" : "Goal met";
   const actual = displayValue(def.metric, win.value);
   const value = def.goal && win.target ? `${actual} of ${displayValue(def.metric, win.target)}` : actual;
   if (win.milestone) return def.kind === "streak" ? `${win.milestone}-${def.period} milestone · ${value}` : `${value} · ${win.milestone}+ earned`;
@@ -122,32 +133,25 @@ export function resultText(item: Sticker, win: Win) {
 }
 
 function History({ item, entries, role = false }: { item: Sticker; entries: Win[]; role?: boolean }) {
-  const [all, setAll] = useState(false);
-  const record = item.def.kind === "record";
+  const title = role ? comparisonLabel(item) + " record"
+    : item.def.kind === "record" ? "Record history" : "History";
   return (
-    <section className="border-t border-slate-200 pt-4">
-      <h3 className={heading}>{role && item.def.compareRole ? (item.def.metric === "signed" ? "Firm signing" : item.def.roles.includes("intake") ? "Legal assistant and intake" : ROLE_LABEL[item.def.compareRole]) + " record" : record ? "Record history" : "History"}</h3>
-      <p className="mt-1 text-sm text-slate-600">
-        {record ? `${entries.length} record-setting result${entries.length === 1 ? "" : "s"}` : `${entries.length} qualifying ${item.def.period}${entries.length === 1 ? "" : "s"}`}
-      </p>
-      <ul className="mt-2 divide-y divide-slate-100">
-        {(all ? entries : entries.slice(0, 6)).map((win) => (
-          <li key={win.start} className="py-2 text-sm">
-            <div className="flex flex-wrap justify-between gap-1">
-              <span className="text-slate-600">{periodLabel(win.start, item.def.period)}</span>
-              <span className="font-bold">{resultText(item, win)}</span>
-            </div>
-            {win.holder && <p className="font-semibold">{win.holder}</p>}
-            {win.note && <p className="mt-1 break-words text-slate-600">{win.note}</p>}
-          </li>
-        ))}
-      </ul>
-      {entries.length > 6 && <button className={link} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all results"}<ChevronRight size={14} /></button>}
+    <section className="tr-history">
+      <h3>{title} <small>({entries.length})</small></h3>
+      {entries.length === 0 && <p>No confirmed wins yet.</p>}
+      <ol>{entries.map(win => (
+        <li key={win.start}>
+          <span>{periodLabel(win.start, item.def.period)}</span>
+          <b>{resultText(item, win)}</b>
+          {win.holder && <strong>{win.holder}</strong>}
+          {win.note && item.def.kind !== "champion" && <p>{win.note}</p>}
+        </li>
+      ))}</ol>
     </section>
   );
 }
 
-export function StickerDetail({ item, close, since }: { item: Sticker; close: () => void; since: string }) {
+export function Modal({ children, close, reveal }: { children: ReactNode; close: () => void; reveal?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = dialog.current!;
@@ -158,41 +162,98 @@ export function StickerDetail({ item, close, since }: { item: Sticker; close: ()
     return () => {
       el.close();
       document.body.style.overflow = oldOverflow;
-      if (opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+      const focusTarget = opener instanceof HTMLElement && opener.isConnected && opener !== document.body
+        ? opener : document.getElementById("shelves");
+      focusTarget?.focus({ preventScroll: true });
     };
   }, []);
-  const { def } = item;
-  const next = milestoneAfter(item.run ?? 0);
   return (
-    <dialog ref={dialog} aria-labelledby="sticker-heading" onCancel={close}
-      onClick={(e) => { if (e.target === dialog.current) close(); }}
-      className="fixed inset-0 mb-0 mt-auto max-h-[90dvh] w-full max-w-none overflow-auto rounded-t-3xl text-[#142142] shadow-2xl backdrop:bg-[#071334]/55 sm:ml-auto sm:mr-0 sm:h-dvh sm:max-h-dvh sm:w-[440px] sm:rounded-none sm:rounded-l-3xl">
-      <div className="min-h-full space-y-5 bg-white p-6">
-        <div className="flex items-start justify-between">
-          <Emblem item={item} locked={!item.history.length} />
-          <button type="button" className="rounded-full bg-slate-100 p-2" aria-label="Close details" onClick={close}><X size={21} /></button>
-        </div>
-        <div>
-          <p className="text-xs font-extrabold uppercase tracking-wider text-pink-700">{CATEGORIES[def.kind]} · {status(item)}</p>
-          <h2 id="sticker-heading" className="mt-1 text-2xl font-extrabold">{def.title}</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-600">{item.criteria}</p>
-        </div>
-        <div className="space-y-2 rounded-2xl bg-[#f4f6fb] p-4">
-          <p className="text-lg font-extrabold">{valueLabel(item)}</p>
-          {item.progress !== valueLabel(item) && <p className="text-sm">{item.progress}</p>}
-          {item.target && item.current != null ? <Meter value={item.current} max={item.target} /> : null}
-          {item.next && <p className="text-sm font-bold">{item.next}</p>}
-          {def.kind === "streak" && <>
-            <p className="text-sm">Longest verified run · {item.longest} {def.period}{item.longest === 1 ? "" : "s"}</p>
-            <p className="text-sm">{item.pending ? "Missing history. The full run is unconfirmed." :
-              `${next - (item.run ?? 0)} more to celebrate ${next} ${def.period}s.`}</p>
-            <p className="text-xs text-slate-600">This {def.period} is still open. The counter updates at close.</p>
-          </>}
-        </div>
-        <History item={item} entries={item.history} />
-        {def.compareRole && <History item={item} entries={item.roleHistory} role />}
-        <p className="text-xs text-slate-500">Limited to available results since {since}. Missing periods are unconfirmed.</p>
+    <dialog ref={dialog} aria-labelledby="tr-title" onCancel={close}
+      onClick={e => { if (e.target === dialog.current) close(); }}
+      className={reveal ? "tr-dialog tr-reveal" : "tr-dialog tr-drawer"}>
+      <div>
+        <button type="button" className="tr-close" aria-label="Close" onClick={close}><X size={21} /></button>
+        {children}
       </div>
     </dialog>
+  );
+}
+
+export function StickerDetail({ item, close, since, claim }: {
+  item: Sticker; close: () => void; since: string; claim?: () => void;
+}) {
+  const { def } = item;
+  const next = milestoneAfter(item.run ?? 0);
+  const value = valueFor[def.metric];
+  return (
+    <Modal close={close}>
+      <div className="tr-detail-head" data-locked={!item.history.length}>
+        <Figurine index={figure(item)} />
+        <p className="tr-label">{CATEGORIES[def.kind]} · {status(item)}</p>
+        <h2 id="tr-title">{def.title}</h2>
+        <p>{item.criteria.replace("Upgrade this sticker", "Upgrade this trophy")}</p>
+        {claim && <button className="tr-gold" onClick={claim}><Sparkles size={16} />Claim trophy</button>}
+      </div>
+      <section className="tr-summary">
+        <b>{valueLabel(item)}</b>
+        {item.progress !== valueLabel(item) && <p>{progressLabel(item)}</p>}
+        {item.target && item.current != null ? <Meter value={item.current} max={item.target} /> : null}
+        {item.next && <p>{item.next}</p>}
+        {def.kind === "streak" && <>
+          <p>Longest verified run · {item.longest} {def.period}{item.longest === 1 ? "" : "s"}</p>
+          <p>{item.pending ? "Missing history. The full run is unconfirmed." :
+            (next - (item.run ?? 0)) + " more to reach " + next + " " + def.period + "s."}</p>
+          <small>The counter updates when the {def.period} closes.</small>
+        </>}
+      </section>
+      <p className="tr-principle"><b>{value}</b> · {VALUES[value]}</p>
+      <History item={item} entries={item.history} />
+      {def.compareRole && <History item={item} entries={item.roleHistory} role />}
+      <small>Results since {since}. Missing periods are unconfirmed.</small>
+    </Modal>
+  );
+}
+
+const revealTitles = {
+  award: "Trophy claimed", streak: "Streak celebrated", record: "Record set", champion: "Weekly title claimed",
+};
+
+export function AwardReveal({ items, close, next, firm }: {
+  items: Sticker[]; close: () => void; next?: () => void; firm: boolean;
+}) {
+  const item = items[0];
+  const win = revealWin(item)!;
+  const value = valueFor[item.def.metric];
+  const batch = items.length > 1;
+  const label = batch ? "Trophies claimed" : revealTitles[item.def.kind];
+  const art = [...new Set(items.map(figure))].slice(0, 3);
+  return (
+    <Modal reveal close={close}>
+      <div className="tr-celebrate">
+        <p className="tr-label">{firm && "Firm · "}{label}</p>
+        <div className="tr-stage" aria-hidden>
+          {Array.from({ length: 36 }, (_, i) => <i key={i} style={{
+            transform: "rotate(" + (i * 10) + "deg)", animationDelay: (i % 6) * 0.04 + "s",
+          }} />)}
+          <div className="tr-podium">
+            {art.map(index => <Figurine key={index} index={index} />)}
+          </div>
+        </div>
+        {batch ? <>
+          <h2 id="tr-title">{items.length} trophies claimed</h2>
+          <div className="tr-recap">{shelves(items).map(group => (
+            <span key={group.kind}>{group.kind === "champion" ? "Weekly titles" : CATEGORIES[group.kind]} <b>{group.items.length}</b></span>
+          ))}</div>
+          <p className="tr-principle">Sí se puede. Let’s do it together.</p>
+        </> : <>
+          <h2 id="tr-title">{item.def.title}</h2>
+          <strong>{resultText(item, win)}</strong>
+          <p>{periodLabel(win.start, item.def.period)}</p>
+          <p className="tr-principle"><b>{value}</b> · {VALUES[value]}</p>
+        </>}
+        <button type="button" className="tr-gold" onClick={next || close}>{next ? "Claim next trophy" : "Back to the room"}</button>
+        {next && <button type="button" className="tr-back" onClick={close}>Back to the room</button>}
+      </div>
+    </Modal>
   );
 }
