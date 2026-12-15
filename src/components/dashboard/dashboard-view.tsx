@@ -12,6 +12,7 @@ import {
   TimerReset,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { LivePulse } from "./live-pulse";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { AttorneyScoreRollupCard } from "@/components/attorney-score/attorney-score-rollup";
@@ -47,6 +48,7 @@ export function DashboardView({
 
   return (
     <div className="space-y-5">
+      <LivePulse />
       <MetricSection title="Cases">
         <MetricCard
           href="/cases"

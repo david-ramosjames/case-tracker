@@ -1,4 +1,5 @@
 import { StageSuggestionsPanel } from "@/components/dashboard/stage-suggestions-panel";
+import { LivePulse } from "@/components/dashboard/live-pulse";
 import { PageHeader } from "@/components/layout/page-header";
 import { loadViewerCaseBundle } from "@/lib/data/viewer-data";
 
@@ -14,10 +15,11 @@ export default async function StageSuggestionsPage() {
         title="Stage suggestions"
         description={
           viewer.isAttorney
-            ? "Confirm or dismiss inferred stage changes on your cases — completed work vs upcoming drafts/prep from the daily pulse."
-            : "Confirm or dismiss inferred stage changes — completed vs upcoming (drafted/preparing) — filter by attorney to focus the queue."
+            ? "Review new Slack developments on your cases as they arrive. Confirm or dismiss each suggestion."
+            : "Filter by attorney and review new Slack developments as they arrive. Stages change only after confirmation."
         }
       />
+      <LivePulse />
       <StageSuggestionsPanel records={records} users={users} viewer={viewer} showEmpty />
     </>
   );
