@@ -1,5 +1,7 @@
 "use client";
 
+import { slackMentionFormatter } from "@/lib/slack/display-mentions";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, ChevronDown, ChevronRight, ExternalLink, MessageSquarePlus, Pencil, Phone, RefreshCw, Save, ShieldAlert, Sparkles, Trash2 } from "lucide-react";
@@ -199,6 +201,7 @@ export function CaseDetailView({
 
   const isOrphanTracker = initialRecord.shared.id === initialRecord.tracker.id;
 
+  const formatMention = useMemo(() => slackMentionFormatter(users ?? []), [users]);
   const quarterOptions = useMemo(() => getTargetPeriodSelectOptions(tracker.targetResolutionQuarter), [tracker.targetResolutionQuarter]);
   const record = useMemo(() => ({ ...initialRecord, shared, tracker }), [initialRecord, shared, tracker]);
   const flags = getDataQualityFlags(record, settings);
@@ -1062,7 +1065,7 @@ export function CaseDetailView({
                             ) : null}
                           </span>
                         </div>
-                        <p className="text-sm leading-6 text-muted-foreground">{signal.excerpt}</p>
+                        <p className="text-sm leading-6 text-muted-foreground">{formatMention(signal.excerpt || "")}</p>
                         <div className="mt-4 flex flex-wrap gap-2">
                           <Button
                             onClick={() => requestSuggestionConfirm(signal.id)}

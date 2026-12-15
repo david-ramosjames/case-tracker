@@ -1,5 +1,7 @@
 "use client";
 
+import { slackMentionFormatter } from "@/lib/slack/display-mentions";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -44,6 +46,7 @@ export function StageSuggestionsPanel({
   showEmpty?: boolean;
 }) {
   const router = useRouter();
+  const formatMention = useMemo(() => slackMentionFormatter(users ?? []), [users]);
   const serverItems = useMemo(() => getOpenStageSuggestionItems(records), [records]);
   const [items, setItems] = useState(serverItems);
   const [attorneyIds, setAttorneyIds] = useState<string[]>([]);
@@ -179,7 +182,7 @@ export function StageSuggestionsPanel({
             {pulseLabel ? <p className="text-xs text-muted-foreground">{pulseLabel}</p> : null}
             {signal.excerpt || signal.sourceUrl ? (
               <p className="text-sm leading-6 text-muted-foreground">
-                {signal.excerpt}
+                {formatMention(signal.excerpt || "")}
                 {signal.sourceUrl ? (
                   <>
                     {signal.excerpt ? " " : null}
