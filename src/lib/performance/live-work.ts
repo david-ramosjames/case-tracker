@@ -24,6 +24,6 @@ export function currentSignals(signals: StageSuggestion[]) {
 }
 
 export type WorkEvidence = {
-  id: string; caseNumber: string; day: string; label: string;
+  id: string; caseNumber: string; clientName?: string | null; day: string; label: string;
   quote: string; url: string | null; upcoming: boolean;
 };

@@ -1,3 +1,4 @@
+import { slackMentionFormatter } from "@/lib/slack/display-mentions";
 import { NextResponse } from "next/server";
 import { unauthorizedResponse, requireApiSession } from "@/lib/auth/api";
 import { findContactForSession } from "@/lib/auth/access";
@@ -207,15 +208,17 @@ export async function POST(request: Request) {
 
     // Include upcoming Slack signals (awareness only) plus items that need Confirm complete.
     // Confirmable rows sort first so attorneys clear them before reading drafts.
+    const formatMention = slackMentionFormatter(users);
     const needsConfirm = candidates
       .filter((c) => c.requiresVerification || c.timing === "upcoming")
-      .sort(compareAutoProgressForDisplay);
+      .sort(compareAutoProgressForDisplay)
+      .map(c => c.evidenceExcerpt ? { ...c, evidenceExcerpt: formatMention(c.evidenceExcerpt) } : c);
 
     // Only assigned, viewer-visible cases. This evidence has no scoring path.
     // DocketFlow and the disbursing sheet retain their existing authority.
     const work: WorkEvidence[] = [];
     const admin = createSupabaseAdminClient();
-    const numbers = new Map(assigned.map(r => [r.shared.id, r.shared.caseNumber]));
+    const cases = new Map(assigned.map(r => [r.shared.id, r.shared]));
     let workUnavailable = !admin;
     for (let offset = 0; admin && offset < caseIds.length; offset += 60) {
       const { data, error } = await admin.from("case_pulse_work_current")
@@ -225,10 +228,10 @@ export async function POST(request: Request) {
         .order("message_at", { ascending: false }).limit(50);
       if (error) { workUnavailable = true; break; }
       for (const row of data ?? []) {
-        const caseNumber = numbers.get(row.case_id);
-        if (!caseNumber) continue;
-        work.push({ id: row.id, caseNumber, label: row.label, day: row.message_at,
-          quote: row.quote, upcoming: row.phase === "upcoming",
+        const record = cases.get(row.case_id);
+        if (!record) continue;
+        work.push({ id: row.id, caseNumber: record.caseNumber, clientName: record.clientName,
+          label: row.label, day: row.message_at, quote: formatMention(row.quote), upcoming: row.phase === "upcoming",
           url: /^https:\/\/[a-z0-9-]+\.slack\.com\/archives\//i.test(row.permalink) ? row.permalink : null });
       }
     }

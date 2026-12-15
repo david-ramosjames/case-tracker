@@ -59,12 +59,12 @@ function confirmTypeLabel(candidate: AutoProgressCandidate): string {
   if (isTrialScheduleConfirm(candidate)) return "Trial Set";
   switch (candidate.deliverableType) {
     case "lit_event_scheduled":
-      return "Schedule Lit Event";
+      return "Event scheduling";
     case "deposition":
     case "mediation":
     case "hearing":
     case "hearing_trial":
-      return "Completed Lit Event";
+      return "Event attendance";
     case "demand_sent":
       return "Demand";
     case "lawsuit_filed":
@@ -126,39 +126,32 @@ function confirmActionLabel(candidate: AutoProgressCandidate): string {
 
 /** One line: when it was scheduled vs when the event is / was. */
 function confirmDateSummary(candidate: AutoProgressCandidate): string {
-  const signal = candidate.signalDate?.trim() || "";
-  const event = candidate.eventDate?.trim() || "";
-  const source = candidate.evidenceSource ? ` · ${candidate.evidenceSource}` : "";
-
+  const signal = candidate.signalDate;
+  const event = candidate.eventDate;
   if (candidate.deliverableType === "lit_event_scheduled") {
-    if (signal && event && signal !== event) {
-      return `Scheduled ${signal} · Event ${event}${source}`;
-    }
-    if (signal) return `Scheduled ${signal}${source}`;
+    return event && event !== signal ? `Scheduled ${signal} · Event ${event}` : `Scheduled ${signal}`;
   }
-  if (
-    candidate.deliverableType === "deposition" ||
-    candidate.deliverableType === "mediation" ||
-    candidate.deliverableType === "hearing" ||
-    candidate.deliverableType === "hearing_trial"
-  ) {
-    if (event || signal) return `Event ${event || signal}${source}`;
-  }
-  if (
-    candidate.deliverableType === "demand_sent" ||
-    candidate.deliverableType === "lawsuit_filed" ||
-    candidate.deliverableType === "discovery_responses"
-  ) {
-    if (signal) return `Slack signal ${signal}${source}`;
-  }
-  return `${signal}${source}`.trim();
+  if (candidate.evidenceSource === "docketflow") return `Event ${event || signal}`;
+  return signal;
+}
+
+function ProgressHeading({ title, count, description }: { title: string; count: number; description: string }) {
+  return (
+    <div className="space-y-1 pt-2">
+      <h3 className="flex items-center gap-2 text-sm font-semibold text-navy-950">
+        {title}
+        <span className="rounded-full bg-slate-100 px-2 text-xs leading-5 text-slate-700">{count}</span>
+      </h3>
+      <p className="text-xs text-muted-foreground">{description}</p>
+    </div>
+  );
 }
 
 function evidenceLinkLabel(candidate: AutoProgressCandidate) {
-  if (candidate.evidenceSource === "slack") return "Slack post ↗";
-  if (candidate.evidenceSource === "docketflow") return "DocketFlow ↗";
-  if (candidate.evidenceSource === "case_tracker") return "Open case ↗";
-  return "View ↗";
+  if (candidate.evidenceSource === "slack") return "Slack post";
+  if (candidate.evidenceSource === "docketflow") return "DocketFlow";
+  if (candidate.evidenceSource === "case_tracker") return "Open case";
+  return "View";
 }
 
 /** Schedule / completed / trial lit rows with a DocketFlow calendar id can be deleted for everyone. */
@@ -390,6 +383,111 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
 
   if (!personId) return null;
 
+  const ready = orderedNeedsConfirm.filter(isConfirmableAutoProgress);
+  const upcoming = orderedNeedsConfirm.filter(item => !isConfirmableAutoProgress(item));
+
+  function renderCandidate(candidate: AutoProgressCandidate) {
+    const busy = busyId === candidate.id;
+    const deleting = deletingId === candidate.id;
+    const canConfirm = isConfirmableAutoProgress(candidate);
+    const excerpt = candidate.evidenceExcerpt?.trim() || "";
+    const fromSlack = candidate.evidenceSource === "slack";
+    const headline = fromSlack && excerpt ? excerpt : candidate.label;
+    const showExcerpt = !fromSlack && excerpt && excerpt !== headline &&
+      !(candidate.evidenceSource === "docketflow" && excerpt.startsWith(headline + " · "));
+    const isHold = titleLooksLikeHold(candidate.label) || titleLooksLikeHold(candidate.evidenceExcerpt);
+    const isPretrial = !canConfirm && titleLooksLikePretrial(candidate.label);
+    const showDeleteEvent = canDeleteDocketLitEvent(candidate);
+    return (
+      <div
+        key={candidate.id}
+        className={cn(
+          "flex flex-wrap items-start justify-between gap-3 rounded-md border px-3 py-2",
+          deleting ? "border-amber-300 bg-amber-50/40" : "border-slate-200",
+        )}
+      >
+        <div className="min-w-0 flex-1 basis-64 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={cn(
+                "inline-flex h-6 items-center justify-center rounded-full px-2.5 text-xs font-semibold leading-none shadow-sm",
+                confirmTypePillClass(candidate),
+              )}
+            >
+              {confirmTypeLabel(candidate)}
+            </span>
+            {isPretrial ? <Badge variant="outline">Pre-trial · no credit</Badge> : null}
+            {isHold ? (
+              <Badge variant="outline" className="border-amber-500 bg-amber-100 text-amber-950">
+                HOLD
+              </Badge>
+            ) : null}
+            <p className="font-medium text-navy-950">
+              {candidate.caseNumber}
+              {candidate.clientName ? ` — ${candidate.clientName}` : ""}
+            </p>
+          </div>
+          <p className="break-words text-sm text-navy-900">{headline}</p>
+          {showExcerpt ? <p className="break-words text-xs text-muted-foreground">{excerpt}</p> : null}
+          {!excerpt && candidate.reason ? <p className="text-xs text-muted-foreground">{candidate.reason}</p> : null}
+          <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            {confirmDateSummary(candidate)}
+            {candidate.evidenceUrl ? (
+              <Link
+                href={candidate.evidenceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-0.5 font-medium text-pink-700 hover:underline"
+              >
+                {evidenceLinkLabel(candidate)}
+                <ExternalLink className="h-3 w-3" aria-hidden />
+              </Link>
+            ) : null}
+          </p>
+          {deleting ? (
+            <p className="flex items-center gap-1.5 text-xs font-medium text-amber-900">
+              <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+              Deleting in DocketFlow…
+            </p>
+          ) : null}
+        </div>
+        <div className="flex max-w-full flex-wrap gap-2">
+          {canConfirm ? (
+            <Button size="sm" disabled={busy || Boolean(deletingId)} onClick={() => void confirm(candidate)}>
+              {confirmActionLabel(candidate)}
+            </Button>
+          ) : null}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy || Boolean(deletingId)}
+            onClick={() => void dismiss(candidate)}
+          >
+            Dismiss
+          </Button>
+          {showDeleteEvent ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-rose-300 text-rose-800 hover:bg-rose-50"
+              disabled={busy || Boolean(deletingId)}
+              onClick={() => void dismiss(candidate, { deleteDocketEvent: true })}
+            >
+              {deleting ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                  Deleting…
+                </>
+              ) : (
+                "Delete from DocketFlow"
+              )}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <Card>
       <LivePulse onChange={() => void sync(true)} />
@@ -397,13 +495,7 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
         <div>
           <CardTitle>Weekly goal progress</CardTitle>
           <CardDescription>
-            Each row shows its type (Demand, Lawsuit, Discovery, Schedule Lit, Completed Lit, …).
-            Confirm scheduled = put on the calendar (counts in the week of the Scheduled date, not
-            the Event date or when you click). Confirm completed = the event actually took place
-            (counts on the Event date). Early signal rows are not ready to count — Dismiss marks
-            them not completed on that week’s board. Unconfirmed items from recent weeks stay until
-            Confirm or Dismiss. For cancelled lit events still on the calendar, Delete Event
-            removes them from DocketFlow for everyone.
+            Credit goes to the week the work happened. Scheduling an event and attending it count separately.
           </CardDescription>
         </div>
         <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => void sync()}>
@@ -412,24 +504,6 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
         </Button>
       </CardHeader>
       <CardContent className="space-y-3">
-        {workUnavailable && <p className="text-sm text-amber-800">Recent Slack activity is temporarily unavailable.</p>}
-        {work.length > 0 && (
-          <details className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
-            <summary className="cursor-pointer font-semibold text-navy-950">Recent Slack activity ({work.length})</summary>
-            <p className="mt-2 text-muted-foreground">Latest 50 updates from the past seven days. These are for reference. Calendar events and financial records still determine credit.</p>
-            <ul className="mt-2 divide-y">
-              {work.map(item => (
-                <li key={item.id} className="py-2">
-                  <span className="font-medium">#{item.caseNumber} · {item.label}</span>
-                  {item.upcoming ? " · Early signal" : ""}
-                  {" · "}{new Date(item.day).toLocaleDateString("en-US", {timeZone:"America/Chicago"})}
-                  {item.url && <a className="ml-2 text-pink-700 underline" href={item.url} target="_blank" rel="noreferrer">Slack post ↗</a>}
-                  <p className="mt-1 break-words text-muted-foreground">{item.quote}</p>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
         {applied.length > 0 ? (
           <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
             {message ??
@@ -448,7 +522,7 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
         ) : null}
 
         {orderedNeedsConfirm.length === 0 && !loading ? (
-          <p className="text-sm text-muted-foreground">No progress signals waiting for confirm or dismiss.</p>
+          <p className="text-sm text-muted-foreground">No weekly goals need your review right now.</p>
         ) : null}
 
         {deletingId ? (
@@ -474,128 +548,43 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
           </div>
         ) : null}
 
-        {orderedNeedsConfirm.map((candidate) => {
-          const busy = busyId === candidate.id;
-          const deleting = deletingId === candidate.id;
-          const canConfirm = isConfirmableAutoProgress(candidate);
-          const upcoming = !canConfirm && candidate.timing === "upcoming";
-          const excerpt = candidate.evidenceExcerpt?.trim() || "";
-          const evidenceText = excerpt || candidate.reason;
-          const showReasonUnderExcerpt =
-            upcoming && excerpt && candidate.reason && candidate.reason !== excerpt;
-          const isHold = titleLooksLikeHold(candidate.label) || titleLooksLikeHold(candidate.evidenceExcerpt);
-          const isPretrial = !canConfirm && titleLooksLikePretrial(candidate.label);
-          const showDeleteEvent = canDeleteDocketLitEvent(candidate);
-          return (
-            <div
-              key={candidate.id}
-              className={cn(
-                "flex flex-wrap items-start justify-between gap-3 rounded-md border px-3 py-2",
-                deleting ? "border-amber-300 bg-amber-50/40" : "border-slate-200",
-              )}
-            >
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={cn(
-                      "inline-flex h-6 items-center justify-center rounded-full px-2.5 text-xs font-semibold leading-none shadow-sm",
-                      confirmTypePillClass(candidate),
-                    )}
-                  >
-                    {confirmTypeLabel(candidate)}
-                  </span>
-                  {canConfirm ? (
-                    <Badge variant="success">{confirmActionLabel(candidate)}</Badge>
-                  ) : isPretrial ? (
-                    <Badge variant="outline" className="border-slate-400 bg-slate-100 text-slate-900">
-                      Pre-trial · doesn’t count
-                    </Badge>
-                  ) : upcoming ? (
-                    <Badge variant="outline" className="border-sky-400 bg-sky-50 text-sky-950">
-                      Early signal
-                    </Badge>
-                  ) : null}
-                  {isHold ? (
-                    <Badge variant="outline" className="border-amber-500 bg-amber-100 text-amber-950">
-                      HOLD
-                    </Badge>
-                  ) : null}
-                  <p className="font-medium text-navy-950">
-                    {candidate.caseNumber}
-                    {candidate.clientName ? ` — ${candidate.clientName}` : ""}
+        {ready.length > 0 && (
+          <section className="space-y-2" aria-label="Needs confirmation">
+            <ProgressHeading title="Needs confirmation" count={ready.length}
+              description="Confirm to count the work toward your goals. Dismiss if it did not happen." />
+            {ready.map(renderCandidate)}
+          </section>
+        )}
+        {upcoming.length > 0 && (
+          <section className="space-y-2" aria-label="In progress">
+            <ProgressHeading title="In progress" count={upcoming.length}
+              description="Drafts, requests and upcoming work have no credit yet. Dismiss an update if it no longer applies." />
+            {upcoming.map(renderCandidate)}
+          </section>
+        )}
+        {workUnavailable && <p className="text-sm text-amber-800">Slack reference notes are temporarily unavailable.</p>}
+        {work.length > 0 && (
+          <section className="space-y-2" aria-label="For reference">
+            <ProgressHeading title="For reference" count={work.length}
+              description="No action needed. These Slack notes add context and do not award credit. Up to 50 from the past seven days." />
+            <ul className="divide-y rounded-md border border-slate-200 bg-slate-50">
+              {work.map(item => (
+                <li key={item.id} className="space-y-1 px-3 py-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="outline">{item.label}</Badge>
+                    <span className="font-medium text-navy-950">{item.caseNumber}{item.clientName ? ` — ${item.clientName}` : ""}</span>
+                  </div>
+                  <p className="break-words text-sm text-navy-900">{item.quote}</p>
+                  <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                    {new Date(item.day).toLocaleDateString("sv-SE", {timeZone:"America/Chicago"})}
+                    {item.url && <a className="inline-flex items-center gap-0.5 font-medium text-pink-700 hover:underline"
+                      href={item.url} target="_blank" rel="noreferrer">Slack post <ExternalLink className="h-3 w-3" aria-hidden /></a>}
                   </p>
-                </div>
-                <p className="text-sm text-navy-900">{candidate.label}</p>
-                <p className="text-xs text-muted-foreground">{confirmDateSummary(candidate)}</p>
-                {evidenceText ? (
-                  <p className="text-xs text-muted-foreground">
-                    {evidenceText}
-                    {candidate.evidenceUrl ? (
-                      <>
-                        {" "}
-                        <Link
-                          href={candidate.evidenceUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-0.5 font-medium text-pink-700 hover:underline"
-                        >
-                          {evidenceLinkLabel(candidate)}
-                          <ExternalLink className="h-3 w-3" aria-hidden />
-                        </Link>
-                      </>
-                    ) : null}
-                  </p>
-                ) : null}
-                {showReasonUnderExcerpt ? (
-                  <p className="text-xs text-muted-foreground">{candidate.reason}</p>
-                ) : null}
-                {deleting ? (
-                  <p className="flex items-center gap-1.5 text-xs font-medium text-amber-900">
-                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
-                    Deleting in DocketFlow…
-                  </p>
-                ) : null}
-              </div>
-              <div className="flex shrink-0 flex-wrap gap-2">
-                {canConfirm ? (
-                  <Button size="sm" disabled={busy || Boolean(deletingId)} onClick={() => void confirm(candidate)}>
-                    {confirmActionLabel(candidate)}
-                  </Button>
-                ) : null}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy || Boolean(deletingId)}
-                  onClick={() => void dismiss(candidate)}
-                >
-                  Dismiss
-                </Button>
-                {showDeleteEvent ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="border-rose-300 text-rose-800 hover:bg-rose-50"
-                    disabled={busy || Boolean(deletingId)}
-                    onClick={() => void dismiss(candidate, { deleteDocketEvent: true })}
-                  >
-                    {deleting ? (
-                      <>
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
-                        Deleting…
-                      </>
-                    ) : (
-                      "Delete Event"
-                    )}
-                  </Button>
-                ) : null}
-              </div>
-            </div>
-          );
-        })}
-
-        {message && applied.length === 0 ? (
-          <p className="text-sm text-emerald-700">{message}</p>
-        ) : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {error ? <p className="text-sm text-rose-700">{error}</p> : null}
       </CardContent>
     </Card>
