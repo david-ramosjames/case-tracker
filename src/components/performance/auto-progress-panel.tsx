@@ -4,7 +4,7 @@ import { LivePulse } from "@/components/dashboard/live-pulse";
 import type { WorkEvidence } from "@/lib/performance/live-work";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, Loader2 } from "lucide-react";
+import { ChevronRight, ExternalLink, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -564,9 +564,15 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
         )}
         {workUnavailable && <p className="text-sm text-amber-800">Slack reference notes are temporarily unavailable.</p>}
         {work.length > 0 && (
-          <section className="space-y-2" aria-label="For reference">
-            <ProgressHeading title="For reference" count={work.length}
-              description="No action needed. These Slack notes add context and do not award credit. Up to 50 from the past seven days." />
+          <details key={personId} className="group/reference space-y-2">
+            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-navy-950 hover:bg-slate-100 [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="h-4 w-4 shrink-0 transition-transform group-open/reference:rotate-90" aria-hidden />
+              For reference
+              <span className="rounded-full bg-white px-2 text-xs leading-5 text-slate-700">{work.length}</span>
+            </summary>
+            <p className="text-xs text-muted-foreground">
+              No action needed. These Slack notes add context and do not award credit. Up to 50 from the past seven days.
+            </p>
             <ul className="divide-y rounded-md border border-slate-200 bg-slate-50">
               {work.map(item => (
                 <li key={item.id} className="space-y-1 px-3 py-2">
@@ -583,7 +589,7 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
                 </li>
               ))}
             </ul>
-          </section>
+          </details>
         )}
         {error ? <p className="text-sm text-rose-700">{error}</p> : null}
       </CardContent>
