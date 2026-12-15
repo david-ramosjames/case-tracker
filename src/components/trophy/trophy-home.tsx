@@ -12,6 +12,7 @@ import type { TrophyWall } from "@/lib/trophy/wall";
 import { AwardReveal, StickerDetail, StickerTile } from "./sticker";
 import { TrophyBanner } from "./trophy-banner";
 import { useRoom } from "./trophy-shell";
+import { capturePodium, ShelfLanding, type Landing } from "./shelf-landing";
 import { WeeklyWinnersPanel } from "./weekly-winners-panel";
 
 function WeeklyReview({ wall, firm }: { wall: TrophyWall; firm: boolean }) {
@@ -66,6 +67,7 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
   const [detailId, open] = useState<string>();
   const [reveal, show] = useState<{ items: Sticker[]; theme: RevealStyle; replay?: number }>();
   const cabinet = useRef<HTMLDivElement>(null);
+  const [landing, setLanding] = useState<Landing>();
   const [columns, setColumns] = useState(6);
   const detail = items.find(item => item.def.id === detailId);
   useEffect(() => {
@@ -84,17 +86,33 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
     show({ items: [item], theme: playReveal(), replay: (reveal?.replay ?? 0) + 1 });
   }
 
+  function present(wins?: Sticker[]) {
+    setLanding(undefined);
+    if (wins) show({ items: wins, theme: playReveal() });
+  }
+
+  function place(next?: Sticker[]) {
+    if (!reveal) return;
+    const scene = capturePodium(cabinet.current, reveal.items, next);
+    stopReveal();
+    show(undefined);
+    open(undefined);
+    if (scene) setLanding(scene);
+    else present(next);
+  }
+
   async function claim(requested: Sticker[]) {
     prepareReveal();
     const wins = await save(requested);
     if (!wins.length) return;
+    if (reveal) return place(wins);
     open(undefined);
-    show({ items: wins, theme: playReveal() });
+    present(wins);
   }
 
   return (
     <>
-      <TrophyBanner wall={wall} firm={firm} count={pending.length} saving={saving} onClaim={() => claim(pending)} />
+      <TrophyBanner wall={wall} firm={firm} count={pending.length} saving={saving || !!landing?.next} onClaim={() => claim(pending)} />
       {error && <p className="tr-notice" role="alert">{error}{" "}
         <button type="button" className="underline" onClick={retry}>Retry sync</button>
       </p>}
@@ -116,8 +134,8 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
               {rows(group.items, columns).map((row, i) =>
                 <div key={i} className="tr-shelf" style={{ gridTemplateColumns: "repeat(" + row.length + ", minmax(0, 1fr))" }}>
                   {row.map(item => <StickerTile key={item.def.id} item={item}
-                    onOpen={() => { open(item.def.id); sound("open"); }}
-                    saving={saving} onClaim={pending.includes(item) ? () => claim([item]) : undefined} />)}
+                    onOpen={() => { if (!landing?.next) { setLanding(undefined); open(item.def.id); sound("open"); } }}
+                    saving={saving || !!landing?.next} onClaim={pending.includes(item) ? () => claim([item]) : undefined} />)}
                 </div>)}
             </section>
           );
@@ -132,9 +150,11 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
         replay={claimed(detail) ? () => replay(detail) : undefined}
         saving={saving} error={error} claim={pending.includes(detail) ? () => claim([detail]) : undefined} />}
       {reveal && <AwardReveal key={winKey(reveal.items[0]) + "/" + (reveal.replay ?? 0)} items={reveal.items} theme={reveal.theme}
-        close={() => { stopReveal(); show(undefined); }} firm={firm} saving={saving} error={error}
+        close={() => { if (reveal.replay) { stopReveal(); show(undefined); } else place(); }}
+        place={() => place()} firm={firm} saving={saving} error={error}
         replay={reveal.replay ? () => replay(reveal.items[0]) : undefined}
         next={pending.length ? () => claim([pending[0]]) : undefined} />}
+      {landing && <ShelfLanding scene={landing} done={() => present(landing.next)} chime={() => sound("open")} />}
     </>
   );
 }

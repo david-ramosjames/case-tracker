@@ -90,6 +90,27 @@ export function streakProgress(item: Sticker) {
   return { run, next: milestoneAfter(run) };
 }
 
+export const STREAK_TIERS = [
+  { weeks: 5, name: "Sapphire" },
+  { weeks: 10, name: "Emerald" },
+  { weeks: 15, name: "Diamond" },
+] as const;
+export type StreakTier = typeof STREAK_TIERS[number];
+
+export function hasStreakUpgrades(item: Sticker) {
+  return item.def.kind === "streak" && item.def.period === "week";
+}
+
+// A gap can leave a minimum run without a verified milestone. Use the same
+// closed-week wins as the reveal ledger. A new run starts with a plain base.
+export function streakTier(item: Sticker, view: "current" | "best" | "reveal" = "current"): StreakTier | undefined {
+  if (!hasStreakUpgrades(item)) return;
+  if (view === "current" && (!item.active || item.pending)) return;
+  const weeks = view === "current" ? item.run ?? 0 : view === "reveal" ? revealWin(item)?.milestone ?? 0
+    : item.history.reduce((best, win) => Math.max(best, win.milestone ?? 0), 0);
+  return STREAK_TIERS.findLast(tier => weeks >= tier.weeks);
+}
+
 export function streakMilestone(item: Sticker) {
   const { run, next } = streakProgress(item);
   const left = next - run;
@@ -112,6 +133,15 @@ export function revealWin(item: Sticker): Win | undefined {
   return item.def.kind === "streak"
     ? item.history.find(win => win.milestone != null) ?? item.history.at(-1)
     : item.history[0];
+}
+
+// A winning run can end and a new one start before the employee opens
+// the old celebration. Keep the new run's art and its historic win separate.
+export function landsInHistory(item: Sticker) {
+  if (!isLit(item)) return true;
+  if (item.def.kind !== "streak") return false;
+  const win = revealWin(item);
+  return !!win && item.history.indexOf(win) >= (item.run ?? 0);
 }
 
 export function winKey(item: Sticker) {

@@ -1,0 +1,141 @@
+/* The jewel mounts on the plinth of the existing art, including during flight. */
+.tr-room [data-tier="Sapphire"] {
+  --gem-art: url("/trophy/sapphire.webp");
+  --gem-width: 34%;
+  --gem-light: #4597ff;
+  --gem-text: #a8d4ff;
+}
+.tr-room [data-tier="Emerald"] {
+  --gem-art: url("/trophy/emerald.webp");
+  --gem-width: 55%;
+  --gem-light: #14e69c;
+  --gem-text: #80ffce;
+}
+.tr-room [data-tier="Diamond"] {
+  --gem-art: url("/trophy/diamond.webp");
+  --gem-width: 86%;
+  --gem-light: #92ddff;
+  --gem-text: #e6faff;
+}
+.tr-figure:where([data-tier]) { position: relative; }
+.tr-jewel {
+  display: block;
+  position: relative;
+  background: var(--gem-art) center / contain no-repeat;
+  filter: drop-shadow(0 1px 1px #1c0b08) drop-shadow(0 0 4px var(--gem-light));
+}
+.tr-figure > .tr-jewel {
+  position: absolute;
+  width: var(--gem-width);
+  height: 30%;
+  top: 85%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.tr-review-stars > .tr-jewel { top: 87%; }
+.tr-piece[data-tier] .tr-niche::before {
+  background:
+    radial-gradient(ellipse 46% 16% at 50% 0, #ffda914f, transparent),
+    radial-gradient(ellipse at 50% 90%, color-mix(in srgb, var(--gem-light) 35%, transparent), transparent 71%);
+}
+.tr-piece[data-tier] .tr-seal { top: 12px; left: 0; bottom: auto; }
+.tr-rank {
+  position: absolute;
+  bottom: -18px;
+  z-index: 1;
+  font-size: 10px;
+  line-height: 16px;
+  letter-spacing: .11em;
+  font-weight: 800;
+  color: var(--gem-text);
+  text-transform: uppercase;
+  background: linear-gradient(#25304d, #0b1025);
+  border: 1px solid #e8bf7e;
+  border-radius: 5px;
+  padding: 0 10px;
+  box-shadow: 0 2px 4px #07091eb3, inset 0 0 6px color-mix(in srgb, var(--gem-light) 25%, transparent);
+}
+.tr-upgrades { margin: 22px 0; }
+.tr-upgrades h3 { color: var(--lit); font: 22px/1.2 var(--serif); margin-bottom: 10px; }
+.tr-upgrades ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.tr-upgrades li {
+  display: grid;
+  justify-items: center;
+  background: #0c132d;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 2px;
+}
+.tr-upgrades .tr-jewel { height: 38px; width: 94%; margin-bottom: 6px; }
+.tr-upgrades li > span:last-child {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--gem-text);
+}
+.tr-upgrades li[aria-current="true"] {
+  border-color: var(--gem-text);
+  box-shadow: inset 0 0 20px color-mix(in srgb, var(--gem-light) 25%, transparent);
+}
+.tr-upgrades li[data-earned="false"] .tr-jewel { filter: grayscale(1); opacity: .5; }
+.tr-upgrades li[data-earned="false"] > span:last-child { color: var(--soft); }
+@media (prefers-reduced-motion: no-preference) {
+  .tr-niche .tr-jewel::after, .tr-detail-head .tr-jewel::after, .tr-podium .tr-jewel::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 36%;
+    width: 14%;
+    min-width: 10px;
+    aspect-ratio: 1;
+    background: white;
+    clip-path: polygon(50% 0, 58% 40%, 100% 50%, 58% 60%, 50% 100%, 42% 60%, 0 50%, 42% 40%);
+    animation: tr-facet 5s ease-in-out infinite;
+  }
+  [data-tier="Emerald"] .tr-jewel::after { animation-delay: -1.7s; }
+  [data-tier="Diamond"] .tr-jewel::after { animation-delay: -3.4s; }
+}
+@keyframes tr-facet {
+  0%, 18%, 100% { opacity: 0; transform: scale(0); }
+  9% { opacity: 1; transform: scale(1.1) rotate(90deg); }
+}
+
+/* Flight coordinates are viewport-relative. The layer never intercepts input. */
+.tr-landings {
+  position: fixed;
+  z-index: 20;
+  pointer-events: none;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+}
+.tr-landings::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #030415b8;
+  animation: tr-clear 750ms ease-out both;
+}
+@keyframes tr-clear { to { opacity: 0; } }
+.tr-flight, .tr-impact { position: absolute; opacity: 0; }
+.tr-flight { filter: drop-shadow(0 0 10px #ffcd5c) drop-shadow(0 0 23px #ffb65077); }
+.tr-flight .tr-figure { display: block; width: 100%; }
+.tr-impact {
+  border: 4px solid #fff5b2;
+  border-radius: 50%;
+  box-shadow: 0 0 13px 3px #ffbd54, inset 0 0 14px 2px #ffbc55;
+  background: radial-gradient(ellipse, #fff9bdaa, #ffb24a22 70%);
+}
+.tr-flight i {
+  position: absolute;
+  left: 50%;
+  top: 82%;
+  width: 6px;
+  aspect-ratio: 1;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 0 5px 2px #ffbf43;
+}

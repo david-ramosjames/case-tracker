@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Music2, Play } from "lucide-react";
 import { SAMPLES, sampleReveal, type RevealStyle, type Sample } from "@/lib/trophy/reveals";
-import { figure } from "@/lib/trophy/showcase";
+import { figure, streakTier } from "@/lib/trophy/showcase";
 import { AwardReveal, Figurine, Modal } from "./sticker";
 
 const examples = (Object.keys(SAMPLES) as Sample[]).map(sample => ({
@@ -43,7 +43,7 @@ export function RevealPreview({ play, stop, close, unavailable }: {
         <div className="tr-examples">
           {examples.map(example => <button key={example.sample} type="button" onClick={() => watch(example)}>
             <span className="tr-example-art">
-              {example.items.map(item => <Figurine key={item.def.id} index={figure(item)} />)}
+              {example.items.map(item => <Figurine key={item.def.id} index={figure(item)} tier={streakTier(item, "reveal")} />)}
             </span>
             <span><strong>{example.labels[0]}</strong><small>{example.labels[1]}</small></span>
             <Play size={16} fill="currentColor" aria-hidden />

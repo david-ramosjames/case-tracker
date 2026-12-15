@@ -18,6 +18,7 @@ import { useSeasonalEntrance } from "./use-seasonal-entrance";
 import "./trophy-room.css";
 import "./reveal-effects.css";
 import "./seasonal-entrance.css";
+import "./shelf-effects.css";
 
 const icons = { home: Trophy, team: Landmark, admin: Settings2 };
 const valueIcons = { Integrity: Gavel, Compassion: Heart, Trust: Handshake, Advocacy: Megaphone, Results: Goal };

@@ -101,6 +101,16 @@ The invitation counts as the season’s visit even if the employee skips it. **R
 
 Use `/trophy-preview#entrance` in development to force a sample invitation on load. Check the four room seasons with **Replay entrance** and verify the new hire greeting alongside a profile with awards.
 
+## Shelf celebrations and streaks
+
+After a successful claim, **Place on shelf** brings the trophy to its own spot. A batch uses one camera position and lands the visible trophies together. Older wins go to the history icon if the current period is locked. **Replay celebration** and **See on shelf** repeat the effect without saving anything. Reduced motion skips the flight and automatic scrolling.
+
+Weekly streaks earn Sapphire at 5, Emerald at 10 and Diamond at 15 confirmed weeks. The current run determines the ornament on the shelf. The drawer retains all earned upgrades after a reset. Further five-week milestones still earn celebrations. Quarterly streaks and volume awards keep their existing rules.
+
+## Backlog
+
+- Consider rare, leadership-awarded RJL Core Value trophies with personal notes for Integrity, Compassion, Trust, Advocacy and Results. Deferred pending a decision on recognition criteria.
+
 ## Verification
 
 Use the sample-only `/trophy-preview` route in development to switch roles and preview Monday review. Run `node node_modules/tsx/dist/cli.mjs --test src/lib/trophy/*.test.ts` and `node node_modules/typescript/bin/tsc --noEmit --incremental false`. Confirm scheduled diagnostics show no missing Quo days, missing availability, invalid staff rows or unmatched signings before treating the affected results as complete.

@@ -29,7 +29,7 @@ function sampleWeeks(person: TrophyPerson): Week[] {
         overall: open ? 0.86 : back % 5 === 0 ? 1 : dual ? (back % 3 === 0 ? 1.31 : 1.08) : person.id === "attorney" ? 1.18 : 1.26,
         demand_sent: open ? 3 : back === 9 ? 1 : dual ? 6 : 5,
         lawsuit_filed: open ? 1 : back === 1 ? 2 : back > 2 ? 1 : 3,
-        discovery_responses: open ? 1 : back === 7 ? 0 : 2,
+        discovery_responses: open ? 1 : back === 12 ? 0 : 2,
         lit_event_scheduled: open ? 0 : back === 3 ? 1 : dual ? 6 : back > 3 ? 3 : 5,
         lit_completed_combined: open ? 4 : back === 8 ? 1 : 4,
         settlement: open ? 1 : back === 5 ? 0 : 1,
@@ -39,7 +39,7 @@ function sampleWeeks(person: TrophyPerson): Week[] {
         reviews: open ? 1 : back % 3 === 0 ? 0 : back % 2 === 0 ? 2 : 1,
         coverage: back === 9 ? 1 : 0,
         contact: back === 2 ? 1 : 0,
-        sentiment: back === 4 ? 1 : 0,
+        sentiment: back === 17 ? 1 : 0,
         calls: dual ? 310 : 360 + i, texts: dual ? 426 : 380,
       },
     };

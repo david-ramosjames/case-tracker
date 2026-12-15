@@ -58,6 +58,8 @@ it("builds all previews from sample awards without a session or a database", () 
     assert.ok(items.every(item => winKey(item) && !revealWin(item)?.holder));
   }
   assert.equal(revealWin(sampleReveal("streak")[0])?.milestone, 5);
+  assert.equal(revealWin(sampleReveal("emerald")[0])?.milestone, 10);
+  assert.equal(revealWin(sampleReveal("diamond")[0])?.milestone, 15);
   assert.equal(revealWin(sampleReveal("firm")[0])?.milestone, 50);
 });
 
