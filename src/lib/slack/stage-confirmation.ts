@@ -22,8 +22,10 @@ import {
   parseStageConfirmationText,
 } from "@/lib/slack/stage-confirmation-parse";
 import { buildStagePatchFromConfirmation, isPulseStageOwnedByDisbursingSheet, shouldSkipPulseSuggestion } from "@/lib/stage-triggers";
+import { createHash } from "node:crypto";
+import { pulseIdentity, recapIdentity, samePulseWork } from "@/lib/slack/pulse-identity";
 import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
-import { getCaseById, normalizeStage, updateTrackerEntry } from "@/lib/supabase/services";
+import { getCaseById, updateTrackerEntry } from "@/lib/supabase/services";
 import { findCaseByStageUpdateThread } from "@/lib/slack/channels";
 import {
   describePulseItemApply,
@@ -35,18 +37,15 @@ import {
   createStageSuggestion,
   setStageSuggestionSourceUrl,
   dismissStageSuggestionById,
-  findPulseLineSuggestion,
+  claimPulsePost,
   findStageSuggestionByConfirmationThread,
   getCaseIdForSuggestion,
   getDailyPulseLastTs,
-  getOpenStageSuggestionForCase,
   markStageSuggestionPosted,
   setDailyPulseLastTs,
-  wasPulseItemHandled,
 } from "@/lib/supabase/stage-suggestions";
 import { buildStageConfirmationMessage } from "@/lib/slack/stage-confirmation-message";
 import { errorMessage } from "@/lib/utils";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export { buildStageConfirmationMessage } from "@/lib/slack/stage-confirmation-message";
 
@@ -80,6 +79,7 @@ export async function postStageConfirmationForSuggestion(
     topicMentions,
   });
 
+  if (!(await claimPulsePost(suggestionId))) return { posted: false as const, reason: "already_claimed" };
   const posted = await postSlackMessage({ channel: channelId, text });
   if (!posted?.ts) return { posted: false as const, reason: "post_failed" };
 
@@ -143,7 +143,9 @@ export async function processDailyPulseRecap(options?: { force?: boolean; dryRun
     const normalizedText = normalizeSlackMessageMarkup(text);
     if (isPulseStatusRecapMessage(normalizedText)) recapHeadersFound += 1;
 
-    const items = parseDailyPulseMessage(text);
+    // Keep newly recognized markdown-only lines out of older recaps
+    // during the existing 48-hour retry scan.
+    const items = parseDailyPulseMessage(text, Number(message.ts) >= Date.now() / 1000 - 8 * 3600);
     if (items.length === 0) continue;
 
     pulseMessagesFound += 1;
@@ -245,63 +247,34 @@ async function fanOutPulseItem(
   if (skipReason === "already_applied") return "skipped_already_applied";
 
   const wantDiscovery = item.pulseSignal === "discovery_responses";
-  // The recap has a different timestamp from the live event. Compare source message IDs.
-  if (item.sourceUrl) {
-    const sourcePath = item.sourceUrl.match(/\/archives\/[A-Z0-9]+\/p\d+/)?.[0];
-    const admin = createSupabaseAdminClient();
-    if (sourcePath && admin) {
-      const { data } = await admin.from("case_tracker_stage_suggestions")
-        .select("metadata,suggested_stage,confirmed_at,dismissed_at,confirmation_posted_at")
-        .eq("case_id", match.caseId).eq("source","pulse")
-        .not("metadata->>pulse_event","is",null)
-        .like("metadata->>source_url","%"+sourcePath+"%");
-      const live = data?.find(row =>
-        (row.metadata?.performance_deliverable === "discovery_responses") === wantDiscovery &&
-        (wantDiscovery || normalizeStage(row.suggested_stage) === item.suggestedStage)
-      );
-      if (live && (live.confirmed_at || live.dismissed_at)) return "skipped_handled";
-      if (live && (live.confirmation_posted_at || wantDiscovery)) return "skipped_already_posted";
-    }
-  }
-  let existingLine = await findPulseLineSuggestion(match.caseId, pulseMessageTs, item.channelRef);
-  // Don't reuse a Litigation/Demand stage row for a Discovery deliverable (or vice versa) —
-  // same Pulse message often lists both for one case.
-  if (existingLine) {
-    const existingIsDiscovery =
-      existingLine.metadata?.performance_deliverable === "discovery_responses";
-    if (existingIsDiscovery !== wantDiscovery) existingLine = null;
-  }
-  if (existingLine && item.sourceUrl && !existingLine.sourceUrl && !options?.dryRun) {
-    await setStageSuggestionSourceUrl(existingLine, item.sourceUrl);
-    existingLine.sourceUrl = item.sourceUrl;
-  }
-  if (existingLine?.confirmationPostedAt) return "skipped_already_posted";
   const storeStage = item.suggestedStage ?? resolvedRecord.tracker.caseStage;
-  // Discovery uses the case's current stage as a storage placeholder — only skip when a
-  // prior Discovery row for this pulse message was already confirmed/dismissed.
-  if (wantDiscovery) {
-    if (
-      existingLine &&
-      (existingLine.confirmedAt || existingLine.dismissedAt) &&
-      existingLine.metadata?.performance_deliverable === "discovery_responses"
-    ) {
-      return "skipped_handled";
-    }
-  } else if (await wasPulseItemHandled(match.caseId, pulseMessageTs, storeStage)) {
-    return "skipped_handled";
-  }
-
-  const existing =
-    existingLine ??
-    (item.suggestedStage
-      ? await getOpenStageSuggestionForCase(match.caseId, item.suggestedStage)
-      : null);
+  const key = recapIdentity(item, pulseMessageTs);
+  const signals = resolvedRecord.tracker.detectedStageSignals;
+  const matches = signals.filter(s => s.source === "pulse" && samePulseWork(key, pulseIdentity(s)));
+  if (matches.some(s => s.confirmedAt || s.dismissedAt)) return "skipped_handled";
+  if (matches.some(s => s.confirmationPostedAt)) return "skipped_already_posted";
+  // Live discovery is reviewed in Weekly Goal Progress. Its current stage
+  // is a placeholder and must never be used as a lawsuit confirmation.
+  if (matches.some(s => s.metadata?.pulse_event &&
+      (wantDiscovery || s.metadata.performance_deliverable))) return "skipped_handled";
+  const existingLine = matches.find(s => s.metadata?.pulse_event) ?? matches[0];
+  // Preserve the single pending stage prompt. A completed filing must
+  // still get through when the only pending row is a draft.
+  const existing = existingLine ?? (wantDiscovery ? null : signals.find(s =>
+    !s.confirmedAt && !s.dismissedAt && s.suggestedStage === storeStage &&
+    !s.metadata?.performance_deliverable && !s.metadata?.stage_only &&
+    (key.timing === "upcoming" || classifyStageSuggestionTiming(s) === "completed")
+  ));
   if (existing?.confirmationPostedAt) return "skipped_already_posted";
+  if (existing && !existingLine && existing.metadata?.pulse_event) return "skipped_handled";
 
   if (options?.dryRun) {
     return "posted";
   }
 
+  const recapKey = createHash("sha256").update(JSON.stringify([
+    key.action, key.post ?? [key.day, key.timing, key.text || pulseMessageTs],
+  ])).digest("hex");
   const suggestion =
     existing ??
     (await createStageSuggestion({
@@ -313,14 +286,15 @@ async function fanOutPulseItem(
       excerpt: item.excerpt || item.reason,
       metadata: {
         pulse_message_ts: pulseMessageTs,
+        recap_key: recapKey,
+        ...(key.day ? { signal_day: key.day } : {}),
         channel_ref: normalizePulseChannelRef(item.channelRef),
         reason: item.reason,
         pulse_label: item.pulseLabel,
-        timing: classifyStageSuggestionTiming({
-          excerpt: item.excerpt || item.reason,
-          confidence: item.confidence,
-          metadata: { pulse_label: item.pulseLabel, reason: item.reason },
-        }),
+        timing: key.timing,
+        ...(!wantDiscovery && storeStage === "Lit" &&
+          /\b(?:service|citation|deposition|mediation|aso|affidavit|hearing|trial)\b/i.test(item.pulseLabel)
+          ? { stage_only: true } : {}),
         ...(item.sourceUrl ? { source_url: item.sourceUrl } : {}),
         ...(item.pulseSignal === "disbursed" ? { mark_disbursed: true } : {}),
         ...(item.pulseSignal === "discovery_responses"
@@ -330,7 +304,8 @@ async function fanOutPulseItem(
       slackChannelId: match.slackChannelId,
     }));
 
-  if (existing && item.sourceUrl && !existing.sourceUrl) {
+  if (!suggestion) return "skipped_handled";
+  if (existingLine && existing && item.sourceUrl && !existing.sourceUrl) {
     await setStageSuggestionSourceUrl(existing, item.sourceUrl);
   }
 
@@ -345,6 +320,7 @@ async function fanOutPulseItem(
   );
 
   if (!postResult.posted) {
+    if (postResult.reason === "already_claimed") return "skipped_already_posted";
     return postResult.reason === "no_channel" ? "skipped_no_channel" : "skipped_post_failed";
   }
 

@@ -88,31 +88,11 @@ export async function createStageSuggestion(input: {
       confirmation_posted_at: input.confirmationPostedAt ?? null,
     })
     .select("*")
-    .single();
+    .maybeSingle();
 
   if (error) throw new Error(error.message);
-  return rowToSuggestion(data as SuggestionRow);
-}
-
-export async function getOpenStageSuggestionForCase(caseId: string, suggestedStage?: CaseStage) {
-  const admin = createSupabaseAdminClient();
-  if (!admin) return null;
-
-  let query = admin
-    .from("case_tracker_stage_suggestions")
-    .select("*")
-    .eq("case_id", caseId)
-    .is("confirmed_at", null)
-    .is("dismissed_at", null)
-    .order("detected_at", { ascending: false })
-    .limit(1);
-
-  query = query.is("metadata->>performance_deliverable", null);
-  if (suggestedStage) query = query.eq("suggested_stage", suggestedStage);
-
-  const { data, error } = await query.maybeSingle();
-  if (error || !data) return null;
-  return rowToSuggestion(data as SuggestionRow);
+  // The database can suppress a racing duplicate between read and insert.
+  return data ? rowToSuggestion(data as SuggestionRow) : null;
 }
 
 export async function findStageSuggestionByConfirmationThread(threadTs: string) {
@@ -131,49 +111,34 @@ export async function findStageSuggestionByConfirmationThread(threadTs: string) 
   return rowToSuggestion(data as SuggestionRow);
 }
 
-export async function findPulseLineSuggestion(caseId: string, pulseMessageTs: string, channelRef: string) {
-  const admin = createSupabaseAdminClient();
-  if (!admin) return null;
-
-  const normalizedRef = normalizePulseChannelRef(channelRef);
-  const { data, error } = await admin
-    .from("case_tracker_stage_suggestions")
-    .select("*")
-    .eq("case_id", caseId)
-    .contains("metadata", { pulse_message_ts: pulseMessageTs, channel_ref: normalizedRef })
-    .order("detected_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (error || !data) return null;
-  return rowToSuggestion(data as SuggestionRow);
-}
-
-export async function wasPulseItemHandled(caseId: string, pulseMessageTs: string, suggestedStage: CaseStage) {
+// Only one recap worker can request a Slack confirmation for a given row.
+// If a worker stops before posting, the next run may retry after the lease.
+export async function claimPulsePost(id: string) {
   const admin = createSupabaseAdminClient();
   if (!admin) return false;
-
-  const { data } = await admin
-    .from("case_tracker_stage_suggestions")
-    .select("id,metadata,confirmed_at,dismissed_at,suggested_stage")
-    .eq("case_id", caseId)
-    .eq("suggested_stage", suggestedStage)
-    .contains("metadata", { pulse_message_ts: pulseMessageTs });
-
-  return (data ?? []).some((row) => row.confirmed_at || row.dismissed_at);
+  const cutoff = new Date(Date.now() - 10 * 60_000).toISOString();
+  const { data, error } = await admin.from("case_tracker_stage_suggestions")
+    .update({ pulse_post_claimed_at: new Date().toISOString() })
+    .eq("id", id).is("confirmation_posted_at", null)
+    .is("confirmed_at", null).is("dismissed_at", null)
+    .or("pulse_post_claimed_at.is.null,pulse_post_claimed_at.lt." + cutoff)
+    .select("id").maybeSingle();
+  if (error) throw new Error(error.message);
+  return Boolean(data);
 }
 
 export async function markStageSuggestionPosted(suggestionId: string, threadTs: string) {
   const admin = createSupabaseAdminClient();
   if (!admin) return;
 
-  await admin
+  const { error } = await admin
     .from("case_tracker_stage_suggestions")
     .update({
       slack_confirmation_thread_ts: threadTs,
       confirmation_posted_at: new Date().toISOString(),
     })
     .eq("id", suggestionId);
+  if (error) throw new Error(error.message);
 }
 
 export type DisengagementConfirmation = {

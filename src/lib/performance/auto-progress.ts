@@ -1312,7 +1312,7 @@ export function buildAutoProgress(input: {
           personId: input.personId,
           role: input.role,
         });
-        if (doneKeys.has(`discovery:${suggestion.id}`) || (suggestion.metadata?.pulse_event && suggestion.confirmedAt)) continue;
+        if (doneKeys.has(`discovery:${suggestion.id}`) || ((suggestion.metadata?.pulse_event || suggestion.metadata?.recap_key) && suggestion.confirmedAt)) continue;
         const excerpt = normalizeDiscoveryText(suggestion.excerpt);
         const sameSignalAlreadyCredited =
           Boolean(excerpt) &&
