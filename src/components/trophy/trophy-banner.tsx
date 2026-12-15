@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronDown, Flame, Flower2, Leaf, Snowflake, Sparkles, Star, Sun, Target, Trophy } from "lucide-react";
 import { ROLE_LABEL } from "@/lib/trophy/catalog";
-import { austinSeason, SEASONS, type Season } from "@/lib/trophy/showcase";
+import { austinSeason, collectionTotals, SEASONS, type Season } from "@/lib/trophy/showcase";
 import { formatPct, shiftWeekStart, weekLabel } from "@/lib/trophy/compute";
 import type { TrophyWall } from "@/lib/trophy/wall";
 import { useTrophyWall } from "./trophy-wall-context";
@@ -36,9 +36,7 @@ export function TrophyBanner({ wall, firm, count, onClaim, saving }: {
   const scene = season === "auto" ? calendar : season;
   const Weather = scenes[scene];
   const items = firm ? wall.firm : wall.personal;
-  const earned = items.filter(s => s.history.length).length;
-  const runs = items.filter(s => s.def.kind === "streak");
-  const active = runs.filter(s => s.active).length;
+  const { earned, active, streaks } = collectionTotals(items);
   const scoreRole = !firm && wall.person.roles.some(role => role === "attorney" || role === "paralegal");
   const role = wall.person.roles.map(r => ROLE_LABEL[r]).join(" & ");
   const hasSelector = wall.people.length > 1;
@@ -105,8 +103,8 @@ export function TrophyBanner({ wall, firm, count, onClaim, saving }: {
           <span className="tr-label">All-time collection</span>
           <div className="tr-collection-total"><b>{earned}<small> / {items.length}</small></b><Meter value={earned} max={items.length} /></div>
         </div></div>
-        {!!runs.length && <div><Flame /><div>
-          <span className="tr-label">Active streaks</span><b>{active}<small> / {runs.length}</small></b>
+        {streaks > 0 && <div><Flame /><div>
+          <span className="tr-label">Active streaks</span><b>{active}<small> / {streaks}</small></b>
         </div></div>}
         {(firm || scoreRole) && <div className="tr-performance"><Target /><div>
           <span className="tr-label">{firm ? "Quarterly fee goal" : "Last week’s performance"}</span>

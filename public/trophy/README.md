@@ -9,6 +9,12 @@ The Trophy Room serves the WebP images in this folder directly. The seasonal lib
 - `ramos-james.webp` is the [firm’s white logo](https://www.ramosjames.com/wp-content/uploads/2025/05/ramosjames-new-logo-white-revised-f.webp).
 - The existing SVGs are the previous placeholder artwork.
 
+## Seasonal welcome
+
+`entrance.webp` is a pair of gilded doors. The center seam must stay at exactly half the image width so the two panels rotate around their outside hinges. The seasonal banner also supplies the revealed library. Keep the star on the trophy at about 72% across the panorama.
+
+`entrance-winter.mp3`, `entrance-spring.mp3`, `entrance-summer.mp3` and `entrance-autumn.mp3` are four original arrangements of *Through the Golden Doors*. Each is 7.25 seconds. The harp rises into the welcome at 1.56 seconds. The last chord lands at 3.9 seconds as the spark reaches the star. The room downloads only the selected season’s cue when the invitation opens.
+
 ## Background music
 
 `starlight.mp3` is *Starlight in the Library*, an original 96-second stereo loop for this room. Its 40 bars in 6/8 feature celesta, harp, strings and flute. The short award fanfares live in `src/components/trophy/reveal-music.ts`.

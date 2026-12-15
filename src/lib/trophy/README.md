@@ -93,6 +93,14 @@ Firm Trophies shows actual progress and the quarter-end projection from the Perf
 
 **Sound effects** controls clicks and award fanfares. **Background music** plays *Starlight in the Library* and shows a separate volume slider. Both are off when the room opens. The score loads on demand, softens during an audible fanfare and returns to the selected volume when it ends. Switching tabs suspends the room audio. Leaving the Trophy Room stops playback.
 
+## Seasonal entrance
+
+When an employee first opens their own room or the firm collection, `POST /api/trophy/welcome` uses the signed-in account and Austin calendar to record the visit. A single insert into `trophy_reveal_claims` under the personal collection resolves simultaneous visits. The key uses the season and the year it started. December through February share the same winter. These keys are separate from award IDs and have no effect on results. Migration 103 already provides the required table.
+
+The invitation counts as the season’s visit even if the employee skips it. **Replay entrance** in the sidebar follows the selected room season and never records a visit. Changing the scenery, working in Admin Awards or inspecting another person's collection does not use a future invitation. A failed check lets the shelves load. The entrance offers music or quiet playback and respects reduced motion.
+
+Use `/trophy-preview#entrance` in development to force a sample invitation on load. Check the four room seasons with **Replay entrance** and verify the new hire greeting alongside a profile with awards.
+
 ## Verification
 
 Use the sample-only `/trophy-preview` route in development to switch roles and preview Monday review. Run `node node_modules/tsx/dist/cli.mjs --test src/lib/trophy/*.test.ts` and `node node_modules/typescript/bin/tsc --noEmit --incremental false`. Confirm scheduled diagnostics show no missing Quo days, missing availability, invalid staff rows or unmatched signings before treating the affected results as complete.

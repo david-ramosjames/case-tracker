@@ -46,6 +46,8 @@ export function useRoomAudio() {
     playing.current?.();
     playing.current = undefined;
   }, []);
+  const hushMusic = useCallback(() => player.current?.score.hush(), []);
+
   function prepareReveal() {
     // Resume within the original click before waiting for the server.
     if (effects) start();
@@ -127,6 +129,6 @@ export function useRoomAudio() {
   }
   return {
     sound, effects, music, musicState, volume, changeVolume, toggleEffects, toggleMusic,
-    unavailable, prepareReveal, playReveal, stopReveal,
+    unavailable, prepareReveal, playReveal, stopReveal, hushMusic,
   };
 }

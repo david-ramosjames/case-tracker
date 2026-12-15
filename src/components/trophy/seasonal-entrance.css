@@ -1,0 +1,288 @@
+/* Seasonal arrival. The door leaves rotate around their outside hinges.
+   The library and the welcome are behind the doors, in the same place as the banner. */
+#tr-sidebar .tr-controls .tr-reenter { color: #ffda95; gap: 8px; margin-bottom: 3px; }
+#tr-sidebar .tr-reenter:hover { background: #ffc35814; }
+.tr-main[aria-busy="true"] { visibility: hidden; }
+.tr-main[aria-busy="true"]::before {
+  visibility: visible;
+  position: absolute;
+  content: "Loading trophies…";
+  margin: var(--pad);
+  color: var(--lit);
+  font-weight: 700;
+}
+
+.tr-entrance {
+  --welcome-accent: #ffdb95;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  background: #090f24;
+  color: #ffefd2;
+  isolation: isolate;
+  user-select: none;
+}
+.tr-entrance::backdrop { background: transparent; }
+.tr-entrance[data-season="winter"] { --welcome-accent: #c4ecff; }
+.tr-entrance[data-season="spring"] { --welcome-accent: #ffb8d0; }
+.tr-entrance[data-season="autumn"] { --welcome-accent: #ffc089; }
+.tr-entrance[open] { animation: tr-welcome-arrive .42s ease-out both; }
+.tr-entrance[data-opening="true"] { animation: tr-welcome-finish .75s ease-in-out 6.5s both; }
+.tr-entrance[data-paused], .tr-entrance[data-paused] * { animation-play-state: paused !important; }
+
+.tr-entrance-library, .tr-entrance-doors, .tr-entrance-beam, .tr-entrance canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.tr-entrance-library {
+  background-position: 72% 50%;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+.tr-entrance-library::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #060b21f7, #090e28d9 28%, #080c2540 51%, transparent 63%),
+    linear-gradient(#090b1c45, transparent 25% 72%, #06071aae);
+}
+.tr-entrance-doors { perspective: 110vw; transform-style: preserve-3d; }
+.tr-entrance-doors > div {
+  position: absolute;
+  inset-block: 0;
+  width: 50.03%;
+  background-image: url("/trophy/entrance.webp");
+  background-size: 200% 100%;
+  backface-visibility: hidden;
+}
+.tr-entrance-left { left: 0; transform-origin: left center; --turn: -91deg; }
+.tr-entrance-right { right: 0; background-position: 100% 0; transform-origin: right center; --turn: 91deg; }
+.tr-entrance-doors::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 43% 61% at center, #0a1028fa 12%, #0d122cf7 44%, transparent 92%);
+}
+.tr-entrance-beam {
+  opacity: 0;
+  background: radial-gradient(ellipse at center, #fffbd6 0%, #ffcf71d9 16%, #ffa63058 41%, transparent 71%);
+  mix-blend-mode: screen;
+}
+.tr-entrance-beam::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 2px);
+  height: 100%;
+  width: 4px;
+  background: #fffce4;
+  box-shadow: 0 0 20px 8px #fff0bc, 0 0 67px 30px #ffad53;
+}
+.tr-entrance[data-opening="true"] .tr-entrance-doors > div { animation: tr-welcome-open 1.86s cubic-bezier(.57,.05,.11,1) .43s both; }
+.tr-entrance[data-opening="true"] .tr-entrance-doors::after { animation: tr-welcome-finish .44s both; }
+.tr-entrance[data-opening="true"] .tr-entrance-beam { animation: tr-welcome-light 1.74s ease-out both; }
+.tr-entrance[data-opening="true"] .tr-entrance-library { animation: tr-welcome-illuminate 2s .48s both; }
+
+.tr-entrance-invite {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  text-align: center;
+  text-shadow: 0 2px 16px #030619;
+}
+.tr-entrance[data-opening="true"] .tr-entrance-invite {
+  animation: tr-welcome-release .55s ease-in both;
+  pointer-events: none;
+}
+.tr-entrance-brand {
+  display: block;
+  width: clamp(100px, 17vh, 172px);
+  aspect-ratio: 1000 / 807;
+  background: url("/trophy/ramos-james.webp") center / contain no-repeat;
+  margin-bottom: clamp(25px, 4.75vh, 55px);
+  filter: drop-shadow(0 0 21px #a5caff42);
+}
+.tr-entrance-season {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  color: var(--welcome-accent);
+  font-size: clamp(11px, .89vw, 15px);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .24em;
+}
+.tr-entrance-season::before, .tr-entrance-season::after {
+  content: "";
+  height: 1px;
+  width: clamp(28px, 4.6vw, 86px);
+  background: linear-gradient(90deg, transparent, #f7c181);
+}
+.tr-entrance-season::after { transform: rotate(180deg); }
+.tr-entrance h1, .tr-entrance h2, .tr-entrance-signature {
+  font: normal clamp(64px, min(8.7vw, 14.8vh), 164px)/1.06 var(--serif);
+  letter-spacing: -.043em;
+  text-wrap: balance;
+  color: #fff4db;
+}
+.tr-entrance h1, .tr-entrance h2 em {
+  color: #ffe5ad;
+  background: linear-gradient(172deg, #fff9e8 18%, #fff1be 42%, #e5a353 72%, #ffefb7 94%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 3px 0 #48260c) drop-shadow(0 0 24px #ffb95638);
+  text-shadow: none;
+}
+.tr-entrance h1 { padding: 0 .09em .12em; margin-top: .1em; }
+.tr-entrance-motto, .tr-entrance-new {
+  color: #e5e6fb;
+  font-size: clamp(15px, 1.32vw, 23px);
+  line-height: 1.45;
+  text-wrap: balance;
+}
+.tr-entrance button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 700;
+  min-height: 42px;
+  transition: background-color .2s, color .2s, box-shadow .2s, transform .2s;
+}
+.tr-entrance .tr-entrance-start {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #ffefb4;
+  border-radius: 14px;
+  padding: 16px clamp(22px, 2vw, 38px);
+  margin-top: clamp(29px, 5.5vh, 64px);
+  font-size: clamp(16px, 1.15vw, 21px);
+  font-weight: 800;
+  color: #38220d;
+  background: linear-gradient(#ffedb2, #ffc760 72%, #eea643);
+  box-shadow: 0 0 0 3px #34200a, 0 0 0 4px #ffda8666, 0 6px 0 #834113, 0 6px 42px #ffae324d;
+}
+.tr-entrance-start::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 33%, #ffffffe0, transparent 60%);
+  animation: tr-welcome-sheen 5.2s ease infinite;
+  pointer-events: none;
+}
+.tr-entrance .tr-entrance-start:hover { transform: translateY(-2px); box-shadow: 0 3px 0 #934b12, 0 3px 46px #ffb7348a; }
+.tr-entrance .tr-entrance-start:active { transform: translateY(2px); }
+.tr-entrance-quiet { margin-top: 15px; padding-inline: 12px; color: #d1d7ee; }
+.tr-entrance-quiet:hover { color: #fff; }
+.tr-entrance-skip, .tr-entrance-mute {
+  position: absolute;
+  top: max(4vh, 18px);
+  right: max(4vw, 18px);
+  padding: 9px 15px;
+  color: #fff1d3;
+  border: 1px solid #efc88559;
+  border-radius: 24px;
+  background: #060c22cc;
+}
+.tr-entrance-mute { left: max(4vw, 18px); right: auto; }
+.tr-entrance-skip:hover, .tr-entrance-mute:hover { background: #1e233b; }
+
+.tr-entrance-greeting {
+  position: absolute;
+  inset: 0 51% 0 7.4%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  text-shadow: 0 2px 12px #020419;
+}
+.tr-entrance-greeting .tr-entrance-season::before { display: none; }
+.tr-entrance h2 {
+  font-size: clamp(57px, min(7.25vw, 12.5vh), 135px);
+  margin: .23em 0 .28em;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.tr-entrance h2 em { display: block; font-style: italic; padding: 0 .11em .07em 0; }
+.tr-entrance-totals { display: flex; flex-wrap: wrap; gap: 9px 23px; }
+.tr-entrance-totals span { display: flex; align-items: center; gap: 8px; font-size: clamp(15px, 1.2vw, 22px); font-weight: 800; }
+.tr-entrance-totals svg { color: #f9c470; width: 1.25em; }
+.tr-entrance-totals span + span svg { color: #ff9e61; }
+.tr-entrance .tr-entrance-signature { margin-top: 1.05em; font-size: clamp(27px, 2.45vw, 46px); font-style: italic; color: #ffdf9f; }
+.tr-entrance-greeting > * { animation: tr-welcome-rise .88s cubic-bezier(.2,.66,.27,1) 1.32s both; }
+.tr-entrance-greeting h2 { animation-delay: 1.56s; }
+.tr-entrance-greeting > :nth-child(3) { animation-delay: 2.65s; }
+.tr-entrance-greeting .tr-entrance-signature { animation-delay: 3.88s; }
+
+@keyframes tr-welcome-arrive { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tr-welcome-finish { from { opacity: 1; } to { opacity: 0; } }
+@keyframes tr-welcome-release { to { opacity: 0; transform: translateY(-3vh); } }
+@keyframes tr-welcome-open { from { transform: rotateY(0); } to { transform: rotateY(var(--turn)); } }
+@keyframes tr-welcome-light {
+  0% { opacity: 0; transform: scaleX(.04); }
+  37% { opacity: .94; transform: scaleX(.38); }
+  57% { opacity: .68; transform: scaleX(1.6); }
+  100% { opacity: 0; transform: scaleX(3); }
+}
+@keyframes tr-welcome-illuminate { from { filter: brightness(.45); } 43% { filter: brightness(1.34); } to { filter: brightness(1); } }
+@keyframes tr-welcome-sheen { 0%,66% { transform: translateX(-104%); } 91%,100% { transform: translateX(104%); } }
+@keyframes tr-welcome-rise { from { opacity: 0; transform: translateY(19px); } to { opacity: 1; transform: none; } }
+
+@media (max-aspect-ratio: 6/5) {
+  .tr-entrance-doors::after { background: radial-gradient(ellipse 65% 53% at center, #080f28 20%, #09112bf0 53%, transparent 91%); }
+  .tr-entrance-library { background-size: auto 54%; background-position: 100% 0; }
+  .tr-entrance-library::after { background: linear-gradient(transparent 31%, #090f2417 36%, #090f24 54%); }
+  .tr-entrance-greeting { inset: 47% 5% 2%; text-align: center; align-items: center; }
+  .tr-entrance h2 { font-size: clamp(46px, min(11.3vw, 8.9vh), 84px); line-height: 1; }
+  .tr-entrance-greeting .tr-entrance-season::before { display: block; }
+  .tr-entrance-totals { justify-content: center; gap: 6px 14px; }
+  .tr-entrance-totals span { font-size: clamp(13px, 3.55vw, 18px); gap: 4px; }
+  .tr-entrance .tr-entrance-signature { margin-top: .8em; }
+  .tr-entrance-season { font-size: 11px; letter-spacing: .17em; gap: 8px; }
+  .tr-entrance h1 { font-size: 10.5vw; margin-block: .29em .15em; }
+  .tr-entrance-motto { max-width: 58vw; }
+  .tr-entrance .tr-entrance-start { padding: 13px 15px; }
+  .tr-entrance-skip, .tr-entrance-mute { font-size: 12px; padding: 6px 10px; }
+  .tr-entrance-doors { perspective: 185vw; }
+}
+@media (max-aspect-ratio: 9/10) {
+  /* The star sits 72% across the original panoramic scene. Center it on phones. */
+  .tr-entrance-library { background-position: calc(72% - 22vw) 0; }
+}
+@media (max-width: 550px) and (orientation: portrait) {
+  .tr-entrance-doors > div { background-size: 240% 100%; }
+  .tr-entrance-left { background-position: 14.3% 0; }
+  .tr-entrance-right { background-position: 85.7% 0; }
+  .tr-entrance-motto { max-width: 67vw; }
+  .tr-entrance h1 { font-size: 12.6vw; }
+}
+@media (max-height: 600px) {
+  .tr-entrance-brand { width: 13vh; margin-bottom: 3vh; }
+  .tr-entrance h1 { font-size: min(9vw, 13vh); }
+  .tr-entrance h2 { font-size: min(7vw, 10vh); }
+  .tr-entrance .tr-entrance-start { margin-top: 4vh; padding-block: 8px; }
+  .tr-entrance .tr-entrance-signature { font-size: 5vh; margin-top: .5em; }
+  .tr-entrance-quiet { margin-top: 6px; }
+  .tr-entrance-mute, .tr-entrance-skip { top: 8px; padding: 5px 9px; font-size: 12px; }
+  .tr-entrance-totals span { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tr-entrance[data-opening="true"] .tr-entrance-doors,
+  .tr-entrance[data-opening="true"] .tr-entrance-invite,
+  .tr-entrance canvas, .tr-entrance-start::before { display: none; }
+}

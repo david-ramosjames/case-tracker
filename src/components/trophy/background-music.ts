@@ -64,5 +64,11 @@ export function createBackgroundMusic(ctx: AudioContext) {
     duck.gain.setTargetAtTime(1, end, .35);
   }
 
-  return { play, setVolume, stop, softenUntil, restore };
+  function hush() {
+    duck.gain.cancelScheduledValues(ctx.currentTime);
+    duck.gain.setTargetAtTime(0, ctx.currentTime, .045);
+    return restore;
+  }
+
+  return { play, setVolume, stop, softenUntil, restore, hush };
 }

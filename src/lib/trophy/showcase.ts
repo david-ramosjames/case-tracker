@@ -1,14 +1,29 @@
 import { displayValue, milestoneAfter, type Sticker, type Win } from "./achievements";
 import type { Metric } from "./catalog";
+import { chicagoDateParts } from "@/lib/performance/weeks";
 
 export const SEASONS = ["winter", "spring", "summer", "autumn"] as const;
 export type Season = typeof SEASONS[number];
 
+export function seasonVisit(date: Date) {
+  const { month, year } = chicagoDateParts(date);
+  const season = SEASONS[Math.floor((month % 12) / 3)];
+  // Winter starts in December and keeps the same key through February.
+  // Colons keep this outside the achievement/period/milestone key format.
+  return { season, key: `welcome:${season}:${month < 3 ? year - 1 : year}` };
+}
+
 export function austinSeason(date: Date): Season {
-  const month = Number(new Intl.DateTimeFormat("en-US", {
-    month: "numeric", timeZone: "America/Chicago",
-  }).format(date));
-  return SEASONS[Math.floor((month % 12) / 3)];
+  return seasonVisit(date).season;
+}
+
+export function collectionTotals(items: Sticker[]) {
+  const runs = items.filter(s => s.def.kind === "streak");
+  return {
+    earned: items.filter(s => s.history.length > 0).length,
+    active: runs.filter(s => s.active).length,
+    streaks: runs.length,
+  };
 }
 
 export const VALUES = {

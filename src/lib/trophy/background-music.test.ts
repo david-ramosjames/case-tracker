@@ -80,6 +80,22 @@ it("never starts a canceled decode, even if the user switches music straight bac
   assert.ok(sources[0].playing);
 });
 
+it("silences the room during the entrance and restores it without restarting the track", async t => {
+  t.mock.method(globalThis, "fetch", async () => new Response("sample"));
+  const { music, gains, sources, context } = room();
+  await music.play(38);
+  const [duck, level] = gains;
+  const before = level.targets.at(-1);
+  const restore = music.hush();
+  assert.deepEqual(duck.targets.at(-1), [0, 7]);
+  context.currentTime = 14;
+  restore();
+  assert.deepEqual(duck.targets.at(-1), [1, 14]);
+  assert.deepEqual(level.targets.at(-1), before);
+  assert.equal(sources.length, 1);
+  assert.ok(sources[0].playing);
+});
+
 it("can retry after a failed music request", async t => {
   let failed = false;
   t.mock.method(globalThis, "fetch", async () => {

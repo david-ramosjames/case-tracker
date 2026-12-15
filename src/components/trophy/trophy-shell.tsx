@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { createContext, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
 import {
-  Gavel, Goal, Handshake, Heart, Landmark, LogOut, Megaphone, Menu, Music2, Settings2,
+  DoorOpen, Gavel, Goal, Handshake, Heart, Landmark, LogOut, Megaphone, Menu, Music2, Settings2,
   Trophy, Volume2, VolumeX, X,
 } from "lucide-react";
 import { TrophyWallProvider, useTrophyWall } from "./trophy-wall-context";
@@ -13,8 +13,11 @@ import { canManageTrophyAwards, canPreviewTrophyReveals } from "@/lib/trophy/acc
 import type { SessionUser } from "@/lib/auth/types";
 import { useRoomAudio } from "./room-audio";
 import { RevealPreview } from "./reveal-preview";
+import { SeasonalEntrance } from "./seasonal-entrance";
+import { useSeasonalEntrance } from "./use-seasonal-entrance";
 import "./trophy-room.css";
 import "./reveal-effects.css";
+import "./seasonal-entrance.css";
 
 const icons = { home: Trophy, team: Landmark, admin: Settings2 };
 const valueIcons = { Integrity: Gavel, Compassion: Heart, Trust: Handshake, Advocacy: Megaphone, Results: Goal };
@@ -54,8 +57,10 @@ function Principles() {
 export function TrophyShellChrome({ preview = false, sessionUser, children }: {
   preview?: boolean; sessionUser: SessionUser; children: ReactNode;
 }) {
-  const { view, navigate } = useTrophyWall();
+  const { view, navigate, wall } = useTrophyWall();
   const [season, setSeason] = useState<SeasonChoice>("auto");
+  const ownRoom = view !== "admin" && !!wall && wall.person.id === wall.viewerId;
+  const entrance = useSeasonalEntrance(ownRoom, preview, season);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [testing, setTesting] = useState(false);
   const canPreview = preview || (view === "admin" && canPreviewTrophyReveals(sessionUser.role));
@@ -70,7 +75,7 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
     return () => window.removeEventListener("hashchange", deepLink);
   }, [canPreview]);
   const { effects, music, musicState, volume, changeVolume, toggleEffects, toggleMusic, sound, unavailable,
-    playReveal, stopReveal, prepareReveal } = useRoomAudio();
+    playReveal, stopReveal, prepareReveal, hushMusic } = useRoomAudio();
   return (
     <RoomContext.Provider value={{ sound, preview, season, setSeason, playReveal, stopReveal, prepareReveal,
       previewReveals: canPreview ? () => setTesting(true) : undefined }}>
@@ -117,6 +122,10 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
           </nav>
           <Principles />
           <div className="tr-controls">
+            {ownRoom && <button type="button" className="tr-reenter" disabled={entrance.checking}
+              onClick={() => { setMobileOpen(false); stopReveal(); entrance.replay(); }}>
+              <DoorOpen size={17} aria-hidden />Replay entrance
+            </button>}
             <button type="button" role="switch" aria-checked={effects} onClick={toggleEffects}
               title="Clicks and award fanfares">
               {effects ? <Volume2 size={16} /> : <VolumeX size={16} />} Sound effects<i />
@@ -141,7 +150,9 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
           </div>
         </aside>
         {mobileOpen && <button aria-label="Dismiss menu" type="button" className="tr-shade" onClick={() => setMobileOpen(false)} />}
-        <main className="tr-main">{children}</main>
+        <main className="tr-main" aria-busy={entrance.checking}>{children}</main>
+        {wall && entrance.scene && !testing && <SeasonalEntrance season={entrance.scene} wall={wall}
+          hushMusic={hushMusic} close={entrance.close} />}
         {canPreview && testing && <RevealPreview play={playReveal} stop={stopReveal} unavailable={unavailable}
           close={() => { stopReveal(); setTesting(false); }} />}
       </div>
