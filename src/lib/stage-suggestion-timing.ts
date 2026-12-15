@@ -34,6 +34,12 @@ export function classifyStageSuggestionTiming(
   const metadata = signal.metadata ?? {};
   const hay = suggestionHaystack(signal);
 
+  // Live timing applies to this individual action. "Sent draft for review"
+  // and multi-action messages must never turn a draft into completed work.
+  if (metadata.pulse_event && (metadata.timing === "completed" || metadata.timing === "upcoming")) {
+    return metadata.timing;
+  }
+
   // "petition efiled …" etc. is already filed — never treat as Upcoming.
   if (STRONG_COMPLETED_TEXT_RE.test(hay) && !FUTURE_COMPLETION_TEXT_RE.test(hay)) {
     return "completed";

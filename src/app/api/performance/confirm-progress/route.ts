@@ -9,6 +9,7 @@ import {
   targetStageForProgressConfirm,
 } from "@/lib/performance/confirm-stage";
 import {
+  performanceTypeFromStageSuggestion,
   discoverySignalAlreadyCredited,
   hasDoneDeliverableForCase,
   isSingleCreditDeliverableType,
@@ -19,6 +20,8 @@ import {
   listAllOpenDeliverables,
   stampDeliverableCreatedAt,
 } from "@/lib/performance/deliverables";
+import { workDay } from "@/lib/performance/live-work";
+import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
 import { asDateText } from "@/lib/performance/weeks";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getCaseById, getUsers, toDatabaseStage, updateTrackerEntry } from "@/lib/supabase/services";
@@ -61,9 +64,32 @@ export async function POST(request: Request) {
       );
     }
 
+    // Re-read the signal before any writes. A stale tab may contain an edited,
+    // dismissed or retracted message. Only staff can confirm a completed action.
+    if (body.stageSuggestionId) {
+      const record = await getCaseById(body.caseId);
+      const signal = record?.tracker.detectedStageSignals.find(s => s.id === body.stageSuggestionId);
+      if (!signal || signal.dismissedAt ||
+          (signal.confirmedAt && signal.metadata?.pulse_event && signal.metadata.performance_deliverable) ||
+          record?.shared.caseNumber !== body.caseNumber ||
+          performanceTypeFromStageSuggestion(signal) !== body.deliverableType ||
+          classifyStageSuggestionTiming(signal) !== "completed") {
+        return NextResponse.json({ error: "This activity is no longer eligible. Refresh Weekly goal progress." }, { status: 409 });
+      }
+      if (body.docketEventId) return NextResponse.json({error: "Select one activity source."}, {status: 409});
+      const day = workDay(signal);
+      if (day) body.completedAt = day + "T18:00:00.000Z";
+    }
+
     const users = await getUsers();
     const contact = findContactForSession(users, sessionUser);
     const open = await listAllOpenDeliverables();
+
+    if (body.stageSuggestionId && body.deliverableId && !open.some(d =>
+      d.id === body.deliverableId && d.deliverableType === body.deliverableType &&
+      (d.caseId ? d.caseId === body.caseId : d.caseNumber === body.caseNumber))) {
+      return NextResponse.json({ error: "The planned activity changed. Refresh and try again." }, { status: 409 });
+    }
 
     // Demand / Lawsuit: confirmation validates the filing — it must not mint a second credit
     // when an older confirm already counted the same case (Aivet last-week inflation).

@@ -9,6 +9,7 @@ import { type PerformanceDeliverable, type PerformanceDeliverableType } from "@/
 import { asYmdPrefix } from "@/lib/performance/weeks";
 import { normalizeDiscoveryText } from "@/lib/performance/discovery-text";
 
+import { workDay } from "./live-work";
 export { normalizeDiscoveryText };
 import { type CaseRecord, type StageSuggestion } from "@/lib/types";
 
@@ -16,6 +17,7 @@ import { type CaseRecord, type StageSuggestion } from "@/lib/types";
 export function performanceTypeFromStageSuggestion(
   suggestion: Pick<StageSuggestion, "suggestedStage" | "metadata">,
 ): PerformanceDeliverableType | null {
+  if (suggestion.metadata?.stage_only) return null;
   const hint = suggestion.metadata?.performance_deliverable;
   if (hint === "discovery_responses") return "discovery_responses";
   if (suggestion.suggestedStage === "Dmd") return "demand_sent";
@@ -163,10 +165,10 @@ export async function creditPerformanceFromStageSuggestion(input: {
 
   const timing = classifyStageSuggestionTiming(input.suggestion);
   // Discovery Slack copy always asks to count the deliverable; Demand/Lawsuit only when completed.
-  if (deliverableType !== "discovery_responses" && timing !== "completed") return null;
+  if ((input.suggestion.metadata?.pulse_event || deliverableType !== "discovery_responses") && timing !== "completed") return null;
 
   const signalDay =
-    asYmdPrefix(input.suggestion.detectedAt) || asYmdPrefix(input.suggestion.confirmedAt) || null;
+    workDay(input.suggestion) || asYmdPrefix(input.suggestion.detectedAt) || asYmdPrefix(input.suggestion.confirmedAt) || null;
   if (!signalDay) return null;
 
   const caseId = input.record.shared.id;

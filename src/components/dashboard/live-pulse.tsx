@@ -1,11 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 // Only subscribe to a counter. Suggestions and case access are evaluated server-side.
-export function LivePulse({ paused = false }: { paused?: boolean }) {
+export function LivePulse({ paused = false, onChange }: { paused?: boolean; onChange?: () => void }) {
+  const callback = useRef(onChange);
+  useEffect(() => { callback.current = onChange; }, [onChange]);
   const router = useRouter();
   useEffect(() => {
     if (paused) return;
@@ -19,7 +21,7 @@ export function LivePulse({ paused = false }: { paused?: boolean }) {
       version = next;
       if (initial || document.hidden) return;
       clearTimeout(timer);
-      timer = setTimeout(() => router.refresh(), 800);
+      timer = setTimeout(() => callback.current ? callback.current() : router.refresh(), 800);
     }
     async function check() {
       if (document.hidden) return;

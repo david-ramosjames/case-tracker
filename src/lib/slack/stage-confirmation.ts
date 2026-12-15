@@ -21,9 +21,9 @@ import {
   isStageConfirmationReaction,
   parseStageConfirmationText,
 } from "@/lib/slack/stage-confirmation-parse";
-import { buildStagePatchFromConfirmation, isPulseStageOwnedByDisbursingSheet, shouldSkipPulseSuggestion, parsePulseStageLabel } from "@/lib/stage-triggers";
+import { buildStagePatchFromConfirmation, isPulseStageOwnedByDisbursingSheet, shouldSkipPulseSuggestion } from "@/lib/stage-triggers";
 import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
-import { getCaseById, updateTrackerEntry } from "@/lib/supabase/services";
+import { getCaseById, normalizeStage, updateTrackerEntry } from "@/lib/supabase/services";
 import { findCaseByStageUpdateThread } from "@/lib/slack/channels";
 import {
   describePulseItemApply,
@@ -251,13 +251,13 @@ async function fanOutPulseItem(
     const admin = createSupabaseAdminClient();
     if (sourcePath && admin) {
       const { data } = await admin.from("case_tracker_stage_suggestions")
-        .select("metadata,confirmed_at,dismissed_at,confirmation_posted_at")
+        .select("metadata,suggested_stage,confirmed_at,dismissed_at,confirmation_posted_at")
         .eq("case_id", match.caseId).eq("source","pulse")
         .not("metadata->>pulse_event","is",null)
         .like("metadata->>source_url","%"+sourcePath+"%");
       const live = data?.find(row =>
         (row.metadata?.performance_deliverable === "discovery_responses") === wantDiscovery &&
-        (wantDiscovery || parsePulseStageLabel(row.metadata?.pulse_label || "") === item.suggestedStage)
+        (wantDiscovery || normalizeStage(row.suggested_stage) === item.suggestedStage)
       );
       if (live && (live.confirmed_at || live.dismissed_at)) return "skipped_handled";
       if (live && (live.confirmation_posted_at || wantDiscovery)) return "skipped_already_posted";

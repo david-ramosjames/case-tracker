@@ -1640,3 +1640,32 @@ describe("auto-progress", () => {
     );
   });
 });
+
+describe("live case work", () => {
+  function run(signals: object[]) {
+    const record = {
+      shared: { id: "c1", caseNumber: "17", clientName: "Client", attorneyId: "atty", paralegalId: "para" },
+      tracker: { caseStage: "Lit", result: {}, disbursements: [], detectedStageSignals: signals },
+    } as unknown as CaseRecord;
+    return buildAutoProgress({ role: "attorney", personId: "atty", weekStart: "2026-12-14",
+      records: [record], deliverables: [], commitments: [], eventsByCaseId: {} });
+  }
+  const base = { id: "live", detectedAt: "2026-12-15T01:00:00Z", suggestedStage: "Lit" };
+  const meta = { pulse_event: "source", timing: "completed", signal_day: "2026-12-14" };
+  it("offers only discovery credit, on the Chicago work day, and waits for confirmation", () => {
+    const signal = { ...base, excerpt: "Disclosures eserved", metadata: { ...meta, performance_deliverable: "discovery_responses" } };
+    const { candidates, autoCompletes } = run([signal]);
+    assert.equal(autoCompletes.length, 0);
+    assert.deepEqual(candidates.map(c => [c.kind, c.requiresVerification, c.signalDate]), [["discovery_responses", true, "2026-12-14"]]);
+    assert.equal(run([{ ...signal, confirmedAt: base.detectedAt }]).candidates.length, 0);
+  });
+  it("never credits service as a filing or a draft as completed", () => {
+    const draft = { ...base, id: "draft", excerpt: "Sent draft petition for review", metadata: { ...meta, timing: "upcoming" } };
+    const { candidates } = run([draft, { ...base, excerpt: "Citation issued", metadata: { ...meta, stage_only: true } }]);
+    assert.equal(candidates.length, 1);
+    assert.equal(isConfirmableAutoProgress(candidates[0]), false);
+    const sent = { ...base, excerpt: "Petition filed", metadata: meta };
+    assert.deepEqual(run([draft, sent]).candidates.map(c => c.stageSuggestionId), ["live"]);
+    assert.equal(run([{ ...sent, dismissedAt: base.detectedAt }]).candidates.length, 0);
+  });
+});

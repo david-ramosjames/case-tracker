@@ -23,6 +23,8 @@ import { loadViewerCaseBundle } from "@/lib/data/viewer-data";
 import { listDocketFlowCaseEventsForCases, getUsers } from "@/lib/supabase/services";
 import { observeHoldEventReleases } from "@/lib/performance/hold-event-releases";
 import { type DocketFlowScheduledEvent } from "@/lib/types";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import type { WorkEvidence } from "@/lib/performance/live-work";
 import { errorMessage } from "@/lib/utils";
 
 /**
@@ -209,7 +211,29 @@ export async function POST(request: Request) {
       .filter((c) => c.requiresVerification || c.timing === "upcoming")
       .sort(compareAutoProgressForDisplay);
 
+    // Only assigned, viewer-visible cases. This evidence has no scoring path.
+    // DocketFlow and the disbursing sheet retain their existing authority.
+    const work: WorkEvidence[] = [];
+    const admin = createSupabaseAdminClient();
+    const numbers = new Map(assigned.map(r => [r.shared.id, r.shared.caseNumber]));
+    let workUnavailable = !admin;
+    for (let offset = 0; admin && offset < caseIds.length; offset += 60) {
+      const { data, error } = await admin.from("case_pulse_work_current")
+        .select("id,case_id,message_at,phase,label,quote,permalink")
+        .in("case_id", caseIds.slice(offset, offset + 60))
+        .gte("message_at", new Date(Date.now() - 7 * 86400000).toISOString())
+        .order("message_at", { ascending: false }).limit(50);
+      if (error) { workUnavailable = true; break; }
+      for (const row of data ?? []) {
+        const caseNumber = numbers.get(row.case_id);
+        if (!caseNumber) continue;
+        work.push({ id: row.id, caseNumber, label: row.label, day: row.message_at,
+          quote: row.quote, upcoming: row.phase === "upcoming",
+          url: /^https:\/\/[a-z0-9-]+\.slack\.com\/archives\//i.test(row.permalink) ? row.permalink : null });
+      }
+    }
     return NextResponse.json({
+      work: work.sort((a,b) => b.day.localeCompare(a.day)).slice(0,50), workUnavailable,
       weekStart,
       applied,
       autoCompletes,
