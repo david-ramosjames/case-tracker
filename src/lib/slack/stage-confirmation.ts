@@ -21,7 +21,7 @@ import {
   isStageConfirmationReaction,
   parseStageConfirmationText,
 } from "@/lib/slack/stage-confirmation-parse";
-import { buildStagePatchFromConfirmation, isPulseStageOwnedByDisbursingSheet, shouldSkipPulseSuggestion } from "@/lib/stage-triggers";
+import { buildStagePatchFromConfirmation, isPulseStageOwnedByDisbursingSheet, shouldSkipPulseSuggestion, parsePulseStageLabel } from "@/lib/stage-triggers";
 import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
 import { getCaseById, updateTrackerEntry } from "@/lib/supabase/services";
 import { findCaseByStageUpdateThread } from "@/lib/slack/channels";
@@ -46,6 +46,7 @@ import {
 } from "@/lib/supabase/stage-suggestions";
 import { buildStageConfirmationMessage } from "@/lib/slack/stage-confirmation-message";
 import { errorMessage } from "@/lib/utils";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export { buildStageConfirmationMessage } from "@/lib/slack/stage-confirmation-message";
 
@@ -244,6 +245,24 @@ async function fanOutPulseItem(
   if (skipReason === "already_applied") return "skipped_already_applied";
 
   const wantDiscovery = item.pulseSignal === "discovery_responses";
+  // The recap has a different timestamp from the live event. Compare source message IDs.
+  if (item.sourceUrl) {
+    const sourcePath = item.sourceUrl.match(/\/archives\/[A-Z0-9]+\/p\d+/)?.[0];
+    const admin = createSupabaseAdminClient();
+    if (sourcePath && admin) {
+      const { data } = await admin.from("case_tracker_stage_suggestions")
+        .select("metadata,confirmed_at,dismissed_at,confirmation_posted_at")
+        .eq("case_id", match.caseId).eq("source","pulse")
+        .not("metadata->>pulse_event","is",null)
+        .like("metadata->>source_url","%"+sourcePath+"%");
+      const live = data?.find(row =>
+        (row.metadata?.performance_deliverable === "discovery_responses") === wantDiscovery &&
+        (wantDiscovery || parsePulseStageLabel(row.metadata?.pulse_label || "") === item.suggestedStage)
+      );
+      if (live && (live.confirmed_at || live.dismissed_at)) return "skipped_handled";
+      if (live && (live.confirmation_posted_at || wantDiscovery)) return "skipped_already_posted";
+    }
+  }
   let existingLine = await findPulseLineSuggestion(match.caseId, pulseMessageTs, item.channelRef);
   // Don't reuse a Litigation/Demand stage row for a Discovery deliverable (or vice versa) —
   // same Pulse message often lists both for one case.
