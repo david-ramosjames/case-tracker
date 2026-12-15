@@ -157,13 +157,22 @@ describe("one sticker per achievement", () => {
     const weekStart = "2026-11-09";
     const winners = buildWeeklyWinners({
       currentWeekStart: "2026-11-16", people: trophyFixture("dual").people,
-      bagsByPerson: new Map(["paralegal", "dual", "attorney"].map((id) => [id, [{ weekStart, overall: 0.95 }]])),
+      bagsByPerson: new Map(["paralegal", "dual", "attorney"].map((id) => [id, [{ weekStart, overall: 0.9546 }]])),
       quoFacts: [{ weekStart, contactId: "attorney", callsAnswered: 999, textsSent: 999 }],
       spotlightsByWeek: new Map(),
     });
     assert.equal(winners[0].rows.length, 5);
     assert.deepEqual(winners[0].rows[0].holderIds, ["paralegal", "dual"]);
-    assert.equal(personWinHistory(winners, "dual").length, 1);
+    assert.equal(winners[0].rows[0].value, "95%");
+    for (const id of ["dual", "paralegal"]) {
+      assert.equal(personWinHistory(winners, id).length, 1);
+      const { person, currentWeek } = trophyFixture(id);
+      const title = collection({ person, currentWeek, weeks: [], winners })
+        .find(s => s.def.titleKey === "score-paralegal")!;
+      assert.equal(title.active, true);
+      assert.equal(title.history[0].note, "Shared title");
+      assert.equal(title.history[0].value, 0.9546);
+    }
     assert.equal(winners[0].rows.find((r) => r.key === "calls")?.status, "pending");
   });
 });

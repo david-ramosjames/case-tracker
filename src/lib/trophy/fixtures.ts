@@ -30,7 +30,7 @@ function sampleWeeks(person: TrophyPerson): Week[] {
         demand_sent: open ? 3 : back === 9 ? 1 : dual ? 6 : 5,
         lawsuit_filed: open ? 1 : back === 1 ? 2 : back > 2 ? 1 : 3,
         discovery_responses: open ? 1 : back === 7 ? 0 : 2,
-        lit_event_scheduled: open ? 3 : back === 3 ? 1 : dual ? 6 : back > 3 ? 3 : 5,
+        lit_event_scheduled: open ? 0 : back === 3 ? 1 : dual ? 6 : back > 3 ? 3 : 5,
         lit_completed_combined: open ? 4 : back === 8 ? 1 : 4,
         settlement: open ? 1 : back === 5 ? 0 : 1,
         disbursement: open ? 0 : back === 4 ? 0 : 2,
@@ -94,7 +94,7 @@ export function trophyFixture(id: string, review = false) {
     quarters: [
       { start: "2026-04-01", value: 1062000, goal: 1000000 },
       { start: "2026-07-01", value: 1189000, goal: 1100000 },
-      { start: "2026-10-01", open: true, value: 957624.50, goal: 1200000 },
+      { start: "2026-10-01", open: true, value: 957624.50, goal: 1200000, projectedRatio: 1.087 },
     ],
   });
   if (review) wall.review = {

@@ -25,8 +25,10 @@ export async function POST(request: Request) {
     const { collection, keys } = input;
     const db = trophyDb();
     if (input.action === "check") {
-      const { data, error } = await db.from("trophy_reveal_claims").select("win_key")
-        .eq("user_id", user.id).eq("collection", collection).in("win_key", keys);
+      const { data, error } = collection === "firm"
+        ? await db.from("trophy_firm_claims").select("win_key").in("win_key", keys)
+        : await db.from("trophy_reveal_claims").select("win_key")
+          .eq("user_id", user.id).eq("collection", collection).in("win_key", keys);
       if (error) throw error;
       return reply({ keys: data.map(row => row.win_key) });
     }
@@ -35,10 +37,13 @@ export async function POST(request: Request) {
     if (!eligibleClaim(wall, input)) return reply({ error: "The collection has changed. Refresh to see the latest results." }, 409);
     // Only RETURNING rows actually inserted by this request get a celebration.
     // A second tab or a retry will acknowledge the same keys without replaying.
-    const { data, error } = await db.from("trophy_reveal_claims")
-      .upsert(keys.map(win_key => ({ user_id: user.id, collection, win_key })), {
-        onConflict: "user_id,collection,win_key", ignoreDuplicates: true,
-      }).select("win_key");
+    const { data, error } = collection === "firm"
+      ? await db.from("trophy_firm_claims").upsert(keys.map(win_key => ({ win_key })), {
+          onConflict: "win_key", ignoreDuplicates: true,
+        }).select("win_key")
+      : await db.from("trophy_reveal_claims").upsert(keys.map(win_key => ({ user_id: user.id, collection, win_key })), {
+          onConflict: "user_id,collection,win_key", ignoreDuplicates: true,
+        }).select("win_key");
     if (error) throw error;
     return reply({ keys: data.map(row => row.win_key) });
   } catch {

@@ -42,6 +42,9 @@
 .tr-example-art .tr-figure:nth-child(2) { z-index: 1; width: 41px; bottom: 2px; }
 .tr-example-art .tr-figure:first-child:not(:only-child) { left: -2px; }
 .tr-example-art .tr-figure:last-child:not(:only-child) { right: -2px; }
+.tr-figure.tr-review-stars {
+  background: url("/trophy/five-stars.webp") center bottom / contain no-repeat;
+}
 .tr-figure.tr-spotlight-can {
   background: url("/trophy/bud-light.webp") center bottom / contain no-repeat;
 }

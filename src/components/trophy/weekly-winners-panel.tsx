@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Crown } from "lucide-react";
 import { useState } from "react";
+import { formatPct } from "@/lib/trophy/compute";
 import type { WeeklyWinnersWeek } from "@/lib/trophy/weekly-winners";
 import { Figurine } from "./sticker";
 import { useRoom } from "./trophy-shell";
@@ -38,7 +39,7 @@ export function WeeklyWinnersPanel({ weeks, reviewing }: { weeks: WeeklyWinnersW
           <li key={row.key}>
             <span title={row.title}>{names[row.key] ?? row.title}</span>
             <strong>{row.status === "pending" ? "Pending" : row.status === "none" ? "No activity" : row.holder}</strong>
-            <b>{(row.holderIds?.length ?? 0) > 1 && "Tie · "}{row.value}</b>
+            <b>{(row.holderIds?.length ?? 0) > 1 && "Tie · "}{row.metric === "score" && row.result != null ? formatPct(row.result) : row.value}</b>
           </li>
         )}
         <li>

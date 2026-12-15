@@ -13,5 +13,5 @@ export function TrophyCabinet() {
     </div>
   );
   if (!wall) return <p role="status" className="tr-notice font-bold">Loading trophies…</p>;
-  return <TrophyHome key={view + wall.person.id} wall={wall} firm={view === "team"} />;
+  return <TrophyHome key={[view, wall.viewerId, wall.person.id].join("/")} wall={wall} firm={view === "team"} />;
 }

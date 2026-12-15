@@ -1,5 +1,6 @@
 import { getCases } from "@/lib/supabase/services";
-import { countSignedInMonth } from "@/lib/performance/overview-data";
+import { getPerformanceAssumptions } from "@/lib/performance/assumptions";
+import { buildJonFeeProjection, countSignedInMonth } from "@/lib/performance/overview-data";
 import { computeFirmWeekActuals } from "@/lib/performance/team-rollup";
 import { ATTORNEY_FEES_QUARTER_METRIC, resolveTargetValue } from "@/lib/performance/targets";
 import { weekEndFromStart, weekStartMondayCt } from "@/lib/performance/weeks";
@@ -46,13 +47,14 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
   const needPrior = (clock.reviewing || clock.seal) && prior?.stage !== "sealed" && prior?.stage !== "final";
   const since = initial ? "0001-01-01" : recover ?? (needPrior ? clock.prior : clock.current);
   const directory = await trophyStaff();
-  const [recordsRaw, scoring, signings, stars, spots, daily, legacy] = await Promise.all([
+  const [recordsRaw, scoring, signings, stars, spots, daily, legacy, assumptions] = await Promise.all([
     getCases({ includeQuo: false, includeSignFlow: false }),
     scoreData(trophyPeopleFromUsers(directory), clock.current, since),
     readSignings(directory, since, clock.today),
     listFiveStarReviewsSince(since, clock.current), listSpotlightsSince(since, clock.current),
     dailyQuoReports(since, clock.today),
     initial ? listHygieneSnapshotsSince(since) : [],
+    getPerformanceAssumptions().catch(() => null),
   ]);
   const records = [...new Map(recordsRaw.map((r) => [r.shared.id, r])).values()];
   if (!directory.length || (!records.length && stored.length)) throw new Error("Firm data is unavailable.");
@@ -125,7 +127,15 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
         const goal = resolveTargetValue({ targets, metricKey: ATTORNEY_FEES_QUARTER_METRIC, onDate: quarter, periodGrain: "quarter" });
         const year = Number(quarter.slice(0, 4));
         const limit = quarterBounds(year, currentQuarter(year, Number(quarter.slice(5, 7)))).end;
-        return { start: quarter, goal: goal > 0 ? goal : undefined, value: fees(records, quarter, end < limit ? end : limit) };
+        // Only the open quarter has a forecast. Never credit projected fees as earned.
+        const fact = { start: quarter, goal: goal > 0 ? goal : undefined, value: fees(records, quarter, end < limit ? end : limit) };
+        if (!current || quarter !== reportingStart(clock.today, "quarter") || !fact.goal || !assumptions) return fact;
+        const { bounds, projection } = buildJonFeeProjection({
+          records, usersById: new Map(directory.map(p => [p.id, p.name])),
+          lagDays: assumptions.settlementToDisburseLagDays, quarterlyGoal: fact.goal,
+        });
+        return bounds.startYmd === quarter && projection.attainment != null
+          ? { ...fact, projectedRatio: projection.attainment } : fact;
       }),
     };
     for (const person of people) {

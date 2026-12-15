@@ -1,5 +1,5 @@
 import type { SessionUser } from "@/lib/auth/types";
-import { canManageTrophyAwards } from "./access";
+import { canBrowseTrophyRooms, trophyOwnerId } from "./access";
 import { trophyClock } from "./clock";
 import { trophyDb } from "./repository";
 import type { FirmProgress, PersonalProgress } from "./snapshots";
@@ -37,29 +37,30 @@ export function wallFromProgress(
 export async function loadTrophyWall(input: { sessionUser: SessionUser; personId?: string | null }): Promise<TrophyWall> {
   const { sessionUser: user, personId } = input;
   const db = trophyDb();
-  const manager = canManageTrophyAwards(user.role);
+  const browse = canBrowseTrophyRooms(user.role);
   const staff = await trophyStaff();
   const id = uniqueContact(staff, "email", user.email);
   const viewer: TrophyPerson = { id: id ?? user.id, name: user.name, roles: [] };
-  const options = manager ? await db.from("trophy_progress").select("payload->person").neq("owner_key", "firm") : undefined;
+  const options = browse ? await db.from("trophy_progress").select("payload->person").neq("owner_key", "firm") : undefined;
   if (options?.error) throw options.error;
   const listed = new Set(staff.map((p) => p.id));
   const people = (options?.data ?? []).map((r) => r.person as TrophyPerson)
     .filter((p) => p && listed.has(p.id)).sort((a, b) => a.name.localeCompare(b.name));
-  const selected = manager ? (people.find((p) => p.id === personId) ?? people.find((p) => p.id === id) ?? people[0])?.id : id;
-  // Non-managers may request only their own progress. Never serialize another employee's notes.
+  // Always land on the signed-in person's room. An unlinked account has an empty shelf.
+  const selected = trophyOwnerId(user.role, id, personId, people);
+  if (browse && !people.some(p => p.id === viewer.id)) people.unshift(viewer);
   const query = db.from("trophy_progress").select("owner_key,payload,refreshed_at,revision");
   const { data, error } = await query.in("owner_key", selected ? ["firm", selected] : ["firm"]);
   if (error) throw error;
   const shared = data.find((r) => r.owner_key === "firm");
   if (!shared) throw new Error("The first Trophy Room refresh is pending.");
   const account: PersonalProgress | undefined = data.find((r) =>
-    r.owner_key === selected && r.revision === shared.revision)?.payload;
+    r.owner_key === selected && r.revision === shared.revision && r.payload?.person?.id === selected)?.payload;
   if (account && account.person.id !== id) {
-    // A manager can inspect standings without reading the recipient's leadership note.
+    // An administrator can inspect standings without reading the recipient's leadership note.
     for (const sticker of account.personal) if (sticker.def.rule === "manual") {
       sticker.history = sticker.history.map((win) => ({ ...win, note: undefined }));
     }
   }
-  return wallFromProgress(shared.payload, account, viewer, manager ? people : account ? [account.person] : [], shared.refreshed_at);
+  return wallFromProgress(shared.payload, account, viewer, browse ? people : [], shared.refreshed_at);
 }

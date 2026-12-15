@@ -42,7 +42,23 @@ export function TrophyBanner({ wall, firm, count, onClaim, saving }: {
   const scoreRole = !firm && wall.person.roles.some(role => role === "attorney" || role === "paralegal");
   const role = wall.person.roles.map(r => ROLE_LABEL[r]).join(" & ");
   const hasSelector = wall.people.length > 1;
-  const { value, goal } = wall.quarter;
+  const { value, goal, projectedRatio } = wall.quarter;
+  const claimLabel = firm ? (count === 1 ? "Claim for firm" : "Claim all for firm") :
+    (count === 1 ? "Claim trophy" : "Claim all");
+  const stats = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = stats.current;
+    const main = node?.closest("main");
+    if (!node || !main) return;
+    const observer = new ResizeObserver(() => {
+      main.style.setProperty("--stats-height", node.offsetHeight + "px");
+    });
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      main.style.removeProperty("--stats-height");
+    };
+  }, [items.length]);
   return (
     <>
       <div className="tr-topbar" data-compact={compact}>
@@ -59,7 +75,7 @@ export function TrophyBanner({ wall, firm, count, onClaim, saving }: {
             {hasSelector && <><ChevronDown size={17} />
               <select aria-label="View trophies for" value={wall.person.id} onChange={e => setPersonId(e.target.value)}>
                 {wall.people.map(p => <option key={p.id} value={p.id}>
-                  {p.name} · {p.roles.map(r => ROLE_LABEL[r]).join(" & ") || "Signing credit"}
+                  {p.name} · {p.roles.map(r => ROLE_LABEL[r]).join(" & ") || (p.id === wall.viewerId && !wall.personal.length ? "Staff" : "Signing credit")}
                 </option>)}
               </select>
             </>}
@@ -84,7 +100,7 @@ export function TrophyBanner({ wall, firm, count, onClaim, saving }: {
           <p>Sí se puede. Let’s do it together.</p>
         </div>
       </header>
-      {items.length > 0 && <div className="tr-stats">
+      {items.length > 0 && <div className="tr-stats" ref={stats}>
         <div><Trophy /><div>
           <span className="tr-label">All-time collection</span>
           <div className="tr-collection-total"><b>{earned}<small> / {items.length}</small></b><Meter value={earned} max={items.length} /></div>
@@ -94,14 +110,18 @@ export function TrophyBanner({ wall, firm, count, onClaim, saving }: {
         </div></div>}
         {(firm || scoreRole) && <div className="tr-performance"><Target /><div>
           <span className="tr-label">{firm ? "Quarterly fee goal" : "Last week’s performance"}</span>
-          {firm ? <b>{goal && value != null ? formatPct(value / goal) : "Pending"}</b> :
+          {firm ? <b>{goal && value != null ? formatPct(value / goal) : "Pending"}
+            <small title="Case Tracker’s projection for the end of the quarter">
+              {projectedRatio != null ? "Pacing at " + formatPct(projectedRatio) : "Pace pending"}
+            </small>
+          </b> :
             <b>{wall.lastWeekScore != null ? formatPct(wall.lastWeekScore) : "Pending"}
               <small>{wall.review ? (wall.review.stage === "review" ? "Under review" : "Awaiting results") :
                 weekLabel(shiftWeekStart(wall.currentWeek, -1))}</small>
             </b>}
         </div></div>}
         {count > 0 && <button type="button" className="tr-gold" disabled={saving} onClick={onClaim}>
-          <Sparkles size={17} />{saving ? "Saving…" : count === 1 ? "Claim trophy" : <>Claim all <b>{count}</b></>}
+          <Sparkles size={17} />{saving ? "Saving…" : <>{claimLabel}{count > 1 && <b>{count}</b>}</>}
         </button>}
       </div>}
     </>

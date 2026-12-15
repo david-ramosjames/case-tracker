@@ -45,6 +45,9 @@ export function useRevealClaims(wall: TrophyWall, firm: boolean, preview: boolea
     return () => { mounted.current = false; };
   }, []);
 
+  const pending = scope && confirmed ? pendingWins(items, confirmed) : [];
+  const hasPendingFirmWins = firm && pending.length > 0;
+
   useEffect(() => {
     if (!scope) return;
     const controller = new AbortController();
@@ -60,7 +63,7 @@ export function useRevealClaims(wall: TrophyWall, firm: boolean, preview: boolea
         const saved = keys.length ? await sync({ action: "check", collection, keys }, signal) : [];
         // Honor the previous browser-only rollout on the first visit from that
         // browser. Import only currently verified wins, never a colleague's.
-        const legacy = localClaims(scope);
+        const legacy = localClaims(firm ? "rjl-reveals-v1:live:" + wall.viewerId + ":firm" : scope);
         const imports = keys.filter(key => legacy.has(key) && !saved.includes(key));
         if (imports.length) await sync({ action: "claim", collection, keys: imports }, signal);
         if (signal.aborted) return;
@@ -74,12 +77,23 @@ export function useRevealClaims(wall: TrophyWall, firm: boolean, preview: boolea
       if (!document.hidden) void check();
     }
     void check();
+    if (preview) window.addEventListener("storage", revisit);
     document.addEventListener("visibilitychange", revisit);
     return () => {
       controller.abort();
+      window.removeEventListener("storage", revisit);
       document.removeEventListener("visibilitychange", revisit);
     };
-  }, [scope, signature, collection, attempt, preview, wall.refreshedAt]);
+  }, [scope, signature, collection, attempt, preview, wall.viewerId, wall.refreshedAt, firm]);
+
+  // Another employee may open a firm trophy while this room stays on screen.
+  useEffect(() => {
+    if (!hasPendingFirmWins || preview) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden && !inFlight.current) retry(n => n + 1);
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [hasPendingFirmWins, preview]);
 
   async function save(requested: Sticker[]) {
     if (!scope || !confirmed || inFlight.current) return [];
@@ -111,7 +125,7 @@ export function useRevealClaims(wall: TrophyWall, firm: boolean, preview: boolea
   }
 
   return {
-    pending: scope && confirmed ? pendingWins(items, confirmed) : [],
-    save, saving, error, retry: () => retry(n => n + 1),
+    claimed: (item: Sticker) => !!scope && !!confirmed?.has(winKey(item) ?? ""),
+    pending, save, saving, error, retry: () => retry(n => n + 1),
   };
 }

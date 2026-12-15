@@ -10,3 +10,16 @@ export function canManageTrophyAwards(role: UserRole | null | undefined) {
 export function canPreviewTrophyReveals(role: UserRole | null | undefined) {
   return isAdminRole(role);
 }
+
+/** Award entry access alone never grants access to someone else's collection. */
+export function canBrowseTrophyRooms(role: UserRole | null | undefined) {
+  return isAdminRole(role);
+}
+
+export function trophyOwnerId(
+  role: UserRole | null | undefined, ownId: string | undefined,
+  requested: string | null | undefined, listed: { id: string }[],
+) {
+  if (canBrowseTrophyRooms(role) && requested && listed.some(person => person.id === requested)) return requested;
+  return ownId;
+}

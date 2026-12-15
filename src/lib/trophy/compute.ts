@@ -72,7 +72,7 @@ export function bestWeek(
 
 export function formatPct(ratio: number | null) {
   if (ratio == null || !Number.isFinite(ratio)) return "—";
-  return `${Number((ratio * 100).toFixed(2))}%`;
+  return ratio.toLocaleString("en-US", { style: "percent", maximumFractionDigits: 0 });
 }
 
 export function weekLabel(weekStart: string) {

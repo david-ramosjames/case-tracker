@@ -24,7 +24,7 @@ export const SAMPLES = {
 } as const;
 export type Sample = keyof typeof SAMPLES;
 
-// Deliberately use sample facts, even when a manager is inspecting a real
+// Deliberately use sample facts, even when an administrator is inspecting a real
 // employee's wall. No employee identity, session or write path is involved.
 export function sampleReveal(sample: Sample) {
   const award = (id: string, value: number) =>

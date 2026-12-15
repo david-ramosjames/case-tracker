@@ -176,7 +176,7 @@
 .tr-topbar .tr-identity { max-width: min(41%, 355px); }
 .tr-identity > span + span { min-width: 0; }
 .tr-identity strong, .tr-identity small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.tr-room #shelves, .tr-room .tr-section { scroll-margin-top: calc(var(--mast) + 12px); }
+.tr-room #shelves, .tr-room .tr-section { scroll-margin-top: calc(var(--mast) + var(--stats-height, 0px) + 12px); }
 
 /* Illustrated seasonal library */
 .tr-scene {
@@ -317,9 +317,12 @@
 
 /* The scoreboard shares its brass trim with the shelves. */
 .tr-stats {
+  position: sticky;
+  top: var(--mast);
+  z-index: 3;
   display: flex;
   align-items: center;
-  padding: 19px var(--pad);
+  padding: 12px var(--pad);
   background: linear-gradient(120deg, #1a2443, #161b33 55%, #301c39);
   border-block: 1px solid #e4b36080;
   box-shadow: inset 0 3px 0 #131025, inset 0 -4px 0 #14132c9c, 0 8px 32px #07091c40;
@@ -393,7 +396,7 @@
   font-size: 13px;
   min-width: 23px;
 }
-.tr-notice, .tr-review, .tr-service, .tr-section, .tr-footer { margin-inline: var(--pad); }
+.tr-notice, .tr-review, .tr-section, .tr-footer { margin-inline: var(--pad); }
 .tr-notice, .tr-review {
   margin-top: 20px;
   border-radius: 12px;
@@ -402,20 +405,6 @@
   background: #332134;
   color: var(--lit);
 }
-.tr-service {
-  margin-top: 18px;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 8px clamp(18px, 2.3vw, 39px);
-  color: var(--soft);
-  font-size: 13px;
-}
-.tr-service h2 { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; color: #f7eddd; }
-.tr-service svg { color: #f2a9c9; }
-.tr-service small { color: #85e0c4; font-weight: 700; }
-.tr-service b { margin-left: 4px; color: #ffedc1; font-size: 15px; }
 .tr-footer {
   display: flex;
   justify-content: space-between;
@@ -631,6 +620,9 @@
 .tr-plaque b { font-size: 13px; color: #ffda8b; font-weight: 800; }
 .tr-plaque small { font-size: 11px; font-weight: 700; }
 .tr-plaque .tr-meter { height: 5px; width: 75%; margin: 3px auto 2px; }
+.tr-streak-track { display: block; width: 100%; }
+.tr-plaque .tr-streak-track .tr-meter { height: 7px; width: 83%; }
+.tr-streak-track .tr-meter > i { background: linear-gradient(#ffe4a0, #ffb455 55%, #f17337); }
 .tr-streak-goal { color: #fae7c0; }
 .tr-history-link, .tr-best-tier { display: flex; justify-content: center; align-items: center; gap: 5px; color: #ffdc99; }
 .tr-history-link {
@@ -876,8 +868,7 @@
   .tr-controls { padding-top: 6px; }
 }
 @media (min-width: 961px) and (max-height: 810px) {
-  .tr-stats { padding-block: 13px; }
-  .tr-service { margin-top: 12px; }
+  .tr-stats { padding-block: 9px; }
   .tr-section { margin-top: 19px; }
   .tr-section-title { margin-bottom: 10px; }
   .tr-shelf { --ledge: 142px; }
@@ -890,13 +881,11 @@
   .tr-stats .tr-label { font-size: 10px; }
   .tr-collection-total { gap: 9px; }
   .tr-stats .tr-gold { font-size: 14px; padding: 10px 12px; gap: 6px; }
-  .tr-service { gap: 6px 16px; }
 }
 @media (max-width: 1099px) {
   .tr-stats > div > svg { display: none; }
   .tr-stats > div + div { padding-left: 14px; }
   .tr-stats { gap: 14px; }
-  .tr-service { font-size: 12px; }
 }
 @media (max-width: 960px) {
   .tr-room { display: block; --mast: 62px; }
@@ -904,7 +893,7 @@
   .tr-mini-title { display: none; }
   .tr-topbar[data-compact="true"] { background-color: transparent; box-shadow: none; }
   .tr-week-date { font-size: 13px; }
-  .tr-room #shelves, .tr-room .tr-section { scroll-margin-top: 62px; }
+  .tr-room #shelves, .tr-room .tr-section { scroll-margin-top: calc(62px + var(--stats-height, 0px)); }
   .tr-mobile {
     position: sticky;
     top: 0;
@@ -937,12 +926,12 @@
   .tr-section { scroll-margin-top: 65px; }
   .tr-scene { min-height: 210px; height: 28vw; }
   .tr-hero-copy h1 { font-size: 6vw; }
-  .tr-stats { padding-block: 15px; }
+  .tr-stats { top: 52px; padding-block: 10px; }
 }
 @media (max-width: 740px) {
   .tr-room { --pad: 14px; }
-  .tr-stats { flex-wrap: wrap; gap: 12px; }
-  .tr-stats > div + div { padding-left: 12px; }
+  .tr-stats { flex-wrap: wrap; gap: 8px; padding-block: 8px; }
+  .tr-stats > div + div { padding-left: 9px; }
   .tr-stats > div b { font-size: 20px; }
   .tr-stats > div:first-child { flex: 1; }
   .tr-stats .tr-gold { width: 100%; padding: 7px 10px; }
@@ -962,8 +951,6 @@
   .tr-section-title { gap: 8px; }
   .tr-section-title > span { font-size: 12px; }
   .tr-section-title h2 { font-size: 23px; }
-  .tr-service { justify-content: start; gap: 3px 14px; }
-  .tr-service h2 { width: 100%; }
   #winners .tr-section-title { flex-wrap: wrap; }
   .tr-section { margin-top: 22px; }
   .tr-week-switch { margin-left: auto; }
@@ -996,6 +983,10 @@
   .tr-identity small { font-size: 10px; line-height: 1.15; white-space: normal; text-wrap: balance; }
   .tr-topbar .tr-identity { max-width: 54%; }
   .tr-identity strong { font-size: 12px; }
+}
+@media (max-width: 960px) and (max-height: 500px) {
+  .tr-stats { position: static; }
+  .tr-room #shelves, .tr-room .tr-section { scroll-margin-top: 62px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tr-room *, .tr-room *::before, .tr-room *::after {

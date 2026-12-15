@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { canManageTrophyAwards, canPreviewTrophyReveals } from "./access";
+import { canBrowseTrophyRooms, canManageTrophyAwards, canPreviewTrophyReveals, trophyOwnerId } from "./access";
+import { formatPct } from "./compute";
 import { evaluate } from "./achievements";
 import { trophyFixture } from "./fixtures";
-import { austinSeason, claimScope, currentAward, figure, isLit, pendingWins, progressLabel, shelves, streakMilestone, winKey } from "./showcase";
+import { austinSeason, claimScope, currentAward, figure, isLit, pendingWins, progressLabel, shelves, streakMilestone, streakProgress, winKey } from "./showcase";
 
 it("shows every eligible collectible once, including ones still to earn", () => {
   for (const id of ["paralegal", "attorney", "legal_assistant", "intake", "dual", "new"]) {
@@ -19,6 +20,7 @@ it("shows every eligible collectible once, including ones still to earn", () => 
         const art = figure(item);
         assert.ok(shown.includes(item));
         if (item.def.metric === "spotlight") assert.equal(art, "spotlight");
+        else if (item.def.metric === "reviews") assert.equal(art, "reviews");
         else assert.ok(typeof art === "number" && art >= 0 && art < 16);
       }
       assert.ok(items.filter(item => !item.history.length).every(item => !winKey(item)));
@@ -34,12 +36,14 @@ it("uses Central calendar months to change the room", () => {
   assert.equal(austinSeason(new Date("2026-12-01T06:00:00Z")), "winter");
 });
 
-it("separates claims by viewer, collection and demo without claiming for a colleague", () => {
+it("shares firm openings across viewers and isolates personal and demo claims", () => {
   assert.equal(claimScope("a", "b", false, false), undefined);
   const firm = claimScope("a", "b", true, false);
   assert.ok(firm);
   assert.equal(firm, claimScope("a", "a", true, false));
-  assert.notEqual(firm, claimScope("b", "b", true, false));
+  assert.equal(firm, claimScope("b", "b", true, false));
+  assert.equal(claimScope("a", "b", true, true), claimScope("b", "b", true, true));
+  assert.notEqual(claimScope("a", "a", false, false), claimScope("b", "b", false, false));
   assert.notEqual(firm, claimScope("a", "b", true, true));
   assert.notEqual(firm, claimScope("a", "a", false, false));
 });
@@ -125,4 +129,41 @@ it("restricts reveal previews to admins while preserving award management for ma
   }
   assert.equal(canPreviewTrophyReveals(null), false);
   assert.equal(canPreviewTrophyReveals("attorney"), false);
+});
+
+it("limits even a direct room link to the signed-in staff member except for admins", () => {
+  const list = [{ id: "other" }, { id: "me" }];
+  for (const role of ["manager", "paralegal_manager", "attorney", "legal_assistant", "paralegal", null] as const) {
+    assert.equal(canBrowseTrophyRooms(role), false);
+    assert.equal(trophyOwnerId(role, "me", "other", list), "me");
+    assert.equal(trophyOwnerId(role, undefined, "other", list), undefined);
+  }
+  for (const role of ["admin", "super_admin"] as const) {
+    assert.equal(trophyOwnerId(role, "me", "other", list), "other");
+    assert.equal(trophyOwnerId(role, "me", null, list), "me");
+    assert.equal(trophyOwnerId(role, "me", "invalid", list), "me");
+    assert.equal(trophyOwnerId(role, undefined, null, list), undefined);
+  }
+});
+
+it("measures the verified run toward the next five, independently of live activity", () => {
+  const { personal, firm } = trophyFixture("paralegal");
+  const scheduled = personal.find(s => s.def.kind === "streak" && s.def.metric === "lit_event_scheduled")!;
+  assert.deepEqual(streakProgress({ ...scheduled, current: 0 }), { run: 2, next: 5 });
+  assert.deepEqual(streakProgress({ ...scheduled, current: 12, run: 3 }), { run: 3, next: 5 });
+  assert.deepEqual(streakProgress({ ...scheduled, run: 5 }), { run: 5, next: 10 });
+  assert.deepEqual(streakProgress({ ...scheduled, run: 7 }), { run: 7, next: 10 });
+  const quarter = firm.find(s => s.def.kind === "streak" && s.def.metric === "fees")!;
+  assert.deepEqual(streakProgress(quarter), { run: 2, next: 5 });
+});
+
+it("rounds displayed percentages and keeps projected fees out of actual wins", () => {
+  assert.equal(formatPct(1.2345), "123%");
+  assert.equal(formatPct(1.005), "101%");
+  const item = trophyFixture("attorney").firm.find(s => s.def.kind === "award" && s.def.metric === "fees")!;
+  assert.equal(item.progress, "80% of goal");
+  assert.equal(item.next, "Pacing at 109%");
+  assert.equal(item.met, false);
+  assert.equal(isLit(item), false);
+  assert.equal(currentAward(item), undefined);
 });

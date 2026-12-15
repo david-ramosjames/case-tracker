@@ -36,6 +36,7 @@ export function TrophyWallProvider({ children }: { children: ReactNode }) {
     const query = person ? "?person=" + encodeURIComponent(person) : "";
     void fetch("/api/trophy/wall" + query, { cache: "no-store", signal: controller.signal })
       .then(async (res) => {
+        if (res.status === 401 || res.status === 403) throw new Error("Sign in again to see your trophies.");
         if (!res.ok) throw new Error("Try again when the results are available.");
         const data: TrophyWall = await res.json();
         if (!controller.signal.aborted) setWall(data);
@@ -53,9 +54,18 @@ export function TrophyWallProvider({ children }: { children: ReactNode }) {
       if (document.hidden) return;
       try {
         const response = await fetch("/api/trophy/wall" + query, { cache: "no-store", signal: controller.signal });
+        if (response.status === 401 || response.status === 403) {
+          if (!controller.signal.aborted) {
+            setWall(null);
+            setError("Sign in again to see your trophies.");
+          }
+          return;
+        }
         if (!response.ok) return;
         const next: TrophyWall = await response.json();
-        if (!controller.signal.aborted && (next.refreshedAt !== wall.refreshedAt || next.review?.stage !== wall.review?.stage)) setWall(next);
+        if (!controller.signal.aborted && (next.viewerId !== wall.viewerId || next.person.id !== wall.person.id ||
+          next.people.length !== wall.people.length || next.refreshedAt !== wall.refreshedAt ||
+          next.review?.stage !== wall.review?.stage)) setWall(next);
       } catch { /* Keep the last verified result while reconnecting. */ }
     };
     const timer = window.setInterval(poll, wall.review ? 60_000 : 300_000);

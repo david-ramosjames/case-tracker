@@ -27,11 +27,11 @@ export const valueFor: Record<Metric, Value> = {
   disbursement: "Results", fees: "Results",
 };
 
-// The sheet is numbered across each row. The Spotlight has a separate illustration.
-export type Figure = number | "spotlight";
+// The sheet is numbered across each row. The Spotlight and reviews have separate illustrations.
+export type Figure = number | "spotlight" | "reviews";
 const figures: Record<Metric, Figure> = {
   overall: 14, demand_sent: 4, lawsuit_filed: 2, discovery_responses: 5, lit_event_scheduled: 6,
-  lit_completed_combined: 1, settlement: 9, disbursement: 15, reviews: 8, contact: 11,
+  lit_completed_combined: 1, settlement: 9, disbursement: 15, reviews: "reviews", contact: 11,
   sentiment: 3, coverage: 7, calls: 10, texts: 11, signed: 14, fees: 0, spotlight: "spotlight",
 };
 
@@ -50,6 +50,7 @@ export function figure(item: Sticker) {
 
 export function progressLabel(item: Sticker) {
   const { current, target, def } = item;
+  if (def.metric === "fees") return item.progress;
   if (def.rule === "atLeast" && current != null && target && current > target) {
     return displayValue(def.metric, current) + " this " + def.period + " · goal " + displayValue(def.metric, target) + "+";
   }
@@ -68,9 +69,14 @@ export function isLit(item: Sticker) {
   return !!item.active;
 }
 
-export function streakMilestone(item: Sticker) {
+// The bar tracks consecutive closed periods. The live activity count is separate.
+export function streakProgress(item: Sticker) {
   const run = item.run ?? 0;
-  const next = milestoneAfter(run);
+  return { run, next: milestoneAfter(run) };
+}
+
+export function streakMilestone(item: Sticker) {
+  const { run, next } = streakProgress(item);
   const left = next - run;
   return item.pending ? "Awaiting confirmation" :
     left + " more " + item.def.period + (left === 1 ? "" : "s") + " to reach " + next;
@@ -100,7 +106,8 @@ export function winKey(item: Sticker) {
 
 export function claimScope(viewer: string, person: string, firm: boolean, preview: boolean) {
   if (!viewer || (!firm && viewer !== person)) return;
-  return ["rjl-reveals-v1", preview ? "demo" : "live", viewer, firm ? "firm" : "personal"].join(":");
+  const mode = preview ? "demo" : "live";
+  return firm ? "rjl-reveals-v1:" + mode + ":firm" : "rjl-reveals-v1:" + mode + ":" + viewer + ":personal";
 }
 
 export function pendingWins(items: Sticker[], seen: Set<string>) {

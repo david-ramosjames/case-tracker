@@ -3,7 +3,7 @@
 import { Award, Clock3, Crown, Flame, Trophy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { METRICS, type Metric } from "@/lib/trophy/catalog";
-import { displayValue, periodLabel, type Sticker } from "@/lib/trophy/achievements";
+import { displayValue, type Sticker } from "@/lib/trophy/achievements";
 import { weekLabel } from "@/lib/trophy/compute";
 import type { RevealStyle } from "@/lib/trophy/reveals";
 import { useRevealClaims } from "./use-reveal-claims";
@@ -62,13 +62,12 @@ function rows(items: Sticker[], columns: number) {
 export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) {
   const items = firm ? wall.firm : wall.personal;
   const { preview, sound, prepareReveal, playReveal, stopReveal } = useRoom();
-  const { pending, save, saving, error, retry } = useRevealClaims(wall, firm, preview);
+  const { pending, claimed, save, saving, error, retry } = useRevealClaims(wall, firm, preview);
   const [detailId, open] = useState<string>();
-  const [reveal, show] = useState<{ items: Sticker[]; theme: RevealStyle }>();
+  const [reveal, show] = useState<{ items: Sticker[]; theme: RevealStyle; replay?: number }>();
   const cabinet = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState(6);
   const detail = items.find(item => item.def.id === detailId);
-  const { start, goal, value } = wall.quarter;
   useEffect(() => {
     const node = cabinet.current;
     if (!node) return;
@@ -79,6 +78,11 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
   }, []);
 
   useEffect(() => stopReveal, [stopReveal]);
+
+  // A replay is local playback of a confirmed win. Never write to the claim ledger.
+  function replay(item: Sticker) {
+    show({ items: [item], theme: playReveal(), replay: (reveal?.replay ?? 0) + 1 });
+  }
 
   async function claim(requested: Sticker[]) {
     prepareReveal();
@@ -95,13 +99,7 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
         <button type="button" className="underline" onClick={retry}>Retry sync</button>
       </p>}
       <WeeklyReview wall={wall} firm={firm} />
-      {firm && <>
-        <aside className="tr-service">
-          <h2>{periodLabel(start, "quarter")} · Disbursed attorney fees</h2>
-          <span>{goal && value != null ? <><b>{displayValue("fees", value)}</b> of {displayValue("fees", goal)}</> : "Goal progress pending"}</span>
-        </aside>
-        <WeeklyWinnersPanel key={wall.winners[0]?.weekStart} weeks={wall.winners} reviewing={!!wall.review} />
-      </>}
+      {firm && <WeeklyWinnersPanel key={wall.winners[0]?.weekStart} weeks={wall.winners} reviewing={!!wall.review} />}
       <div ref={cabinet} id="shelves" tabIndex={-1}>
         {!items.length && <p className="tr-notice">No eligible role is linked to this account. You can still view Firm Trophies.</p>}
         {shelves(items).map(group => {
@@ -130,10 +128,12 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
           timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
         })}</span>}
       </footer>
-      {detail && <StickerDetail item={detail} close={() => open(undefined)} since={wall.historySince}
+      {detail && !reveal && <StickerDetail item={detail} close={() => open(undefined)} since={wall.historySince}
+        replay={claimed(detail) ? () => replay(detail) : undefined}
         saving={saving} error={error} claim={pending.includes(detail) ? () => claim([detail]) : undefined} />}
-      {reveal && <AwardReveal key={winKey(reveal.items[0])} items={reveal.items} theme={reveal.theme}
+      {reveal && <AwardReveal key={winKey(reveal.items[0]) + "/" + (reveal.replay ?? 0)} items={reveal.items} theme={reveal.theme}
         close={() => { stopReveal(); show(undefined); }} firm={firm} saving={saving} error={error}
+        replay={reveal.replay ? () => replay(reveal.items[0]) : undefined}
         next={pending.length ? () => claim([pending[0]]) : undefined} />}
     </>
   );

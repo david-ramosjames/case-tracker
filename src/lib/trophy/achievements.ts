@@ -8,6 +8,8 @@ export type Fact = {
   confirmed?: number;
   value?: number;
   goal?: number;
+  /** Case Tracker's quarter-end forecast, for display only. */
+  projectedRatio?: number;
   eligible?: boolean;
   note?: string;
   holder?: string;
@@ -69,6 +71,7 @@ function criteria(def: Definition) {
     return `Lead the ${group} group in ${metric} for a completed week. Ties share the title.`;
   }
   if (def.kind === "record") return `Set a new high for ${metric} in a completed ${def.period}. Equal results keep the existing record.`;
+  if (def.kind === "streak" && def.metric === "reviews") return "Earn at least one five-star review each week.";
   if (def.rule === "perfect") return `Finish every eligible reporting week above 100% in a closed ${def.period}.`;
   if (def.metric === "fees") return `${def.rule === "above" ? "Exceed" : "Reach"} the quarterly Case Tracker goal for disbursed attorney fees.`;
   if (def.metric === "overall") return "Finish each reporting week strictly above 100% on the Case Tracker scorecard.";
@@ -129,6 +132,13 @@ function openProgress(sticker: Sticker, fact?: Fact) {
   if (def.rule === "zero") {
     const label = def.metric === "coverage" ? "days over limit" : def.metric === "contact" ? "at 30+ days" : "negative";
     sticker.progress = `${current} ${label} ${time}`;
+    return;
+  }
+  if (def.metric === "fees") {
+    const pace = fact?.projectedRatio != null ? "Pacing at " + formatPct(fact.projectedRatio) : "Pace pending";
+    sticker.progress = formatPct(current / target) + " of goal";
+    if (def.kind === "streak") sticker.progress += " · " + pace;
+    else sticker.next = pace;
     return;
   }
   if (def.metric === "overall" && def.kind === "streak") {

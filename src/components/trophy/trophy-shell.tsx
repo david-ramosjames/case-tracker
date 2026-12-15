@@ -152,7 +152,7 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
 export function TrophyShell({ sessionUser, children }: { sessionUser: SessionUser; children: ReactNode }) {
   return (
     <Suspense fallback={<div className="min-h-screen bg-[#080d21]" />}>
-      <TrophyWallProvider>
+      <TrophyWallProvider key={sessionUser.id + "/" + sessionUser.role}>
         <TrophyShellChrome sessionUser={sessionUser}>{children}</TrophyShellChrome>
       </TrophyWallProvider>
     </Suspense>
