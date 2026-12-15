@@ -2206,6 +2206,8 @@ export function MyWorkView({
           {scorecard && (selectedPerson || viewingAll) ? (
             <PersonScorecardView
               bundle={scorecard}
+              deliverables={initialDeliverables}
+              nameById={viewingAll ? nameById : undefined}
               personName={
                 viewingAll
                   ? isAttorney

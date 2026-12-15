@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  aggregatePersonScorecardBundles,
   buildPersonScorecardBundle,
   countAttorneyExpectedFromBoard,
   countsTowardMondayNoonCommitted,
@@ -40,6 +41,64 @@ function deliverable(
     ...partial,
   };
 }
+
+describe("completed scorecard items", () => {
+  const done = {
+    workflowStatus: "done",
+    assigneeUserId: "para",
+    completedAt: "2026-12-07T14:00:00Z",
+  } as const;
+  const input = {
+    weekStart: "2026-12-14",
+    lastWeekStart: "2026-12-07",
+    commitments: [],
+    targets: [],
+    trendWeeks: 3,
+    deliverables: [
+      deliverable({ ...done, id: "demand", deliverableType: "demand_sent" }),
+      deliverable({ ...done, id: "disclosure", deliverableType: "discovery_responses", documentLabel: "Initial disclosures" }),
+      deliverable({ ...done, id: "responses", deliverableType: "discovery_responses" }),
+      deliverable({ ...done, id: "trial", deliverableType: "lit_event_scheduled", hearingType: "trial" }),
+      deliverable({ ...done, id: "scheduled", deliverableType: "lit_event_scheduled", completedAt: "2026-12-13T23:59:00Z" }),
+      deliverable({ ...done, id: "depo", deliverableType: "deposition" }),
+      deliverable({ ...done, id: "closed", deliverableType: "settlement", clientNameSnapshot: "One & Two" }),
+      deliverable({ ...done, id: "exit", deliverableType: "disengagement" }),
+      deliverable({ ...done, id: "other", deliverableType: "lawsuit_filed", assigneeUserId: "other", attorneyUserId: "other" }),
+      deliverable({ ...done, id: "planned", deliverableType: "demand_sent", workflowStatus: "committed" }),
+      deliverable({ ...done, id: "older", deliverableType: "lawsuit_filed", completedAt: "2026-12-06T12:00:00Z" }),
+      deliverable({ ...done, id: "live", deliverableType: "demand_sent", completedAt: "2026-12-14T12:00:00Z" }),
+    ],
+  };
+  const para = buildPersonScorecardBundle({ ...input, role: "paralegal", personId: "para" });
+  const attorney = buildPersonScorecardBundle({ ...input, role: "attorney", personId: "atty" });
+
+  it("follows each browsable week and matches every scored Actual for both roles", () => {
+    assert.deepEqual(para.lastWeek.countedItems?.map((i) => i.id), ["demand", "responses", "scheduled"]);
+    assert.deepEqual(para.completedWeeks[0].countedItems?.map((i) => i.id), ["older"]);
+    assert.deepEqual(attorney.lastWeek.countedItems?.map((i) => i.id), ["demand", "scheduled", "depo", "closed"]);
+    assert.equal(attorney.lastWeek.countedItems?.find((i) => i.id === "closed")?.credit, 2);
+    assert.equal(attorney.lastWeek.rows.find((row) => row.key === "disengagement")?.actual, 1);
+    for (const card of [...para.completedWeeks, ...attorney.completedWeeks]) {
+      for (const row of card.rows) {
+        const total = card.countedItems?.filter((i) => i.metricKey === row.key).reduce((sum, i) => sum + i.credit, 0);
+        assert.equal(total, row.countsTowardScore ? row.actual : 0, row.key);
+      }
+    }
+  });
+
+  it("keeps imported totals separate from itemized work in individual and All views", () => {
+    const imported = buildPersonScorecardBundle({
+      ...input, role: "paralegal", personId: "para", trendWeeks: 1,
+      historicActualsByWeek: new Map([[input.lastWeekStart, { demand_sent: 3 }]]),
+    });
+    assert.equal(imported.lastWeek.rows[0].actual, 3);
+    assert.deepEqual(imported.lastWeek.countedItems, []);
+    const other = buildPersonScorecardBundle({ ...input, role: "paralegal", personId: "other", trendWeeks: 1 });
+    const all = aggregatePersonScorecardBundles("paralegal", [imported, other]);
+    assert.equal(all.lastWeek.hasImportedActuals, true);
+    assert.deepEqual(all.completedWeeks[0].countedItems?.map((i) => i.id), ["other"]);
+  });
+});
 
 describe("person scorecard", () => {
   it("matches sheet overall for last week (1/1/2/4 vs 1/1/2/3 → 111%)", () => {
