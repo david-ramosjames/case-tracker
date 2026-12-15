@@ -20,7 +20,7 @@ import {
   listAllOpenDeliverables,
   stampDeliverableCreatedAt,
 } from "@/lib/performance/deliverables";
-import { workDay } from "@/lib/performance/live-work";
+import { currentSignals, workDay } from "@/lib/performance/live-work";
 import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
 import { asDateText } from "@/lib/performance/weeks";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -68,9 +68,9 @@ export async function POST(request: Request) {
     // dismissed or retracted message. Only staff can confirm a completed action.
     if (body.stageSuggestionId) {
       const record = await getCaseById(body.caseId);
-      const signal = record?.tracker.detectedStageSignals.find(s => s.id === body.stageSuggestionId);
+      const signal = currentSignals(record?.tracker.detectedStageSignals ?? []).find(s => s.id === body.stageSuggestionId);
       if (!signal || signal.dismissedAt ||
-          (signal.confirmedAt && signal.metadata?.pulse_event && signal.metadata.performance_deliverable) ||
+          (signal.confirmedAt && (signal.metadata?.pulse_event || signal.metadata?.recap_key) && signal.metadata.performance_deliverable) ||
           record?.shared.caseNumber !== body.caseNumber ||
           performanceTypeFromStageSuggestion(signal) !== body.deliverableType ||
           classifyStageSuggestionTiming(signal) !== "completed") {

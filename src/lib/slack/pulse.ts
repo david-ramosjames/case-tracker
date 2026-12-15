@@ -234,11 +234,22 @@ function extractPulseItemsFromLines(lines: string[]) {
 }
 
 /** Parse a #daily-pulse recap message into per-channel stage suggestions. */
-export function parseDailyPulseMessage(text: string): ParsedPulseItem[] {
-  const normalizedText = normalizeSlackMessageMarkup(text);
+export function parseDailyPulseMessage(text: string, includeMarkdown = true): ParsedPulseItem[] {
+  // Slack may send both the original markup and the rendered blocks.
+  const raw = normalizeSlackMessageMarkup(text);
+  const normalizedText = includeMarkdown ? raw
+    .replace(/^([ \t•-]*)\*#([\w.-]+)\*\s*(→|->)(.*)$/gm, (_, prefix, channel, arrow, tail) =>
+      prefix + "#" + channel + " " + arrow + tail.replace(/\*/g, "").replace(/_\((.*?)\)_/g, "($1)"))
+    .replace(/^([ \t]*)_(["“].*["”])_(?=\s*(?:—|–|-|$))/gm, "$1$2") : raw;
   const lines = normalizedText.split(/\r?\n/);
   const items = extractPulseItemsFromLines(lines);
-  if (items.length > 0) return items;
+  if (items.length > 0) {
+    // Prefer a linked copy over an identical unlinked block.
+    const signature = (i: ParsedPulseItem) => JSON.stringify([i.channelRef, i.pulseLabel, i.excerpt]);
+    const linked = new Set(items.filter(i => i.sourceUrl).map(signature));
+    return items.filter((i, n) => (i.sourceUrl || !linked.has(signature(i))) &&
+      items.findIndex(other => signature(other) === signature(i) && other.sourceUrl === i.sourceUrl) === n);
+  }
   if (!isPulseStatusRecapMessage(normalizedText)) return [];
   return items;
 }

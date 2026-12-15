@@ -576,6 +576,7 @@ function collectRichTextElements(
 ): string[] {
   if (element.type === "text" && typeof element.text === "string") return [element.text];
   if (element.type === "link" && typeof element.url === "string") {
+    if (/^https:\/\/[\w-]+\.slack\.com\/archives\/[A-Z0-9]+\/p\d+/i.test(element.url)) return [element.url];
     const label = typeof element.text === "string" ? element.text : element.url;
     return [label];
   }
