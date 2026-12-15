@@ -123,7 +123,16 @@ export type ScoreMetricRow = {
   countsTowardScore: boolean;
 };
 
+export type CountedCompletion = {
+  id: string;
+  metricKey: ParalegalMetricKey | AttorneyMetricKey;
+  credit: number;
+};
+
 export type PersonWeekScorecard = {
+  /** References to the board records that supplied the completed week's Actual column. */
+  countedItems?: CountedCompletion[];
+  hasImportedActuals?: boolean;
   weekStart: string;
   weekLabel: string;
   role: "paralegal" | "attorney";
@@ -172,29 +181,36 @@ function creditFor(item: PerformanceDeliverable) {
   return deliverableCredit(item.deliverableType, item.clientNameSnapshot);
 }
 
-function addParalegalActual(counts: Record<ParalegalMetricKey, number>, item: PerformanceDeliverable) {
+function paralegalMetric(item: PerformanceDeliverable): ParalegalMetricKey | null {
   const type = item.deliverableType;
-  if (type === "demand_sent") counts.demand_sent += creditFor(item);
-  else if (type === "lawsuit_filed") counts.lawsuit_filed += creditFor(item);
-  else if (type === "discovery_responses" && !isExcludedDiscoveryCredit(item)) {
-    counts.discovery_responses += creditFor(item);
-  }
-  else if (type === "lit_event_scheduled" && !isTrialScheduledDeliverable(item)) {
-    counts.lit_event_scheduled += creditFor(item);
-  }
+  if (type === "demand_sent" || type === "lawsuit_filed") return type;
+  if (type === "discovery_responses" && !isExcludedDiscoveryCredit(item)) return type;
+  if (type === "lit_event_scheduled" && !isTrialScheduledDeliverable(item)) return type;
+  return null;
 }
 
-function addAttorneyActual(counts: Record<AttorneyMetricKey, number>, item: PerformanceDeliverable) {
+function attorneyMetric(item: PerformanceDeliverable): AttorneyMetricKey | null {
   const type = item.deliverableType;
   if (type === "deposition" || type === "mediation" || type === "hearing" || type === "hearing_trial") {
-    counts.lit_completed_combined += creditFor(item);
-  } else if (type === "settlement") counts.settlement += creditFor(item);
-  else if (type === "disbursement") counts.disbursement += creditFor(item);
-  else if (type === "demand_sent") counts.demand_sent += creditFor(item);
-  else if (type === "lawsuit_filed") counts.lawsuit_filed += creditFor(item);
-  else if (type === "lit_event_scheduled" && !isTrialScheduledDeliverable(item)) {
-    counts.lit_event_scheduled += creditFor(item);
-  } else if (type === "disengagement") counts.disengagement += creditFor(item);
+    return "lit_completed_combined";
+  }
+  if (type === "settlement" || type === "disbursement" || type === "disengagement") return type;
+  if (type === "demand_sent" || type === "lawsuit_filed") return type;
+  if (type === "lit_event_scheduled" && !isTrialScheduledDeliverable(item)) return type;
+  return null;
+}
+
+function addActual<K extends ParalegalMetricKey | AttorneyMetricKey>(
+  counts: Record<K, number>,
+  item: PerformanceDeliverable,
+  metricKey: K | null,
+  items?: CountedCompletion[],
+) {
+  if (!metricKey) return;
+  const credit = creditFor(item);
+  counts[metricKey] += credit;
+  // Disengagements are displayed on the attorney card but carry no score.
+  if (metricKey !== "disengagement") items?.push({ id: item.id, metricKey, credit });
 }
 
 function belongsToPerson(
@@ -209,12 +225,13 @@ export function countParalegalCompletions(
   deliverables: PerformanceDeliverable[],
   personId: string,
   weekStart: string,
+  items?: CountedCompletion[],
 ) {
   const counts = emptyParalegalCounts();
   for (const item of deliverables) {
     if (!belongsToPerson(item, personId, "paralegal")) continue;
     if (!completedInWeek(item, weekStart)) continue;
-    addParalegalActual(counts, item);
+    addActual(counts, item, paralegalMetric(item), items);
   }
   return counts;
 }
@@ -223,12 +240,13 @@ export function countAttorneyCompletions(
   deliverables: PerformanceDeliverable[],
   personId: string,
   weekStart: string,
+  items?: CountedCompletion[],
 ) {
   const counts = emptyAttorneyCounts();
   for (const item of deliverables) {
     if (!belongsToPerson(item, personId, "attorney")) continue;
     if (!completedInWeek(item, weekStart)) continue;
-    addAttorneyActual(counts, item);
+    addActual(counts, item, attorneyMetric(item), items);
   }
   return counts;
 }
@@ -273,7 +291,7 @@ export function countParalegalExpected(
   for (const item of deliverables) {
     if (!belongsToPerson(item, personId, "paralegal")) continue;
     if (!isExpectedForWeek(item, committedIds, weekStart)) continue;
-    addParalegalActual(counts, item);
+    addActual(counts, item, paralegalMetric(item));
   }
   return counts;
 }
@@ -291,7 +309,7 @@ export function countAttorneyExpected(
   for (const item of deliverables) {
     if (!belongsToPerson(item, personId, "attorney")) continue;
     if (!isExpectedForWeek(item, committedIds, weekStart)) continue;
-    addAttorneyActual(counts, item);
+    addActual(counts, item, attorneyMetric(item));
   }
   return counts;
 }
@@ -345,7 +363,7 @@ export function countAttorneyExpectedFromBoard(
   const counts = emptyAttorneyCounts();
   for (const item of boardCommitted) {
     if (!countsTowardMondayNoonCommitted(item, weekStart, now)) continue;
-    addAttorneyActual(counts, item);
+    addActual(counts, item, attorneyMetric(item));
   }
   return counts;
 }
@@ -560,12 +578,37 @@ export function buildPersonScorecardBundle(input: {
   const trendWeeks = input.trendWeeks ?? 13;
   const historic = input.historicActualsByWeek;
 
+  function completedCard(ws: string): PersonWeekScorecard {
+    const imported = historic?.get(ws);
+    const countedItems: CountedCompletion[] = [];
+    // Imported totals take precedence and cannot be attributed to individual board records.
+    const details = { countedItems, hasImportedActuals: !!imported };
+    if (input.role === "paralegal") {
+      const counts = paralegalCountsFromHistoric(imported) ??
+        countParalegalCompletions(input.deliverables, input.personId, ws, countedItems);
+      const goals = resolveParalegalTargets(input.targets, input.personId, ws);
+      return { ...buildParalegalScorecard(ws, counts, goals), ...details };
+    }
+    const counts = attorneyCountsFromHistoric(imported) ??
+      countAttorneyCompletions(input.deliverables, input.personId, ws, countedItems);
+    const goals = resolveAttorneyTargets(input.targets, input.personId, ws);
+    return { ...buildAttorneyScorecard(ws, counts, goals), ...details };
+  }
+
+  const completedWeeks: PersonWeekScorecard[] = [];
+  for (let i = trendWeeks - 1; i > 0; i -= 1) {
+    completedWeeks.push(completedCard(shiftWeekStart(input.weekStart, -i)));
+  }
+  const lastWeek = completedWeeks.find((w) => w.weekStart === input.lastWeekStart) ??
+    completedCard(input.lastWeekStart);
+  const history = {
+    lastWeek,
+    completedWeeks: completedWeeks.length > 0 ? completedWeeks : [lastWeek],
+    trend: completedWeeks.map(({ weekStart, weekLabel, overall }) => ({ weekStart, weekLabel, overall })),
+  };
+
   if (input.role === "paralegal") {
-    const lastGoals = resolveParalegalTargets(input.targets, input.personId, input.lastWeekStart);
     const thisGoals = resolveParalegalTargets(input.targets, input.personId, input.weekStart);
-    const lastFromPairs = paralegalCountsFromHistoric(historic?.get(input.lastWeekStart));
-    const lastCounts =
-      lastFromPairs ?? countParalegalCompletions(input.deliverables, input.personId, input.lastWeekStart);
     const expectedCounts = countParalegalExpected(
       input.deliverables,
       input.commitments,
@@ -577,38 +620,18 @@ export function buildPersonScorecardBundle(input: {
       input.personId,
       input.weekStart,
     );
-    const completedWeeks: PersonWeekScorecard[] = [];
-    const trend: PersonScorecardBundle["trend"] = [];
-    for (let i = trendWeeks - 1; i >= 0; i -= 1) {
-      const ws = shiftWeekStart(input.weekStart, -i);
-      if (ws >= input.weekStart) continue;
-      const goals = resolveParalegalTargets(input.targets, input.personId, ws);
-      const fromPairs = paralegalCountsFromHistoric(historic?.get(ws));
-      const counts =
-        fromPairs ?? countParalegalCompletions(input.deliverables, input.personId, ws);
-      const card = buildParalegalScorecard(ws, counts, goals);
-      completedWeeks.push(card);
-      trend.push({ weekStart: ws, weekLabel: card.weekLabel, overall: card.overall });
-    }
-    const lastWeek = buildParalegalScorecard(input.lastWeekStart, lastCounts, lastGoals);
     return {
-      lastWeek,
+      ...history,
       thisWeekExpected: buildParalegalScorecard(
         input.weekStart,
         expectedCounts,
         thisGoals,
         thisWeekDoneCounts,
       ),
-      completedWeeks: completedWeeks.length > 0 ? completedWeeks : [lastWeek],
-      trend,
     };
   }
 
-  const lastGoals = resolveAttorneyTargets(input.targets, input.personId, input.lastWeekStart);
   const thisGoals = resolveAttorneyTargets(input.targets, input.personId, input.weekStart);
-  const lastFromPairs = attorneyCountsFromHistoric(historic?.get(input.lastWeekStart));
-  const lastCounts =
-    lastFromPairs ?? countAttorneyCompletions(input.deliverables, input.personId, input.lastWeekStart);
   const expectedCounts = input.attorneyBoardCommitted
     ? countAttorneyExpectedFromBoard(input.attorneyBoardCommitted, input.weekStart)
     : countAttorneyExpected(
@@ -622,29 +645,14 @@ export function buildPersonScorecardBundle(input: {
     input.personId,
     input.weekStart,
   );
-  const completedWeeks: PersonWeekScorecard[] = [];
-  const trend: PersonScorecardBundle["trend"] = [];
-  for (let i = trendWeeks - 1; i >= 0; i -= 1) {
-    const ws = shiftWeekStart(input.weekStart, -i);
-    if (ws >= input.weekStart) continue;
-    const goals = resolveAttorneyTargets(input.targets, input.personId, ws);
-    const fromPairs = attorneyCountsFromHistoric(historic?.get(ws));
-    const counts = fromPairs ?? countAttorneyCompletions(input.deliverables, input.personId, ws);
-    const card = buildAttorneyScorecard(ws, counts, goals);
-    completedWeeks.push(card);
-    trend.push({ weekStart: ws, weekLabel: card.weekLabel, overall: card.overall });
-  }
-  const lastWeek = buildAttorneyScorecard(input.lastWeekStart, lastCounts, lastGoals);
   return {
-    lastWeek,
+    ...history,
     thisWeekExpected: buildAttorneyScorecard(
       input.weekStart,
       expectedCounts,
       thisGoals,
       thisWeekDoneCounts,
     ),
-    completedWeeks: completedWeeks.length > 0 ? completedWeeks : [lastWeek],
-    trend,
   };
 }
 
@@ -654,6 +662,10 @@ function aggregateWeekCards(
   weekStart: string,
   cards: PersonWeekScorecard[],
 ): PersonWeekScorecard {
+  const details = {
+    countedItems: cards.flatMap((card) => card.countedItems ?? []),
+    hasImportedActuals: cards.some((card) => card.hasImportedActuals),
+  };
   const hasDone = cards.some((card) => card.rows.some((row) => row.done != null));
   if (role === "paralegal") {
     const counts = emptyParalegalCounts();
@@ -668,7 +680,7 @@ function aggregateWeekCards(
         done[key] += row.done ?? 0;
       }
     }
-    return buildParalegalScorecard(weekStart, counts, goals, hasDone ? done : undefined);
+    return { ...buildParalegalScorecard(weekStart, counts, goals, hasDone ? done : undefined), ...details };
   }
   const counts = emptyAttorneyCounts();
   const done = emptyAttorneyCounts();
@@ -689,7 +701,7 @@ function aggregateWeekCards(
       if (key in goals) goals[key as AttorneyTargetMetricKey] += row.target ?? 0;
     }
   }
-  return buildAttorneyScorecard(weekStart, counts, goals, hasDone ? done : undefined);
+  return { ...buildAttorneyScorecard(weekStart, counts, goals, hasDone ? done : undefined), ...details };
 }
 
 /** Combine per-person bundles (All view): targets, actuals, committed and done all summed. */

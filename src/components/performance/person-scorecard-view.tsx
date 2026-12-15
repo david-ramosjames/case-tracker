@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CompletedScorecardItems } from "@/components/performance/completed-scorecard-items";
+import type { PerformanceDeliverable } from "@/lib/performance/types";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -204,9 +206,13 @@ function TrendChart({ trend }: { trend: PersonScorecardBundle["trend"] }) {
 
 export function PersonScorecardView({
   bundle,
+  deliverables,
+  nameById,
   personName,
 }: {
   bundle: PersonScorecardBundle;
+  deliverables: PerformanceDeliverable[];
+  nameById?: Record<string, string>;
   personName: string;
 }) {
   const weeks = useMemo(
@@ -230,8 +236,8 @@ export function PersonScorecardView({
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <Card className="min-w-0">
           <CardHeader className="pb-2">
             <CardDescription>{isMostRecent ? "Last week performance" : "Week performance"}</CardDescription>
             <CardTitle className={cn("text-xl", titleClass(overallGoalStatus(selectedWeek.overall)))}>
@@ -276,7 +282,7 @@ export function PersonScorecardView({
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="min-w-0">
           <CardHeader className="pb-2">
             <CardDescription>Expected this week</CardDescription>
             <CardTitle className="text-xl">
@@ -299,6 +305,14 @@ export function PersonScorecardView({
           </CardContent>
         </Card>
       </div>
+
+      <CompletedScorecardItems
+        key={personName}
+        card={selectedWeek}
+        personName={personName}
+        deliverables={deliverables}
+        nameById={nameById}
+      />
 
       <Card>
         <CardHeader>
