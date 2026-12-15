@@ -4,6 +4,7 @@ import { normalizePulseChannelRef } from "@/lib/slack/pulse";
 import {
   buildStagePatchFromConfirmation,
   deriveExpectedLitigationForStage,
+  isPulseStageRegression,
 } from "@/lib/stage-triggers";
 import { createSupabaseAdminClient, fetchAllSupabaseRows } from "@/lib/supabase/admin";
 import {
@@ -106,6 +107,7 @@ export async function getOpenStageSuggestionForCase(caseId: string, suggestedSta
     .order("detected_at", { ascending: false })
     .limit(1);
 
+  query = query.is("metadata->>performance_deliverable", null);
   if (suggestedStage) query = query.eq("suggested_stage", suggestedStage);
 
   const { data, error } = await query.maybeSingle();
@@ -246,6 +248,12 @@ export async function applyConfirmedStage(
   const record = await getCaseById(caseId);
   if (!record) throw new Error("Case not found.");
 
+  if (suggestion.metadata?.pulse_event) {
+    if (suggestion.confirmedAt || suggestion.dismissedAt || suggestion.metadata.performance_deliverable)
+      throw new Error("Refresh the case. Activity credits belong in Weekly goal progress.");
+    if (isPulseStageRegression(record.tracker.caseStage, stage))
+      throw new Error("The case has already advanced. Refresh before confirming.");
+  }
   const isDiscoveryCredit = suggestion.metadata?.performance_deliverable === "discovery_responses";
 
   // Discovery responses are a weekly-goal credit only — never a stage move.
@@ -290,7 +298,7 @@ export async function applyConfirmedStage(
 
     // Other open suggestions on this case for the same stage ask for the same action —
     // confirming one clears them all (e.g. repeated Slack posts about the same disengagement).
-    if (!isDiscoveryCredit) {
+    if (!isDiscoveryCredit && !suggestion.metadata?.stage_only && suggestion.metadata?.timing !== "upcoming") {
       const { data: siblings } = await admin
         .from("case_tracker_stage_suggestions")
         .update({ confirmed_at: confirmedAt })
@@ -298,6 +306,7 @@ export async function applyConfirmedStage(
         .eq("suggested_stage", toDatabaseStage(stage))
         .is("confirmed_at", null)
         .is("dismissed_at", null)
+        .is("metadata->>performance_deliverable", null)
         .neq("id", suggestion.id)
         .select("id");
       for (const row of siblings ?? []) clearedSuggestionIds.push(String(row.id));

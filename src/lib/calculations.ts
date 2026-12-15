@@ -1,3 +1,4 @@
+import { activityOnly, currentSignals } from "@/lib/performance/live-work";
 import { caseRequiresOngoingUpdates } from "@/lib/case-status";
 import { getOutdatedValidationFields, getValidationFieldLabel } from "@/lib/attorney-score";
 import { matchesPolicyRevalidationFilter, policyCoverageCompletenessOk } from "@/lib/policy-coverage";
@@ -309,7 +310,7 @@ export function needsQuarterlyCheckIn(record: CaseRecord) {
 }
 
 export function getOpenStageSuggestions(record: CaseRecord) {
-  return record.tracker.detectedStageSignals.filter((signal) => !signal.confirmedAt && !signal.dismissedAt);
+  return currentSignals(record.tracker.detectedStageSignals).filter((signal) => !activityOnly(signal) && !signal.confirmedAt && !signal.dismissedAt);
 }
 
 export type OpenStageSuggestionItem = {

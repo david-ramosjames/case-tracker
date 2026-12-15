@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { LivePulse } from "@/components/dashboard/live-pulse";
+import type { WorkEvidence } from "@/lib/performance/live-work";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ExternalLink, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -175,6 +177,9 @@ function canDeleteDocketLitEvent(candidate: AutoProgressCandidate) {
 }
 
 export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Props) {
+  const [work, setWork] = useState<WorkEvidence[]>([]);
+  const [workUnavailable, setWorkUnavailable] = useState(false);
+  const requestId = useRef(0);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   /** Row currently waiting on DocketFlow delete (can take a few seconds). */
@@ -195,8 +200,9 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [deletingId]);
 
-  const sync = useCallback(async () => {
+  const sync = useCallback(async (live = false) => {
     if (!personId) return;
+    const request = ++requestId.current;
     setLoading(true);
     setError(null);
     setMessage(null);
@@ -204,14 +210,19 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
       const res = await fetch("/api/performance/sync-progress", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ personId, role, weekStart, applyAutoCompletes: true }),
+        body: JSON.stringify({ personId, role, weekStart, applyAutoCompletes: !live }),
       });
       const body = (await res.json()) as {
         error?: string;
+        work?: WorkEvidence[];
+        workUnavailable?: boolean;
         needsConfirm?: AutoProgressCandidate[];
         applied?: Array<{ kind: string; caseNumber: string }>;
       };
+      if (request !== requestId.current) return;
       if (!res.ok) throw new Error(body.error ?? "Sync failed");
+      setWork(body.work ?? []);
+      setWorkUnavailable(Boolean(body.workUnavailable));
       // Server already filters durable dismissals; localStorage is only a same-tab backup.
       const dismissed = readDismissedIds(personId);
       setNeedsConfirm((body.needsConfirm ?? []).filter((c) => !dismissed.has(c.id)));
@@ -243,11 +254,12 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sync failed");
     } finally {
-      setLoading(false);
+      if (request === requestId.current) setLoading(false);
     }
   }, [personId, role, weekStart, onApplied]);
 
   useEffect(() => {
+    setWork([]);
     void sync();
   }, [sync]);
 
@@ -380,6 +392,7 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
 
   return (
     <Card>
+      <LivePulse onChange={() => void sync(true)} />
       <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
         <div>
           <CardTitle>Weekly goal progress</CardTitle>
@@ -399,6 +412,24 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
         </Button>
       </CardHeader>
       <CardContent className="space-y-3">
+        {workUnavailable && <p className="text-sm text-amber-800">Recent Slack activity is temporarily unavailable.</p>}
+        {work.length > 0 && (
+          <details className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+            <summary className="cursor-pointer font-semibold text-navy-950">Recent Slack activity ({work.length})</summary>
+            <p className="mt-2 text-muted-foreground">Latest 50 updates from the past seven days. These are for reference. Calendar events and financial records still determine credit.</p>
+            <ul className="mt-2 divide-y">
+              {work.map(item => (
+                <li key={item.id} className="py-2">
+                  <span className="font-medium">#{item.caseNumber} · {item.label}</span>
+                  {item.upcoming ? " · Early signal" : ""}
+                  {" · "}{new Date(item.day).toLocaleDateString("en-US", {timeZone:"America/Chicago"})}
+                  {item.url && <a className="ml-2 text-pink-700 underline" href={item.url} target="_blank" rel="noreferrer">Slack post ↗</a>}
+                  <p className="mt-1 break-words text-muted-foreground">{item.quote}</p>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {applied.length > 0 ? (
           <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
             {message ??

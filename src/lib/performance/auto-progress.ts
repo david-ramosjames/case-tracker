@@ -10,6 +10,8 @@ import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
 import { normalizeDiscoveryText } from "@/lib/performance/discovery-text";
 import { type CaseRecord, type DocketFlowScheduledEvent, type StageSuggestion } from "@/lib/types";
 
+import { currentSignals, workDay } from "./live-work";
+
 export type AutoProgressKind =
   | "lit_completed"
   | "lit_scheduled"
@@ -1215,17 +1217,18 @@ export function buildAutoProgress(input: {
 
     // Demand / lawsuit signals from open/recent stage suggestions on this case.
     // Upcoming (drafted/early) still shows in the panel — without Confirm complete.
-    const recordSuggestions = record.tracker.detectedStageSignals ?? [];
+    const recordSuggestions = currentSignals(record.tracker.detectedStageSignals ?? []);
     for (const suggestion of recordSuggestions) {
-      if (suggestion.dismissedAt) continue;
+      if (suggestion.dismissedAt || suggestion.metadata?.stage_only) continue;
+      const discovery = suggestion.metadata?.performance_deliverable === "discovery_responses";
       const timing = classifyStageSuggestionTiming(suggestion);
       // Credit the day Pulse picked it up, not the day someone clicked Confirm.
-      const signalDay = asYmdPrefix(suggestion.detectedAt) || asYmdPrefix(suggestion.confirmedAt) || "";
+      const signalDay = workDay(suggestion) || asYmdPrefix(suggestion.detectedAt) || asYmdPrefix(suggestion.confirmedAt) || "";
       const isOpen = !suggestion.confirmedAt && !suggestion.dismissedAt;
       if (!isOpen && !inSignalWindow(signalDay, input.weekStart, signalSince)) continue;
       const canConfirm = timing === "completed";
 
-      if (suggestion.suggestedStage === "Dmd") {
+      if (!discovery && suggestion.suggestedStage === "Dmd") {
         const matched = matchDeliverable({
           open,
           caseId: record.shared.id,
@@ -1262,7 +1265,7 @@ export function buildAutoProgress(input: {
         });
       }
 
-      if (suggestion.suggestedStage === "Lit") {
+      if (!discovery && suggestion.suggestedStage === "Lit") {
         const matched = matchDeliverable({
           open,
           caseId: record.shared.id,
@@ -1309,7 +1312,7 @@ export function buildAutoProgress(input: {
           personId: input.personId,
           role: input.role,
         });
-        if (doneKeys.has(`discovery:${suggestion.id}`)) continue;
+        if (doneKeys.has(`discovery:${suggestion.id}`) || (suggestion.metadata?.pulse_event && suggestion.confirmedAt)) continue;
         const excerpt = normalizeDiscoveryText(suggestion.excerpt);
         const sameSignalAlreadyCredited =
           Boolean(excerpt) &&
@@ -1360,7 +1363,7 @@ export function buildAutoProgress(input: {
     if (record.tracker.caseStage === "Lit") {
       const litHints = recordSuggestions.some(
         (s) =>
-          s.suggestedStage === "Lit" &&
+          s.suggestedStage === "Lit" && !s.metadata?.stage_only && s.metadata?.performance_deliverable !== "discovery_responses" &&
           !s.dismissedAt &&
           classifyStageSuggestionTiming(s) === "completed",
       );
