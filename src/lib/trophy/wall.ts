@@ -39,6 +39,7 @@ export type TrophyWall = {
   winners: WeeklyWinnersWeek[];
   care?: ClientCare;
   score?: number;
+  lastWeekScore?: number;
   quarter: Fact;
   historySince: string;
   refreshedAt?: string;
@@ -183,6 +184,7 @@ export function buildTrophyWall(input: {
     winners: winners.map((week) => ({ ...week, spotlight: { ...week.spotlight, note: undefined } })),
     quarter: input.quarters.at(-1)!,
     score: weeks.find((w) => w.start === currentWeek && w.eligible !== false)?.values.overall,
+    lastWeekScore: weeks.find((w) => w.start === shiftWeekStart(currentWeek, -1) && w.eligible !== false)?.values.overall,
     historySince: [input.firmWeeks[0]?.start, input.quarters[0]?.start, input.signedMonths[0]?.start]
       .filter(Boolean).sort()[0] ?? currentWeek,
   };

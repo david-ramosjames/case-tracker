@@ -82,6 +82,8 @@ describe("Monday staff meeting", () => {
     assert.equal(eventRows("one", account.personal).length, 0);
     assert.equal(eventRows("firm", before.firm.firm).length, 0);
     assert.equal(account.score, .25);
+    assert.equal(account.lastWeekScore, 1.2);
+    assert.equal(wallFromProgress(before.firm, account, person, [person], "", time("12:04")).lastWeekScore, 1.2);
     assert.equal(account.pending?.overall, 1.2);
     assert.equal(wallFromProgress(before.firm, account, person, [person], "", time("12:04")).review?.stage, "publishing");
     const final = advanceFrame(sealed, sample(prior), clock("12:05"));
@@ -94,6 +96,7 @@ describe("Monday staff meeting", () => {
     assert.equal(awards.filter((e) => e.achievement === "paralegal-run-overall").length, 1);
     assert.equal(result.firm.firm.find((s) => s.def.metric === "settlement" && s.def.kind === "record")?.history[0].value, 20);
     assert.equal(result.personal.get("one")?.pending, undefined);
+    assert.equal(wallFromProgress(result.firm, result.personal.get("one"), person, [person], "", time("12:06")).lastWeekScore, 1.2);
   });
 
   it("recomputes affected titles on an explicit correction and preserves the prior snapshot", () => {
@@ -104,6 +107,7 @@ describe("Monday staff meeting", () => {
     assert.throws(() => correctFrame(sample(prior), change));
     const result = compileProgress([corrected, sample(current)], clock("13:00"));
     assert.equal(result.firm.winners[0].rows[0].holder, "B");
+    assert.equal(result.personal.get("one")?.lastWeekScore, 1);
     assert.equal(result.personal.get("one")?.personal.find((s) => s.def.id === "paralegal-run-overall")?.run, 0);
   });
 

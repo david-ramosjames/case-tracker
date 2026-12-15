@@ -121,7 +121,7 @@ function calendar(frames: Frame[], kind: "months" | "quarters", today: string) {
   return [...latest.values()].sort((a, b) => a.start.localeCompare(b.start));
 }
 
-export type PersonalProgress = Pick<TrophyWall, "personal" | "person" | "score" | "care"> & {
+export type PersonalProgress = Pick<TrophyWall, "personal" | "person" | "score" | "lastWeekScore" | "care"> & {
   pending?: Week["values"]; meetingCare?: ClientCare;
 };
 export type FirmProgress = Pick<TrophyWall, "firm" | "currentWeek" | "quarter" | "winners" | "historySince"> & {
@@ -160,10 +160,12 @@ export function compileProgress(source: Frame[], clock: TrophyClock): Progress {
   };
   for (const person of people) {
     const row = current.staff[person.id];
+    const previous = prior?.staff[person.id]?.week;
     const weeks = weeksByPerson.get(person.id)!;
     const items = collection({ person, people, weeks, peers: weeksByPerson, currentWeek: clock.current, winners });
     personal.set(person.id, {
       person, personal: items, score: row?.week.eligible === false ? undefined : row?.week.values.overall,
+      lastWeekScore: previous?.eligible === false ? undefined : previous?.values.overall,
       care: row?.care, pending: pending?.staff[person.id]?.week.values, meetingCare: pending?.staff[person.id]?.care,
     });
   }

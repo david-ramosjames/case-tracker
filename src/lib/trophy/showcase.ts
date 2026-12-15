@@ -1,4 +1,4 @@
-import { displayValue, type Sticker, type Win } from "./achievements";
+import { displayValue, milestoneAfter, type Sticker, type Win } from "./achievements";
 import type { Metric } from "./catalog";
 
 export const SEASONS = ["winter", "spring", "summer", "autumn"] as const;
@@ -56,11 +56,31 @@ export function progressLabel(item: Sticker) {
   return item.progress;
 }
 
+// Only a confirmed win for this reporting period lights a recurring award.
+// A previous win stays in the drawer, and can still be claimed exactly once.
+export function currentAward(item: Sticker) {
+  return item.periodStart ? item.history.find(win => win.start === item.periodStart) : undefined;
+}
+
+export function isLit(item: Sticker) {
+  if (item.def.kind === "record") return item.history.length > 0;
+  if (item.def.kind === "award" && item.def.rule !== "manual") return !!currentAward(item);
+  return !!item.active;
+}
+
+export function streakMilestone(item: Sticker) {
+  const run = item.run ?? 0;
+  const next = milestoneAfter(run);
+  const left = next - run;
+  return item.pending ? "Awaiting confirmation" :
+    left + " more " + item.def.period + (left === 1 ? "" : "s") + " to reach " + next;
+}
+
 export function shelves(items: Sticker[]) {
   return (["award", "streak", "record", "champion"] as const).map(kind => ({
     kind,
     items: items.filter(item => item.def.kind === kind).sort((a, b) =>
-      Number(!!b.active) - Number(!!a.active) || Number(!!b.history.length) - Number(!!a.history.length) ||
+      Number(isLit(b)) - Number(isLit(a)) || Number(!!b.history.length) - Number(!!a.history.length) ||
       (b.run ?? 0) - (a.run ?? 0)),
   })).filter(s => s.items.length);
 }

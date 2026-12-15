@@ -4,12 +4,12 @@ import Image from "next/image";
 import { createContext, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
 import {
   Gavel, Goal, Handshake, Heart, Landmark, LogOut, Megaphone, Menu, Music2, Settings2,
-  PartyPopper, Trophy, Volume2, VolumeX, X,
+  Trophy, Volume2, VolumeX, X,
 } from "lucide-react";
 import { TrophyWallProvider, useTrophyWall } from "./trophy-wall-context";
 import { TROPHY_NAV } from "@/lib/trophy/catalog";
 import { VALUES, type Season, type Value } from "@/lib/trophy/showcase";
-import { canManageTrophyAwards } from "@/lib/trophy/access";
+import { canManageTrophyAwards, canPreviewTrophyReveals } from "@/lib/trophy/access";
 import type { SessionUser } from "@/lib/auth/types";
 import { useRoomAudio } from "./room-audio";
 import { RevealPreview } from "./reveal-preview";
@@ -21,6 +21,7 @@ const valueIcons = { Integrity: Gavel, Compassion: Heart, Trust: Handshake, Advo
 type SeasonChoice = Season | "auto";
 const RoomContext = createContext<{
   preview: boolean;
+  previewReveals?: () => void;
   sound: ReturnType<typeof useRoomAudio>["sound"];
   prepareReveal: () => void;
   playReveal: ReturnType<typeof useRoomAudio>["playReveal"];
@@ -57,9 +58,12 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
   const [season, setSeason] = useState<SeasonChoice>("auto");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [testing, setTesting] = useState(false);
-  const canPreview = preview || canManageTrophyAwards(sessionUser.role);
+  const canPreview = preview || (view === "admin" && canPreviewTrophyReveals(sessionUser.role));
   useEffect(() => {
-    if (!canPreview) return;
+    if (!canPreview) {
+      setTesting(false);
+      return;
+    }
     const deepLink = () => { if (window.location.hash === "#reveals") setTesting(true); };
     deepLink();
     window.addEventListener("hashchange", deepLink);
@@ -68,14 +72,15 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
   const { effects, music, musicState, volume, changeVolume, toggleEffects, toggleMusic, sound, unavailable,
     playReveal, stopReveal, prepareReveal } = useRoomAudio();
   return (
-    <RoomContext.Provider value={{ sound, preview, season, setSeason, playReveal, stopReveal, prepareReveal }}>
+    <RoomContext.Provider value={{ sound, preview, season, setSeason, playReveal, stopReveal, prepareReveal,
+      previewReveals: canPreview ? () => setTesting(true) : undefined }}>
       <div className="tr-room" data-admin={view === "admin"}>
         <header className="tr-mobile">
           <button type="button" aria-label={mobileOpen ? "Close menu" : "Open menu"} aria-controls="tr-sidebar"
             aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}>
             {mobileOpen ? <X /> : <Menu />}
           </button>
-          <span>Ramos James Law</span>
+          <span>{view === "admin" ? "Admin Awards" : view === "team" ? "Firm Trophies" : "Trophy Room"}</span>
           <div className="tr-mobile-audio">
             <button type="button" aria-label="Sound effects" title="Clicks and award fanfares"
               aria-pressed={effects} onClick={toggleEffects}>
@@ -109,10 +114,6 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
                 </button>
               );
             })}
-            {canPreview && <button type="button" className="tr-preview-launch" onClick={() => {
-              setMobileOpen(false);
-              setTesting(true);
-            }}><PartyPopper size={18} aria-hidden />Preview reveals</button>}
           </nav>
           <Principles />
           <div className="tr-controls">

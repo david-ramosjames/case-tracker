@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { canManageTrophyAwards, canPreviewTrophyReveals } from "./access";
+import { evaluate } from "./achievements";
 import { trophyFixture } from "./fixtures";
-import { austinSeason, claimScope, figure, pendingWins, progressLabel, shelves, winKey } from "./showcase";
+import { austinSeason, claimScope, currentAward, figure, isLit, pendingWins, progressLabel, shelves, streakMilestone, winKey } from "./showcase";
 
 it("shows every eligible collectible once, including ones still to earn", () => {
   for (const id of ["paralegal", "attorney", "legal_assistant", "intake", "dual", "new"]) {
@@ -73,4 +75,54 @@ it("labels above-target volumes while preserving zero and percentage rules", () 
   for (const item of personal.filter(s => s.def.kind === "streak" && s.def.rule !== "atLeast")) {
     assert.equal(progressLabel(item), item.progress);
   }
+});
+
+it("resets period awards, retaining previous wins and any unclaimed reveal", () => {
+  const { personal, firm } = trophyFixture("paralegal");
+  for (const { def } of [...personal, ...firm].filter(s => s.def.kind === "award" && s.def.rule !== "manual")) {
+    const start = def.period === "week" ? "2026-07-06" : "2026-07-01";
+    const previous = { start, value: def.thresholds?.at(-1) ?? 5, goal: 5 };
+    const open = { start: def.period === "week" ? "2026-10-05" : "2026-10-01", value: 0, goal: 5, open: true, confirmed: 0 };
+    const before = evaluate(def, [previous]);
+    const after = evaluate(def, [previous, open]);
+    assert.equal(before.history.length, 1, def.id);
+    assert.equal(isLit(after), false, def.id);
+    assert.deepEqual(after.history, before.history);
+    assert.equal(winKey(after), winKey(before));
+    assert.equal(pendingWins([after], new Set()).length, 1);
+    assert.deepEqual(pendingWins([after], new Set([winKey(before)!])), []);
+  }
+});
+
+it("lights the confirmed tier only, including a lower tier than the historical best", () => {
+  const { def } = trophyFixture("paralegal").personal.find(s => s.def.id === "paralegal-month-demand_sent")!;
+  const previous = { start: "2026-10-01", value: 17 };
+  const open = { start: "2026-11-01", value: 15, open: true };
+  assert.equal(isLit(evaluate(def, [previous, { ...open, confirmed: 9 }])), false);
+  const now = evaluate(def, [previous, { ...open, confirmed: 10 }]);
+  assert.ok(isLit(now));
+  assert.equal(currentAward(now)?.milestone, 10);
+  assert.equal(now.highest, 15);
+  assert.equal(now.history.length, 2);
+  assert.equal(evaluate(def, [previous, { ...open, confirmed: 15 }]).history.length, 2);
+});
+
+it("distinguishes streak milestones from the best run and preserves standing records", () => {
+  const wall = trophyFixture("paralegal");
+  const streak = wall.personal.find(s => s.def.kind === "streak")!;
+  assert.equal(streakMilestone({ ...streak, run: 2, longest: 7 }), "3 more weeks to reach 5");
+  assert.equal(streakMilestone({ ...streak, run: 9, longest: 12 }), "1 more week to reach 10");
+  assert.equal(streakMilestone({ ...streak, run: 10 }), "5 more weeks to reach 15");
+  assert.equal(isLit({ ...streak, active: false }), false);
+  assert.ok(isLit(wall.personal.find(s => s.def.kind === "record" && s.history.length)!));
+});
+
+it("restricts reveal previews to admins while preserving award management for managers", () => {
+  for (const role of ["admin", "super_admin"] as const) assert.ok(canPreviewTrophyReveals(role));
+  for (const role of ["manager", "paralegal_manager"] as const) {
+    assert.ok(canManageTrophyAwards(role));
+    assert.equal(canPreviewTrophyReveals(role), false);
+  }
+  assert.equal(canPreviewTrophyReveals(null), false);
+  assert.equal(canPreviewTrophyReveals("attorney"), false);
 });

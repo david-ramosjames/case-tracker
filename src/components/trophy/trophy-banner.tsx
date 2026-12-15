@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ChevronDown, Flame, Flower2, Leaf, Snowflake, Sparkles, Star, Sun, Target, Trophy } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { CalendarDays, ChevronDown, Flame, Flower2, Leaf, Snowflake, Sparkles, Star, Sun, Target, Trophy } from "lucide-react";
 import { ROLE_LABEL } from "@/lib/trophy/catalog";
 import { austinSeason, SEASONS, type Season } from "@/lib/trophy/showcase";
-import { formatPct, weekLabel } from "@/lib/trophy/compute";
+import { formatPct, shiftWeekStart, weekLabel } from "@/lib/trophy/compute";
 import type { TrophyWall } from "@/lib/trophy/wall";
 import { useTrophyWall } from "./trophy-wall-context";
 import { useRoom } from "./trophy-shell";
@@ -23,6 +23,16 @@ export function TrophyBanner({ wall, firm, count, onClaim, saving }: {
     const interval = window.setInterval(() => setCalendar(austinSeason(new Date())), 60 * 60_000);
     return () => window.clearInterval(interval);
   }, []);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => {
+      setCompact(!entry.isIntersecting && entry.boundingClientRect.top < 0);
+    }, { rootMargin: "-64px 0px 0px" });
+    if (heading.current) observer.observe(heading.current);
+    return () => observer.disconnect();
+  }, []);
+  const title = firm ? "Firm Trophies" : "Trophy Room";
   const scene = season === "auto" ? calendar : season;
   const Weather = scenes[scene];
   const items = firm ? wall.firm : wall.personal;
@@ -34,8 +44,28 @@ export function TrophyBanner({ wall, firm, count, onClaim, saving }: {
   const hasSelector = wall.people.length > 1;
   const { value, goal } = wall.quarter;
   return (
-    <header className="tr-banner" data-season={scene}>
-      <div className="tr-scene" style={{ backgroundImage: "url(/trophy/" + scene + ".webp)" }}>
+    <>
+      <div className="tr-topbar" data-compact={compact}>
+        <div className="tr-dates">
+          {compact && <span className="tr-mini-title" aria-hidden><Trophy size={21} />{title}</span>}
+          <span className="tr-week-date"><CalendarDays size={15} aria-hidden />
+            <span>Week of <time dateTime={wall.currentWeek}>{weekLabel(wall.currentWeek)}</time></span>
+          </span>
+        </div>
+        {firm ? <div className="tr-identity"><Star size={19} /> Ramos James Law</div> :
+          <label className="tr-identity">
+            <span className="tr-avatar">{wall.person.name.split(/\s+/).slice(0, 2).map(n => n[0]).join("")}</span>
+            <span><strong>{wall.person.name}</strong><small>{role || (items.length ? "Signing credit" : "Staff")}</small></span>
+            {hasSelector && <><ChevronDown size={17} />
+              <select aria-label="View trophies for" value={wall.person.id} onChange={e => setPersonId(e.target.value)}>
+                {wall.people.map(p => <option key={p.id} value={p.id}>
+                  {p.name} · {p.roles.map(r => ROLE_LABEL[r]).join(" & ") || "Signing credit"}
+                </option>)}
+              </select>
+            </>}
+          </label>}
+      </div>
+      <header className="tr-scene" data-season={scene} style={{ backgroundImage: "url(/trophy/" + scene + ".webp)" }}>
         <div className="tr-weather" aria-hidden>
           {Array.from({ length: 26 }, (_, i) => <i key={i} style={{
             left: (41 + (i * 23) % 58) + "%", animationDelay: -(i * 1.91) + "s",
@@ -50,40 +80,30 @@ export function TrophyBanner({ wall, firm, count, onClaim, saving }: {
               {SEASONS.map(s => <option key={s} value={s}>{pretty(s)}</option>)}
             </select>
           </label>
-          <h1>{firm ? "Firm Trophies" : "Trophy Room"}</h1>
+          <h1 ref={heading}>{title}</h1>
           <p>Sí se puede. Let’s do it together.</p>
-          {firm ? <div className="tr-identity"><Star size={19} /> Ramos James Law</div> :
-            <label className="tr-identity">
-              <span className="tr-avatar">{wall.person.name.split(/\s+/).slice(0, 2).map(n => n[0]).join("")}</span>
-              <span><strong>{wall.person.name}</strong><small>{role || (items.length ? "Signing credit" : "Staff")}</small></span>
-              {hasSelector && <><ChevronDown size={17} />
-                <select aria-label="View trophies for" value={wall.person.id} onChange={e => setPersonId(e.target.value)}>
-                  {wall.people.map(p => <option key={p.id} value={p.id}>
-                    {p.name} · {p.roles.map(r => ROLE_LABEL[r]).join(" & ") || "Signing credit"}
-                  </option>)}
-                </select>
-              </>}
-            </label>}
         </div>
-      </div>
+      </header>
       {items.length > 0 && <div className="tr-stats">
         <div><Trophy /><div>
-          <span className="tr-label">Trophies earned</span>
+          <span className="tr-label">All-time collection</span>
           <div className="tr-collection-total"><b>{earned}<small> / {items.length}</small></b><Meter value={earned} max={items.length} /></div>
         </div></div>
         {!!runs.length && <div><Flame /><div>
           <span className="tr-label">Active streaks</span><b>{active}<small> / {runs.length}</small></b>
         </div></div>}
-        <div><Target /><div>
-          <span className="tr-label">{firm ? "Quarterly fee goal" : scoreRole ? "Weekly performance" : "This week"}</span>
+        {(firm || scoreRole) && <div className="tr-performance"><Target /><div>
+          <span className="tr-label">{firm ? "Quarterly fee goal" : "Last week’s performance"}</span>
           {firm ? <b>{goal && value != null ? formatPct(value / goal) : "Pending"}</b> :
-            scoreRole ? <b>{wall.score != null ? formatPct(wall.score) : "Pending"}</b> :
-              <b className="tr-week">{weekLabel(wall.currentWeek)}</b>}
-        </div></div>
+            <b>{wall.lastWeekScore != null ? formatPct(wall.lastWeekScore) : "Pending"}
+              <small>{wall.review ? (wall.review.stage === "review" ? "Under review" : "Awaiting results") :
+                weekLabel(shiftWeekStart(wall.currentWeek, -1))}</small>
+            </b>}
+        </div></div>}
         {count > 0 && <button type="button" className="tr-gold" disabled={saving} onClick={onClaim}>
           <Sparkles size={17} />{saving ? "Saving…" : count === 1 ? "Claim trophy" : <>Claim all <b>{count}</b></>}
         </button>}
       </div>}
-    </header>
+    </>
   );
 }

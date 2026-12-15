@@ -1,5 +1,4 @@
 /* The preview and live awards share the same stage, lighting and animation. */
-#tr-sidebar .tr-preview-launch { color: #ffda93; font-size: 14px; }
 .tr-room button:disabled { cursor: wait; }
 .tr-dialog .tr-back:hover { text-decoration: underline; color: white; }
 .tr-dialog:has(.tr-preview-room) {

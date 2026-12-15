@@ -26,6 +26,7 @@ export type Sticker = {
   def: Definition;
   history: Win[];
   roleHistory: Win[];
+  periodStart?: string;
   current?: number;
   target?: number;
   highest?: number;
@@ -112,6 +113,7 @@ function qualifies(def: Definition, fact: Fact) {
 
 function openProgress(sticker: Sticker, fact?: Fact) {
   const { def } = sticker;
+  sticker.periodStart = fact?.start;
   const current = fact?.value;
   const met = fact && qualifies(def, fact);
   const target = fact && threshold(def, fact);

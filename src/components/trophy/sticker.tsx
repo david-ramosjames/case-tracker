@@ -1,11 +1,11 @@
 "use client";
 
-import { Check, Flame, LockKeyhole, Shuffle, Sparkles, X } from "lucide-react";
+import { Check, ChevronRight, Flame, History as HistoryIcon, LockKeyhole, Shuffle, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { REVEALS, type RevealStyle } from "@/lib/trophy/reveals";
 import { CATEGORIES, METRICS, ROLE_LABEL } from "@/lib/trophy/catalog";
 import { displayValue, milestoneAfter, periodLabel, type Sticker, type Win } from "@/lib/trophy/achievements";
-import { figure, type Figure, progressLabel, revealWin, shelves, valueFor, VALUES } from "@/lib/trophy/showcase";
+import { currentAward, figure, type Figure, isLit, progressLabel, revealWin, shelves, streakMilestone, valueFor, VALUES } from "@/lib/trophy/showcase";
 
 export const panel = "min-w-0 rounded-2xl border border-[#e5e2db] bg-white p-4 shadow-[0_3px_0_rgba(25,34,70,.045)] sm:px-5";
 export const heading = "text-[17px] font-extrabold tracking-tight text-[#121f46]";
@@ -30,11 +30,18 @@ export function streakLength(item: Sticker) {
 }
 
 function status(item: Sticker) {
-  const owned = item.history.length > 0;
-  if (item.unavailable || (item.pending && !item.run)) return owned ? "Collected · Pending" : "Pending";
-  if (!owned) return "Locked";
-  if (item.def.kind === "streak" && !item.active) return "Collected · Inactive";
-  return item.active ? "Active" : "Collected";
+  if (isLit(item)) {
+    if (item.def.kind === "streak") return "Active";
+    if (item.def.kind === "record") return "Record set";
+    if (item.def.kind === "champion" || item.def.rule === "manual") return item.progress;
+    return "Earned this " + item.def.period;
+  }
+  if (item.unavailable || item.pending) return "Pending";
+  if (item.def.kind === "streak") return "Inactive";
+  if (item.def.kind === "award" && item.def.rule !== "manual") {
+    return item.met ? "Awaiting confirmation" : "Locked this " + item.def.period;
+  }
+  return "Locked";
 }
 
 function valueLabel(item: Sticker) {
@@ -44,9 +51,7 @@ function valueLabel(item: Sticker) {
   if (def.kind === "champion" || def.rule === "manual") {
     return history.length ? `${history.length} win${history.length === 1 ? "" : "s"}` : item.progress;
   }
-  if (item.highest) return `${item.highest}+ · ${history.length}× earned`;
-  if (history.length) return `${history.length}× earned`;
-  return item.progress;
+  return progressLabel(item);
 }
 
 function comparisonLabel(item: Sticker) {
@@ -67,6 +72,7 @@ function pathToWin(item: Sticker) {
       "Send the most this week" : "Lead your role this week";
   if (def.rule === "manual") return "Chosen by leadership";
   if (def.rule === "perfect") return item.next ?? "Every week above 100%";
+  if (item.met && !currentAward(item)) return "Goal met · awaiting confirmation";
   if (!item.current && item.unavailable && def.thresholds?.length) return def.thresholds[0] + "+ in a " + def.period;
   if (item.next) return item.next;
   if (item.unavailable && def.metric === "fees") return "Reach the quarterly goal";
@@ -77,10 +83,13 @@ export function StickerTile({ item, onOpen, onClaim, saving }: {
   item: Sticker; onOpen: () => void; onClaim?: () => void; saving?: boolean;
 }) {
   const { def, history, target, current } = item;
-  const locked = !history.length;
+  const locked = !isLit(item);
+  const repeatable = def.kind === "award" || def.kind === "champion";
+  const confirmedTier = currentAward(item)?.milestone ?? 0;
+  const pastClaim = locked && repeatable && history.length > 0;
   const streak = def.kind === "streak";
-  const progress = def.rule === "manual" && locked ? "Recognition award"
-    : def.kind === "award" && def.rule !== "manual" ? progressLabel(item) : valueLabel(item);
+  const progress = def.rule === "manual" || def.kind === "champion" ? item.progress :
+    streak && !item.pending && !item.unavailable ? "Current streak · " + streakLength(item) : valueLabel(item);
   const tiers = def.thresholds ?? [];
   const roleHigh = item.roleHistory[0];
   const goal = streak && def.rule === "zero" ? 1 : target;
@@ -90,6 +99,10 @@ export function StickerTile({ item, onOpen, onClaim, saving }: {
       <button type="button" className="tr-examine" onClick={onOpen}>
         <span className="tr-niche" data-lit={streak && item.active}>
           <Figurine index={figure(item)} />
+          {repeatable && history.length > 1 && <span className="tr-win-count" title={history.length + " wins"}>
+            <span aria-hidden>×{history.length}</span>
+            <span className="sr-only">{history.length} wins</span>
+          </span>}
           <span className="tr-seal">
             {locked ? <LockKeyhole /> : streak && item.active ? <Flame /> : <Check />}
             <span className="sr-only">{status(item)}</span>
@@ -99,24 +112,29 @@ export function StickerTile({ item, onOpen, onClaim, saving }: {
           <strong>{def.title}</strong>
           <b>{progress}</b>
           {goal != null && goal > 0 && amount != null && <Meter value={amount} max={goal} />}
-          <span>{pathToWin(item)}</span>
-          {streak && <small>
-            Best {item.longest ?? 0} {def.period}{item.longest === 1 ? "" : "s"}
-            {!item.pending && <> · Next {milestoneAfter(item.run ?? 0)}</>}
-          </small>}
+          {pathToWin(item) !== progress && <span>{pathToWin(item)}</span>}
+          {streak && <small className="tr-streak-goal">{streakMilestone(item)}</small>}
           {def.compareRole && roleHigh && <small>
             {comparisonLabel(item)} record · {displayValue(def.metric, roleHigh.value)}
           </small>}
           {def.kind === "award" && tiers.length > 0 && <span className="tr-tiers">
-            <small>{item.highest ? "Best" : "Goals"}</small>
-            {tiers.map(t => <small key={t} data-earned={(item.highest ?? 0) >= t}>
-              {(item.highest ?? 0) >= t ? <Check size={11} /> : null}{t}+
+            <small>This {def.period}</small>
+            {tiers.map(t => <small key={t} data-earned={confirmedTier >= t}>
+              {confirmedTier >= t ? <Check size={11} /> : null}{t}+
             </small>)}
           </span>}
+          <span className="tr-history-link">
+            {history.length > 0 ? <Figurine index={figure(item)} /> : <HistoryIcon size={14} />}
+            {!history.length ? "How to earn" : streak ?
+              "Best streak · " + item.longest + " " + def.period + (item.longest === 1 ? "" : "s") :
+              def.kind === "record" ? "Record history" :
+                (locked ? "Past wins" : "Win history") + (item.highest ? " · Best " + item.highest + "+" : "")}
+            <ChevronRight size={14} aria-hidden />
+          </span>
         </span>
       </button>
-      {onClaim && <button type="button" className="tr-claim" disabled={saving} onClick={onClaim} aria-label={"Claim " + def.title + " · " + CATEGORIES[def.kind]}>
-        <Sparkles size={12} />Claim
+      {onClaim && <button type="button" className="tr-claim" disabled={saving} onClick={onClaim} aria-label={"Claim " + def.title + " · " + CATEGORIES[def.kind] + " · " + periodLabel(revealWin(item)!.start, def.period)}>
+        <Sparkles size={12} />{pastClaim ? "Claim past win" : "Claim"}
       </button>}
     </div>
   );
@@ -136,7 +154,7 @@ export function resultText(item: Sticker, win: Win) {
 
 function History({ item, entries, role = false }: { item: Sticker; entries: Win[]; role?: boolean }) {
   const title = role ? comparisonLabel(item) + " record"
-    : item.def.kind === "record" ? "Record history" : "History";
+    : item.def.kind === "record" ? "Record history" : item.def.kind === "streak" ? "Qualifying " + item.def.period + "s" : "Win history";
   return (
     <section className="tr-history">
       <h3>{title} <small>({entries.length})</small></h3>
@@ -189,17 +207,18 @@ export function StickerDetail({ item, close, since, claim, saving, error }: {
   const value = valueFor[def.metric];
   return (
     <Modal close={close}>
-      <div className="tr-detail-head" data-locked={!item.history.length}>
+      <div className="tr-detail-head" data-locked={!isLit(item)}>
         <Figurine index={figure(item)} />
         <p className="tr-label">{CATEGORIES[def.kind]} · {status(item)}</p>
         <h2 id="tr-title">{def.title}</h2>
         <p>{item.criteria.replace("Upgrade this sticker", "Upgrade this trophy")}</p>
-        {claim && <button disabled={saving} className="tr-gold" onClick={claim}><Sparkles size={16} />{saving ? "Saving…" : "Claim trophy"}</button>}
+        {claim && <button disabled={saving} className="tr-gold" onClick={claim}><Sparkles size={16} />{saving ? "Saving…" : "Claim · " + periodLabel(revealWin(item)!.start, def.period)}</button>}
         {error && <p role="alert">{error}</p>}
       </div>
       <section className="tr-summary">
+        {item.periodStart && <p>{periodLabel(item.periodStart, def.period)}</p>}
         <b>{valueLabel(item)}</b>
-        {item.progress !== valueLabel(item) && <p>{progressLabel(item)}</p>}
+        {progressLabel(item) !== valueLabel(item) && <p>{progressLabel(item)}</p>}
         {item.target && item.current != null ? <Meter value={item.current} max={item.target} /> : null}
         {item.next && <p>{item.next}</p>}
         {def.kind === "streak" && <>
@@ -210,6 +229,7 @@ export function StickerDetail({ item, close, since, claim, saving, error }: {
         </>}
       </section>
       <p className="tr-principle"><b>{value}</b> · {VALUES[value]}</p>
+      {item.highest && <p className="tr-best-tier"><Figurine index={figure(item)} /> All-time best · {item.highest}+</p>}
       <History item={item} entries={item.history} />
       {def.compareRole && <History item={item} entries={item.roleHistory} role />}
       <small>Results since {since}. Missing periods are unconfirmed.</small>

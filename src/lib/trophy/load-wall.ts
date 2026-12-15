@@ -4,7 +4,8 @@ import { trophyClock } from "./clock";
 import { trophyDb } from "./repository";
 import type { FirmProgress, PersonalProgress } from "./snapshots";
 import { trophyStaff, uniqueContact } from "./staff";
-import type { TrophyPerson, TrophyWall } from "./wall";
+import { reportingStart, type TrophyPerson, type TrophyWall } from "./wall";
+import type { Sticker } from "./achievements";
 
 export function wallFromProgress(
   firm: FirmProgress, account: PersonalProgress | undefined, viewer: TrophyPerson, selectable: TrophyPerson[],
@@ -13,10 +14,18 @@ export function wallFromProgress(
   const clock = trophyClock(now);
   const person = account?.person ?? viewer;
   const stale = firm.currentWeek !== clock.current;
+  // Older cached walls omit the open period until the next scheduled refresh.
+  function withPeriod(item: Sticker) {
+    const { def } = item;
+    if (item.periodStart || def.kind !== "award" || def.rule === "manual") return item;
+    const calendar = def.roles.includes("firm") && (def.metric === "signed" || def.metric === "fees");
+    return { ...item, periodStart: reportingStart(calendar ? clock.today : firm.currentWeek, def.period) };
+  }
   return {
     viewerId: viewer.id, person, people: selectable, currentWeek: firm.currentWeek, refreshedAt,
-    score: account?.score, care: account?.care, personal: account?.personal ?? [],
-    winners: firm.winners, quarter: firm.quarter, firm: firm.firm, historySince: firm.historySince,
+    score: account?.score, care: account?.care, personal: account?.personal.map(withPeriod) ?? [],
+    lastWeekScore: stale || firm.prior !== clock.prior ? undefined : account?.lastWeekScore,
+    winners: firm.winners, quarter: firm.quarter, firm: firm.firm.map(withPeriod), historySince: firm.historySince,
     review: !firm.published || stale ? {
       week: clock.prior, stage: clock.reviewing ? "review" : clock.publish ? "waiting" : "publishing",
       personal: stale ? {} : account?.pending ?? {}, firm: stale ? {} : firm.pending ?? {},

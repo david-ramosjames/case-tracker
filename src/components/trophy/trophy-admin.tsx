@@ -1,5 +1,7 @@
 "use client";
 
+import { PartyPopper } from "lucide-react";
+import { useRoom } from "./trophy-shell";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { chicagoTodayYmd, formatWeekRangeLabel, shiftWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
@@ -25,6 +27,7 @@ export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveS
   weekStart: string; weekLabel: string; people: TrophyPerson[];
   spotlight: TrophySpotlight | null; fiveStars: TrophyFiveStarReview[];
 }) {
+  const { previewReveals } = useRoom();
   const router = useRouter();
   const params = useSearchParams();
   const [contactId, setContactId] = useState(spotlight?.contactId ?? "");
@@ -75,7 +78,13 @@ export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveS
   return (
     <div className="space-y-5">
       <header className="rounded-2xl bg-[#121e43] p-5 text-white">
-        <h1 className="text-2xl font-extrabold">Admin Awards</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-extrabold">Admin Awards</h1>
+          {previewReveals && <button type="button" onClick={previewReveals}
+            className="inline-flex items-center gap-2 rounded-lg border border-amber-200/50 px-3 py-2 text-sm font-bold text-amber-100 hover:bg-white/10">
+            <PartyPopper size={16} aria-hidden />Preview reveals
+          </button>}
+        </div>
         <div className="mt-3 flex flex-wrap items-center gap-4 text-sm font-bold">
           <button onClick={() => changeWeek(shiftWeekStart(weekStart, -1))}>← Older</button>
           <span>{weekLabel}</span>

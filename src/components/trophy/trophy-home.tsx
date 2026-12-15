@@ -1,34 +1,18 @@
 "use client";
 
-import { Award, Clock3, Crown, Flame, HeartHandshake, Trophy } from "lucide-react";
+import { Award, Clock3, Crown, Flame, Trophy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { METRICS, type Metric } from "@/lib/trophy/catalog";
 import { displayValue, periodLabel, type Sticker } from "@/lib/trophy/achievements";
 import { weekLabel } from "@/lib/trophy/compute";
 import type { RevealStyle } from "@/lib/trophy/reveals";
 import { useRevealClaims } from "./use-reveal-claims";
-import { shelves, winKey } from "@/lib/trophy/showcase";
+import { isLit, shelves, winKey } from "@/lib/trophy/showcase";
 import type { TrophyWall } from "@/lib/trophy/wall";
 import { AwardReveal, StickerDetail, StickerTile } from "./sticker";
 import { TrophyBanner } from "./trophy-banner";
 import { useRoom } from "./trophy-shell";
 import { WeeklyWinnersPanel } from "./weekly-winners-panel";
-
-function Service({ wall }: { wall: TrophyWall }) {
-  const { care } = wall;
-  if (!care) return null;
-  const sentiment = wall.person.roles.some(r => r === "attorney" || r === "paralegal");
-  return (
-    <aside className="tr-service">
-      <h2><HeartHandshake size={18} /> Client service <small>Live</small></h2>
-      {care.assigned ? <>
-        <span>30+ days without contact <b>{care.contact ?? "Unavailable"}</b></span>
-        {sentiment && <span>Negative sentiment <b>{care.sentiment ?? "Unavailable"}</b></span>}
-        <span>Responses due <b>{care.responses ?? "Unavailable"}</b></span>
-      </> : <span>No assigned clients</span>}
-    </aside>
-  );
-}
 
 function WeeklyReview({ wall, firm }: { wall: TrophyWall; firm: boolean }) {
   const review = wall.review;
@@ -36,8 +20,7 @@ function WeeklyReview({ wall, firm }: { wall: TrophyWall; firm: boolean }) {
   const values = firm ? review.firm : review.personal;
   const visible = new Set((firm ? wall.firm : wall.personal).map((s) => s.def.metric));
   const metrics = (Object.keys(values) as Metric[]).filter((m) =>
-    m !== "contact" && m !== "sentiment" && visible.has(m) && values[m] != null);
-  const care = !firm && review.care;
+    m !== "contact" && m !== "sentiment" && (firm || m !== "overall") && visible.has(m) && values[m] != null);
   const updating = review.stage === "review";
   return (
     <aside className="tr-review" aria-label="Weekly review">
@@ -56,11 +39,6 @@ function WeeklyReview({ wall, firm }: { wall: TrophyWall; firm: boolean }) {
           <dd className="font-extrabold tabular-nums">{displayValue(key, values[key]!)}</dd>
         </div>)}
       </dl>}
-      {care && care.assigned > 0 && <p className="mt-2 text-xs">
-        Monday service check · 30+ days <b>{care.contact ?? "Pending"}</b>
-        {care.sentiment != null && <> · Negative sentiment <b>{care.sentiment}</b></>}
-        {" · "}Responses due <b>{care.responses ?? "Pending"}</b>
-      </p>}
     </aside>
   );
 }
@@ -117,13 +95,13 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
         <button type="button" className="underline" onClick={retry}>Retry sync</button>
       </p>}
       <WeeklyReview wall={wall} firm={firm} />
-      {firm ? <>
+      {firm && <>
         <aside className="tr-service">
           <h2>{periodLabel(start, "quarter")} · Disbursed attorney fees</h2>
           <span>{goal && value != null ? <><b>{displayValue("fees", value)}</b> of {displayValue("fees", goal)}</> : "Goal progress pending"}</span>
         </aside>
         <WeeklyWinnersPanel key={wall.winners[0]?.weekStart} weeks={wall.winners} reviewing={!!wall.review} />
-      </> : <Service wall={wall} />}
+      </>}
       <div ref={cabinet} id="shelves" tabIndex={-1}>
         {!items.length && <p className="tr-notice">No eligible role is linked to this account. You can still view Firm Trophies.</p>}
         {shelves(items).map(group => {
@@ -134,7 +112,8 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
                 <Icon size={23} />
                 <h2>{label}</h2>
                 <i aria-hidden />
-                <span>{group.items.filter(s => s.history.length).length} / {group.items.length} earned</span>
+                <span>{group.items.filter(isLit).length} / {group.items.length} {group.kind === "streak" ?
+                  "active" : group.kind === "record" ? "set" : group.kind === "champion" ? "held" : "earned this period"}</span>
               </div>
               {rows(group.items, columns).map((row, i) =>
                 <div key={i} className="tr-shelf" style={{ gridTemplateColumns: "repeat(" + row.length + ", minmax(0, 1fr))" }}>
@@ -147,7 +126,6 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
         })}
       </div>
       <footer className="tr-footer">
-        <span>Week of {weekLabel(wall.currentWeek)}</span>
         {wall.refreshedAt && <span>Updated {new Date(wall.refreshedAt).toLocaleString("en-US", {
           timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
         })}</span>}
