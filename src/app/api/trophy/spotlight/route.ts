@@ -2,6 +2,7 @@ import { recognitionLocked, refreshRecognition } from "@/lib/trophy/publish";
 import { NextResponse } from "next/server";
 import { requireSessionUser } from "@/lib/auth/session";
 import { canManageTrophyAwards } from "@/lib/trophy/access";
+import { FIRST_REPORTING_WEEK } from "@/lib/trophy/catalog";
 import { clearSpotlight, upsertSpotlight } from "@/lib/trophy/repository";
 import { findContactForSession } from "@/lib/auth/access";
 import { weekStartMondayCt } from "@/lib/performance/weeks";
@@ -22,6 +23,7 @@ export async function POST(request: Request) {
     clear?: boolean;
   };
   const weekStart = String(body.weekStart ?? "").slice(0, 10);
+  if (weekStart < FIRST_REPORTING_WEEK) return NextResponse.json({ error: "Choose a week in 2026 or later." }, { status: 400 });
   if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart) || weekStart >= weekStartMondayCt() ||
       new Date(weekStart + "T12:00:00Z").getUTCDay() !== 1) {
     return NextResponse.json({ error: "weekStart required" }, { status: 400 });

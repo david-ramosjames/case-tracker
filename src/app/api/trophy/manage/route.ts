@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSessionUser } from "@/lib/auth/session";
 import { canManageTrophyAwards } from "@/lib/trophy/access";
+import { HISTORY_START } from "@/lib/trophy/catalog";
 import { isMonday } from "@/lib/trophy/clock";
 import { publishTrophies, readFrame } from "@/lib/trophy/publish";
 import { trophyDb } from "@/lib/trophy/repository";
@@ -37,6 +38,7 @@ export async function POST(request: Request) {
       }
     }
     const week = String(body.week ?? "");
+    if (week < HISTORY_START) return bad("Trophy Room results start in January 2026.");
     const reason = String(body.reason ?? "").trim();
     if (!isMonday(week) || !reason || reason.length > 500) return bad("Choose a week and give a reason.");
     if (body.action === "recover") {

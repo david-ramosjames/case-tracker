@@ -1,3 +1,4 @@
+import { HISTORY_START } from "./catalog";
 import { trophyClock } from "./clock";
 import { collectFrames } from "./collect";
 import { pages } from "./paging";
@@ -65,7 +66,7 @@ async function publish(action: Action, now: Date) {
     .eq("owner_key", "firm").maybeSingle();
   if (headError) throw headError;
   const rows = await pages((from, to) => db.from("trophy_weekly_snapshots").select("snapshot")
-    .order("week_start").range(from, to));
+    .gte("week_start", HISTORY_START).order("week_start").range(from, to));
   const stored: Frame[] = rows.map((r) => r.snapshot);
   const frames = new Map(stored.map((f) => [f.start, f]));
   let changes: Frame[];
@@ -97,6 +98,14 @@ async function publish(action: Action, now: Date) {
     ...eventRows("firm", room.firm.firm),
     ...Array.from(room.personal, ([id, row]) => eventRows(id, row.personal)).flat(),
   ];
+  // The correction RPC reconciles missing events for each rebuilt achievement.
+  // Keep the older archive intact while excluding it from the published room.
+  if (action.kind !== "refresh") {
+    const archive = await pages((from, to) => db.from("trophy_award_events")
+      .select("owner_key,achievement,period_start,result").lt("period_start", HISTORY_START)
+      .order("owner_key").order("achievement").order("period_start").range(from, to));
+    events.push(...archive);
+  }
   const { error } = await db.rpc("trophy_publish", {
     p_expected: head?.revision ?? null, p_frames: changes, p_progress: progress, p_events: events,
     p_actor: action.kind === "refresh" ? null : action.actor,

@@ -2,7 +2,7 @@
 
 import { Award, Clock3, Crown, Flame, Trophy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { METRICS, type Metric } from "@/lib/trophy/catalog";
+import { CATEGORIES, METRICS, type Metric } from "@/lib/trophy/catalog";
 import { displayValue, type Sticker } from "@/lib/trophy/achievements";
 import { weekLabel } from "@/lib/trophy/compute";
 import type { RevealStyle } from "@/lib/trophy/reveals";
@@ -11,6 +11,7 @@ import { isLit, shelves, winKey } from "@/lib/trophy/showcase";
 import type { TrophyWall } from "@/lib/trophy/wall";
 import { AwardReveal, StickerDetail, StickerTile } from "./sticker";
 import { TrophyBanner } from "./trophy-banner";
+import { IndividualRecords } from "./individual-records";
 import { useRoom } from "./trophy-shell";
 import { capturePodium, ShelfLanding, type Landing } from "./shelf-landing";
 import { WeeklyWinnersPanel } from "./weekly-winners-panel";
@@ -45,7 +46,7 @@ function WeeklyReview({ wall, firm }: { wall: TrophyWall; firm: boolean }) {
 }
 
 const sections = {
-  award: { label: "Awards", icon: Award },
+  award: { label: CATEGORIES.award, icon: Award },
   streak: { label: "Streaks", icon: Flame },
   record: { label: "Records", icon: Trophy },
   champion: { label: "Weekly titles", icon: Crown },
@@ -126,20 +127,24 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
             <section className="tr-section" id={"tr-" + group.kind} key={group.kind}>
               <div className="tr-section-title">
                 <Icon size={23} />
-                <h2>{label}</h2>
+                <h2>{group.kind === "record" ? firm ? "Firm records" : "Personal records" : label}</h2>
                 <i aria-hidden />
                 <span>{group.items.filter(isLit).length} / {group.items.length} {group.kind === "streak" ?
                   "active" : group.kind === "record" ? "set" : group.kind === "champion" ? "held" : "earned this period"}</span>
               </div>
+              {group.kind === "record" && <p className="tr-record-caption">{firm
+                ? "The best totals achieved by the whole firm."
+                : "Your best weeks alongside the highest result by one person in your role."}</p>}
               {rows(group.items, columns).map((row, i) =>
                 <div key={i} className="tr-shelf" style={{ gridTemplateColumns: "repeat(" + row.length + ", minmax(0, 1fr))" }}>
-                  {row.map(item => <StickerTile key={item.def.id} item={item}
+                  {row.map(item => <StickerTile key={item.def.id} item={item} claimed={claimed(item)}
                     onOpen={() => { if (!landing?.next) { setLanding(undefined); open(item.def.id); sound("open"); } }}
                     saving={saving || !!landing?.next} onClaim={pending.includes(item) ? () => claim([item]) : undefined} />)}
                 </div>)}
             </section>
           );
         })}
+        {firm && <IndividualRecords records={wall.individualRecords} />}
       </div>
       <footer className="tr-footer">
         {wall.refreshedAt && <span>Updated {new Date(wall.refreshedAt).toLocaleString("en-US", {

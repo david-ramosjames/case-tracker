@@ -131,7 +131,7 @@ describe("Overlapping duties", () => {
     const signed = definitionsFor(["intake", "legal_assistant"]).filter((d) => d.metric === "signed" && d.kind === "streak");
     assert.equal(signed.length, 1);
     assert.deepEqual(signed[0].thresholds, [5]);
-    assert.equal(legal.find((d) => d.kind === "streak" && d.metric === "signed")?.thresholds?.[0], 1);
+    assert.equal(legal.find((d) => d.kind === "streak" && d.metric === "signed")?.thresholds?.[0], 5);
     assert.deepEqual(trophyPeopleFromUsers(directory).map((p) => p.id), ["1", "2"]);
     assert.deepEqual(trophyPeopleFromUsers(directory, new Set(["3"]))[2].roles, []);
     assert.ok(definitionsFor([], true).every((d) => d.metric === "signed"));
@@ -142,7 +142,8 @@ describe("Overlapping duties", () => {
     const priorWeek = sample(prior);
     priorWeek.stage = "final";
     priorWeek.staff.one.person = { ...person, roles: ["legal_assistant"] };
-    priorWeek.staff.one.week.values.signed = 1;
+    priorWeek.staff.one.week.values.signed = 5;
+    priorWeek.staff.one.week.goals = { signed: 1 };
     const currentWeek = sample(current);
     currentWeek.staff.one.person = { ...person, roles: ["intake"] };
     currentWeek.staff.one.week.values.signed = 4;
@@ -152,7 +153,7 @@ describe("Overlapping duties", () => {
     const signing = row.personal.filter((s) => s.def.metric === "signed" && s.def.kind === "streak");
     assert.equal(signing.length, 1);
     assert.equal(signing[0].target, 5);
-    assert.equal(signing[0].history[0].target, 1);
+    assert.equal(signing[0].history[0].target, 5);
     assert.equal(signing[0].run, 1);
     assert.ok(row.personal.some((s) => s.def.id === "score-paralegal" && !s.active && s.history.length === 1));
   });

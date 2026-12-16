@@ -9,6 +9,7 @@ import { readFrame } from "@/lib/trophy/publish";
 import { allowedCorrections } from "@/lib/trophy/snapshots";
 import { TrophyOperations } from "@/components/trophy/trophy-operations";
 import { canManageTrophyAwards } from "@/lib/trophy/access";
+import { FIRST_REPORTING_WEEK } from "@/lib/trophy/catalog";
 import {
   defaultAwardWeekStart,
   getSpotlightForWeek,
@@ -28,7 +29,7 @@ export default async function TrophyAdminPage({
   const params = searchParams ? await searchParams : {};
   const current = weekStartMondayCt();
   const weekStart =
-    params.week && isMonday(params.week) ? params.week : defaultAwardWeekStart();
+    params.week && isMonday(params.week) && params.week >= FIRST_REPORTING_WEEK ? params.week : defaultAwardWeekStart();
   // Keep admin focused on recent closed weeks.
   if (weekStart > current) redirect(`/trophy/admin?week=${shiftWeekStart(current, -1)}`);
 

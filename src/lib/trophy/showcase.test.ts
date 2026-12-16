@@ -5,7 +5,7 @@ import { formatPct } from "./compute";
 import { evaluate } from "./achievements";
 import { trophyFixture } from "./fixtures";
 import {
-  austinSeason, claimScope, currentAward, figure, isLit, landsInHistory, pendingWins,
+  austinSeason, claimScope, currentAward, figure, isLit, shelfLit, pendingWins,
   progressLabel, shelves, streakMilestone, streakProgress, streakTier, winKey,
 } from "./showcase";
 
@@ -94,7 +94,8 @@ it("resets period awards, retaining previous wins and any unclaimed reveal", () 
     const after = evaluate(def, [previous, open]);
     assert.equal(before.history.length, 1, def.id);
     assert.equal(isLit(after), false, def.id);
-    assert.equal(landsInHistory(after), true, def.id);
+    assert.equal(shelfLit(after, false), false, def.id);
+    assert.equal(shelfLit(after, true), true, def.id);
     assert.deepEqual(after.history, before.history);
     assert.equal(winKey(after), winKey(before));
     assert.equal(pendingWins([after], new Set()).length, 1);
@@ -110,7 +111,7 @@ it("lights the confirmed tier only, including a lower tier than the historical b
   const now = evaluate(def, [previous, { ...open, confirmed: 10 }]);
   assert.ok(isLit(now));
   assert.equal(currentAward(now)?.milestone, 10);
-  assert.equal(landsInHistory(now), false);
+  assert.equal(shelfLit(now, false), true);
   assert.equal(now.highest, 15);
   assert.equal(now.history.length, 2);
   assert.equal(evaluate(def, [previous, { ...open, confirmed: 15 }]).history.length, 2);
@@ -178,13 +179,13 @@ it("upgrades weekly streak trophies at 5, 10 and 15 without capping new reveals"
     assert.equal(streakTier(reset), undefined);
     assert.equal(streakTier(reset, "best")?.name, "Diamond");
     assert.equal(streakTier(reset, "reveal")?.name, "Diamond");
-    assert.ok(landsInHistory(reset));
+    assert.ok(shelfLit(reset, true));
     const restarted = evaluate(def, [...stopped, { start: "31", value: 1 }]);
     assert.ok(isLit(restarted));
-    assert.ok(landsInHistory(restarted));
+    assert.ok(shelfLit(restarted, true));
     assert.equal(streakTier(restarted), undefined);
     const rebuilt = evaluate(def, [...stopped, ...weeks.slice(0, 5).map(w => ({ ...w, start: "4" + w.start }))]);
-    assert.equal(landsInHistory(rebuilt), false);
+    assert.ok(shelfLit(rebuilt, false));
     assert.equal(streakTier(rebuilt)?.name, "Sapphire");
     assert.equal(streakTier(rebuilt, "reveal")?.name, "Sapphire");
     assert.equal(streakTier(rebuilt, "best")?.name, "Diamond");

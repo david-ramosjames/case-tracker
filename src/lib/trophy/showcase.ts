@@ -4,6 +4,7 @@ import { chicagoDateParts } from "@/lib/performance/weeks";
 
 export const SEASONS = ["winter", "spring", "summer", "autumn"] as const;
 export type Season = typeof SEASONS[number];
+export const TOUR_KEY = "tour:room:v1";
 
 export function seasonVisit(date: Date) {
   const { month, year } = chicagoDateParts(date);
@@ -11,6 +12,10 @@ export function seasonVisit(date: Date) {
   // Winter starts in December and keeps the same key through February.
   // Colons keep this outside the achievement/period/milestone key format.
   return { season, key: `welcome:${season}:${month < 3 ? year - 1 : year}` };
+}
+
+export function newInvitations(visit: ReturnType<typeof seasonVisit>, inserted: string[]) {
+  return { entrance: inserted.includes(visit.key) ? visit.season : null, tour: inserted.includes(TOUR_KEY) };
 }
 
 export function austinSeason(date: Date): Season {
@@ -84,6 +89,12 @@ export function isLit(item: Sticker) {
   return !!item.active;
 }
 
+// The figure belongs to the collection. Progress, streak counters and tier
+// checkmarks still reflect only the reporting period, even after a past claim.
+export function shelfLit(item: Sticker, claimed: boolean) {
+  return isLit(item) || (claimed && !!revealWin(item));
+}
+
 // The bar tracks consecutive closed periods. The live activity count is separate.
 export function streakProgress(item: Sticker) {
   const run = item.run ?? 0;
@@ -135,14 +146,6 @@ export function revealWin(item: Sticker): Win | undefined {
     : item.history[0];
 }
 
-// A winning run can end and a new one start before the employee opens
-// the old celebration. Keep the new run's art and its historic win separate.
-export function landsInHistory(item: Sticker) {
-  if (!isLit(item)) return true;
-  if (item.def.kind !== "streak") return false;
-  const win = revealWin(item);
-  return !!win && item.history.indexOf(win) >= (item.run ?? 0);
-}
 
 export function winKey(item: Sticker) {
   const win = revealWin(item);

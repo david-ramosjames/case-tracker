@@ -5,6 +5,7 @@ import { requireSessionUser } from "@/lib/auth/session";
 import { cleanCaseNumber } from "@/lib/csv/parse";
 import { getCases, getUsers } from "@/lib/supabase/services";
 import { canManageTrophyAwards } from "@/lib/trophy/access";
+import { FIRST_REPORTING_WEEK } from "@/lib/trophy/catalog";
 import { saveFiveStarReview, deleteFiveStarReview } from "@/lib/trophy/repository";
 import { trophyPeopleFromUsers, trophyStaff } from "@/lib/trophy/staff";
 import { chicagoTodayYmd, weekStartMondayCt } from "@/lib/performance/weeks";
@@ -25,13 +26,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Enter a case and a valid review date through today." }, { status: 400 });
   }
   const weekStart = weekStartMondayCt(date);
+  if (weekStart < FIRST_REPORTING_WEEK) {
+    return NextResponse.json({ error: "The first reporting week starts January 5, 2026." }, { status: 400 });
+  }
   const [cases, users] = await Promise.all([getCases({ includeSignFlow: false }), getUsers()]);
   const record = cases.find((row) => cleanCaseNumber(row.shared.caseNumber) === caseNumber);
   if (!record) return NextResponse.json({ error: "Case not found." }, { status: 404 });
   const eligible = new Set(trophyPeopleFromUsers(await trophyStaff()).map((p) => p.id));
   if (body.preview === true) {
     const { attorneyId, paralegalId, legalAssistantId } = record.shared;
-    return NextResponse.json({ weekStart, ids: [attorneyId, paralegalId, legalAssistantId].filter((id) => id && eligible.has(id)) });
+    const ids = [attorneyId, paralegalId, legalAssistantId].filter(id => id && eligible.has(id));
+    return NextResponse.json({ weekStart, ids: [...new Set(ids)] });
   }
   if (body.confirmed !== true || !Array.isArray(body.contactIds) || !body.contactIds.length ||
       body.contactIds.some((id: unknown) => typeof id !== "string" || !eligible.has(id))) {

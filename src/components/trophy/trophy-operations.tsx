@@ -57,8 +57,8 @@ export function TrophyOperations({ week, results, directory, missed }: {
       {(message || busy) && <p role="status" className="rounded-xl bg-indigo-50 p-3">{busy ? "Updating results…" : message}</p>}
       <details className="border-t pt-3">
         <summary className="cursor-pointer font-extrabold">Intake eligibility</summary>
-        <p className="my-2 text-slate-600">Select dedicated Intake staff here. This only changes Trophy Room eligibility.
-          Legal assistants already receive signing credit. Adding Intake sets their weekly signing target to five.</p>
+        <p className="my-2 text-slate-600">Give dedicated Intake staff access to these shelves. Anyone named in the Intake field
+          on a signed case gets credit automatically. The streak requires five signed cases per week, regardless of job title.</p>
         <fieldset disabled={busy} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {directory.map((contact) => <label key={contact.id} className="flex items-center gap-2">
             <input type="checkbox" disabled={contact.fixed} checked={contact.fixed || contact.enabled}

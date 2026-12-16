@@ -3,6 +3,11 @@ export const TROPHY_ART = {
   skyline: "/trophy/skyline-austin.svg",
 } as const;
 
+// Weekly results follow the Monday that starts each Case Tracker week.
+export const HISTORY_START = "2026-01-01";
+export const FIRST_REPORTING_WEEK = "2026-01-05";
+export const SIGNING_GOAL = 5;
+
 export type TrophyViewId = "home" | "team" | "admin";
 export const TROPHY_NAV: Array<{ id: TrophyViewId; label: string; adminOnly?: boolean }> = [
   { id: "home", label: "My Trophies" },
@@ -22,7 +27,7 @@ export type Scope = Role | "firm";
 export type Period = "week" | "month" | "quarter";
 export type Kind = "streak" | "record" | "award" | "champion";
 export const CATEGORIES = {
-  all: "All", streak: "Streaks", record: "Records", award: "Awards", champion: "Champions",
+  all: "All", streak: "Streaks", record: "Records", award: "Milestones", champion: "Weekly titles",
 } as const;
 export type Filter = keyof typeof CATEGORIES;
 
@@ -126,9 +131,9 @@ export const CATALOG: Definition[] = [
   streak(para, "lit_event_scheduled", 3),
   record(para, "overall", "paralegal"),
   record(para, "demand_sent", "paralegal"),
-  record(para, "lawsuit_filed"),
-  record(para, "discovery_responses"),
-  record(para, "lit_event_scheduled"),
+  record(para, "lawsuit_filed", "paralegal"),
+  record(para, "discovery_responses", "paralegal"),
+  record(para, "lit_event_scheduled", "paralegal"),
   award(para, "demand_sent", [10, 15]),
   award(para, "lawsuit_filed", [10]),
   award(para, "lit_event_scheduled", [15, 25]),
@@ -141,8 +146,8 @@ export const CATALOG: Definition[] = [
   streak(atty, "lit_event_scheduled", 4),
   record(atty, "overall", "attorney"),
   record(atty, "lit_completed_combined", "attorney"),
-  record(atty, "settlement"),
-  record(atty, "disbursement"),
+  record(atty, "settlement", "attorney"),
+  record(atty, "disbursement", "attorney"),
   award(atty, "settlement", [5, 10]),
   award(atty, "disbursement", [5, 10]),
   award(atty, "lit_completed_combined", [15, 25]),
@@ -151,7 +156,7 @@ export const CATALOG: Definition[] = [
   title("attorney", "score-attorney", "overall", "Top attorney"),
 
   streak(assistant, "coverage", 0),
-  streak(assistant, "signed", 1),
+  streak(assistant, "signed", SIGNING_GOAL),
   record(assistant, "calls", "legal_assistant"),
   record(assistant, "texts", "legal_assistant"),
   title("legal_assistant", "calls", "calls", "Calls champion"),
@@ -188,11 +193,9 @@ export function supportsPhones(roles: readonly string[]) {
 }
 
 export function definitionsFor(roles: Scope[], creditedSigner = false) {
-  // The same sticker ID survives changes to Intake eligibility. Each frozen week
-  // retains the target for the employee's role at the time.
+  // Intake Manager credits the saved handler, independent of their login role.
   return CATALOG.filter((def) =>
     def.roles.some((role) => roles.includes(role)) ||
     (creditedSigner && !roles.includes("firm") && def.metric === "signed" && !def.roles.includes("firm"))
-  ).map((def) => def.metric === "signed" && def.kind === "streak" && roles.includes("intake")
-    ? { ...def, thresholds: [5] } : def);
+  );
 }

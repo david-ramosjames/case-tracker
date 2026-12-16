@@ -2,6 +2,7 @@
 
 import { PartyPopper } from "lucide-react";
 import { useRoom } from "./trophy-shell";
+import { FIRST_REPORTING_WEEK, ROLE_LABEL } from "@/lib/trophy/catalog";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { chicagoTodayYmd, formatWeekRangeLabel, shiftWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
@@ -86,7 +87,8 @@ export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveS
           </button>}
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-4 text-sm font-bold">
-          <button onClick={() => changeWeek(shiftWeekStart(weekStart, -1))}>← Older</button>
+          <button className="disabled:opacity-40" disabled={weekStart <= FIRST_REPORTING_WEEK}
+            onClick={() => changeWeek(shiftWeekStart(weekStart, -1))}>← Older</button>
           <span>{weekLabel}</span>
           <button className="disabled:opacity-40" disabled={weekStart >= current} onClick={() => changeWeek(shiftWeekStart(weekStart, 1))}>Newer →</button>
         </div>
@@ -140,6 +142,7 @@ export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveS
               <label key={key} className={key === "note" ? "sm:col-span-2" : ""}>
                 {{ caseNumber: "Case number", reviewedOn: "Review date", platform: "Platform", url: "Review URL (optional)", note: "Review text (optional)" }[key]}
                 <input className={field} type={key === "reviewedOn" ? "date" : key === "url" ? "url" : "text"}
+                  min={key === "reviewedOn" ? FIRST_REPORTING_WEEK : undefined}
                   max={key === "reviewedOn" ? chicagoTodayYmd() : undefined} required={key !== "note" && key !== "url"}
                   value={review[key]} onChange={(e) => {
                     setReview({ ...review, [key]: e.target.value });
@@ -150,13 +153,14 @@ export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveS
           </fieldset>
           {ids && <fieldset className="rounded-xl bg-slate-50 p-4 text-sm" disabled={busy}>
             <legend className="font-extrabold">Review credit</legend>
-            <p>New suggestions use the current case team. Select who was assigned on the review date.</p>
+            <p>Confirm the attorney, paralegal and legal assistant assigned on the review date. Each selected person
+              earns credit. The firm counts the review once.</p>
             <div className="my-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {reviewStaff.map((person) => <label key={person.id} className="flex items-center gap-2">
                 <input type="checkbox" checked={ids.includes(person.id)} onChange={(e) => {
                   setIds(e.target.checked ? [...ids, person.id] : ids.filter((id) => id !== person.id));
                   setConfirmed(false);
-                }} />{person.name}
+                }} /><span>{person.name}<small className="block text-slate-600">{person.roles.map(role => ROLE_LABEL[role]).join(" · ")}</small></span>
               </label>)}
             </div>
             <label className="flex items-center gap-2 font-bold">

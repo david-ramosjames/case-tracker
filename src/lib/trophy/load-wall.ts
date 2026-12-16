@@ -1,8 +1,10 @@
 import type { SessionUser } from "@/lib/auth/types";
 import { canBrowseTrophyRooms, trophyOwnerId } from "./access";
+import { HISTORY_START } from "./catalog";
 import { trophyClock } from "./clock";
+import { pages } from "./paging";
 import { trophyDb } from "./repository";
-import type { FirmProgress, PersonalProgress } from "./snapshots";
+import { compileProgress, type FirmProgress, type Frame, type PersonalProgress } from "./snapshots";
 import { trophyStaff, uniqueContact } from "./staff";
 import { reportingStart, type TrophyPerson, type TrophyWall } from "./wall";
 import type { Sticker } from "./achievements";
@@ -23,6 +25,7 @@ export function wallFromProgress(
   }
   return {
     viewerId: viewer.id, person, people: selectable, currentWeek: firm.currentWeek, refreshedAt,
+    individualRecords: firm.individualRecords,
     score: account?.score, care: account?.care, personal: account?.personal.map(withPeriod) ?? [],
     lastWeekScore: stale || firm.prior !== clock.prior ? undefined : account?.lastWeekScore,
     winners: firm.winners, quarter: firm.quarter, firm: firm.firm.map(withPeriod), historySince: firm.historySince,
@@ -54,13 +57,24 @@ export async function loadTrophyWall(input: { sessionUser: SessionUser; personId
   if (error) throw error;
   const shared = data.find((r) => r.owner_key === "firm");
   if (!shared) throw new Error("The first Trophy Room refresh is pending.");
-  const account: PersonalProgress | undefined = data.find((r) =>
+  let firm: FirmProgress = shared.payload;
+  let account: PersonalProgress | undefined = data.find((r) =>
     r.owner_key === selected && r.revision === shared.revision && r.payload?.person?.id === selected)?.payload;
+  // Between deployment and the next scheduled publication, the cached wall
+  // may still include pre-2026 results and one-case signing streaks. Rebuild
+  // from the Trophy Room snapshots only. Never write from a page request.
+  if (!firm.individualRecords || firm.historySince < HISTORY_START) {
+    const rows = await pages((from, to) => db.from("trophy_weekly_snapshots").select("snapshot")
+      .gte("week_start", HISTORY_START).lte("week_start", firm.currentWeek).order("week_start").range(from, to));
+    const compiled = compileProgress(rows.map(row => row.snapshot as Frame), trophyClock(new Date(shared.refreshed_at)));
+    firm = compiled.firm;
+    account = account && selected ? compiled.personal.get(selected) : undefined;
+  }
   if (account && account.person.id !== id) {
     // An administrator can inspect standings without reading the recipient's leadership note.
     for (const sticker of account.personal) if (sticker.def.rule === "manual") {
       sticker.history = sticker.history.map((win) => ({ ...win, note: undefined }));
     }
   }
-  return wallFromProgress(shared.payload, account, viewer, browse ? people : [], shared.refreshed_at);
+  return wallFromProgress(firm, account, viewer, browse ? people : [], shared.refreshed_at);
 }

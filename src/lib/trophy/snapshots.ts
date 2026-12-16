@@ -1,8 +1,8 @@
 import type { Fact, Sticker } from "./achievements";
-import { definitionsFor, type Metric } from "./catalog";
+import { definitionsFor, HISTORY_START, type Metric } from "./catalog";
 import type { TrophyClock } from "./clock";
 import { shiftWeekStart, type WeekMetricBag } from "./compute";
-import { collection, reportingStart, type ClientCare, type TrophyPerson, type TrophyWall, type Week } from "./wall";
+import { collection, recordBook, reportingStart, type ClientCare, type TrophyPerson, type TrophyWall, type Week } from "./wall";
 import { buildWeeklyWinners } from "./weekly-winners";
 
 // Only trophy inputs and stable source references. No phones, client names, case files or emails.
@@ -113,6 +113,7 @@ function calendar(frames: Frame[], kind: "months" | "quarters", today: string) {
   const latest = new Map<string, Fact>();
   for (const frame of frames) {
     for (const fact of frame[kind]) {
+      if (fact.start < HISTORY_START) continue;
       if (frame.stage === "final") confirmed.set(fact.start, fact.value);
       latest.set(fact.start, { ...fact, open: frame.stage !== "final" || fact.start === current,
         confirmed: confirmed.get(fact.start) });
@@ -124,13 +125,13 @@ function calendar(frames: Frame[], kind: "months" | "quarters", today: string) {
 export type PersonalProgress = Pick<TrophyWall, "personal" | "person" | "score" | "lastWeekScore" | "care"> & {
   pending?: Week["values"]; meetingCare?: ClientCare;
 };
-export type FirmProgress = Pick<TrophyWall, "firm" | "currentWeek" | "quarter" | "winners" | "historySince"> & {
+export type FirmProgress = Pick<TrophyWall, "firm" | "individualRecords" | "currentWeek" | "quarter" | "winners" | "historySince"> & {
   pending?: Week["values"]; prior: string; published: boolean;
 };
 export type Progress = { firm: FirmProgress; personal: Map<string, PersonalProgress> };
 
 export function compileProgress(source: Frame[], clock: TrophyClock): Progress {
-  const frames = [...source].sort((a, b) => a.start.localeCompare(b.start));
+  const frames = source.filter(f => f.start >= HISTORY_START).sort((a, b) => a.start.localeCompare(b.start));
   const current = frames.find((f) => f.start === clock.current);
   if (!current) throw new Error("Missing open week.");
   const prior = frames.find((f) => f.start === clock.prior);
@@ -150,19 +151,20 @@ export function compileProgress(source: Frame[], clock: TrophyClock): Progress {
   const firmWeeks = frames.map((f) => ({ ...f.firm, provisional: f.stage !== "final" }));
   const quarters = calendar(frames, "quarters", clock.today);
   const signedMonths = calendar(frames, "months", clock.today);
+  const { comparisons, individualRecords } = recordBook(people, weeksByPerson, clock.current);
   const personal = new Map<string, PersonalProgress>();
   const firm: FirmProgress = {
     currentWeek: clock.current, quarter: quarters.at(-1)!,
     firm: collection({ currentWeek: clock.current, weeks: firmWeeks, quarters, signedMonths }),
     winners: winners.map((w) => ({ ...w, spotlight: { ...w.spotlight, note: undefined } })),
     pending: pending?.firm.values, published: prior?.stage === "final", prior: clock.prior,
-    historySince: frames[0].start,
+    historySince: HISTORY_START, individualRecords,
   };
   for (const person of people) {
     const row = current.staff[person.id];
     const previous = prior?.staff[person.id]?.week;
     const weeks = weeksByPerson.get(person.id)!;
-    const items = collection({ person, people, weeks, peers: weeksByPerson, currentWeek: clock.current, winners });
+    const items = collection({ person, comparisons, weeks, currentWeek: clock.current, winners });
     personal.set(person.id, {
       person, personal: items, score: row?.week.eligible === false ? undefined : row?.week.values.overall,
       lastWeekScore: previous?.eligible === false ? undefined : previous?.values.overall,

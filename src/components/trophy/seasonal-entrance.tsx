@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, Flame, Flower2, Leaf, Music2, Snowflake, Sun, Trophy, VolumeX } from "lucide-react";
 import { collectionTotals, type Season } from "@/lib/trophy/showcase";
 import type { TrophyWall } from "@/lib/trophy/wall";
@@ -23,7 +23,7 @@ export function SeasonalEntrance({ season, wall, close, hushMusic }: {
   const { earned, active } = collectionTotals(wall.personal);
   const name = wall.person.name.trim().split(/\s+/)[0];
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const modal = dialog.current!;
     const audio = soundtrack.current!;
     const overflow = document.body.style.overflow;

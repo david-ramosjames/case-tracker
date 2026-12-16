@@ -5,6 +5,7 @@ import { computeFirmWeekActuals } from "@/lib/performance/team-rollup";
 import { ATTORNEY_FEES_QUARTER_METRIC, resolveTargetValue } from "@/lib/performance/targets";
 import { weekEndFromStart, weekStartMondayCt } from "@/lib/performance/weeks";
 import type { CaseRecord } from "@/lib/types";
+import { FIRST_REPORTING_WEEK, HISTORY_START, SIGNING_GOAL } from "./catalog";
 import { clientCare } from "./client-care";
 import type { TrophyClock } from "./clock";
 import { currentQuarter, listWeekStartsInclusive, quarterBounds, type WeekMetricBag } from "./compute";
@@ -45,7 +46,7 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
   const initial = !stored.length;
   const prior = old.get(clock.prior);
   const needPrior = (clock.reviewing || clock.seal) && prior?.stage !== "sealed" && prior?.stage !== "final";
-  const since = initial ? "0001-01-01" : recover ?? (needPrior ? clock.prior : clock.current);
+  const since = initial ? HISTORY_START : recover ?? (needPrior ? clock.prior : clock.current);
   const directory = await trophyStaff();
   const [recordsRaw, scoring, signings, stars, spots, daily, legacy, assumptions] = await Promise.all([
     getCases({ includeQuo: false, includeSignFlow: false }),
@@ -58,7 +59,7 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
   ]);
   const records = [...new Map(recordsRaw.map((r) => [r.shared.id, r])).values()];
   if (!directory.length || (!records.length && stored.length)) throw new Error("Firm data is unavailable.");
-  const { bagsByPerson, eligible, targets, done, firstWeek } = scoring;
+  const { bagsByPerson, eligible, targets, done } = scoring;
   const signers = new Set(signings.credits.map((c) => c.contact));
   for (const frame of stored) {
     for (const row of Object.values(frame.staff)) if (row.week.values.signed) signers.add(row.person.id);
@@ -68,13 +69,7 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
   const changes: Frame[] = [];
   const weeks = [clock.current];
   if (initial) {
-    const oldest = [firstWeek, clock.prior, ...signings.credits.map((c) => c.week),
-      ...[...reports.keys()].map((day) => weekStartMondayCt(new Date(day + "T12:00:00Z"))),
-      ...[stars, spots, legacy].flatMap((feed) => feed.map((r) => r.weekStart)),
-      ...records.flatMap((r) => [r.shared.dateSigned, r.tracker.result.disburseDate, ...r.tracker.disbursements.map((d) => d.disburseDate)])
-        .filter((s): s is string => !!s && /^(19|20)\d\d-\d\d-\d\d/.test(s))
-        .map((s) => weekStartMondayCt(new Date(s.slice(0, 10) + "T12:00:00Z")))].sort()[0];
-    weeks.splice(0, 1, ...listWeekStartsInclusive(oldest, clock.current));
+    weeks.splice(0, 1, ...listWeekStartsInclusive(FIRST_REPORTING_WEEK, clock.current));
   } else if (needPrior) weeks.push(clock.prior);
   if (recover && !weeks.includes(recover)) weeks.push(recover);
   for (const frame of stored) {
@@ -149,7 +144,7 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
       const leads = signings.credits.filter((c) => c.contact === id && c.week === start).map((c) => c.lead);
       const week: Week = {
         start, eligible: eligible(id, start),
-        goals: { ...card?.targets, signed: person.roles.includes("intake") ? 5 : 1 },
+        goals: { ...card?.targets, signed: SIGNING_GOAL },
         attorney: second && scoreValues(second),
         offDuty: activity?.offDuty, noClients: care?.assigned === 0,
         values: { ...scoreValues(card), signed: leads.length, reviews: reviewCount(reviews, id),

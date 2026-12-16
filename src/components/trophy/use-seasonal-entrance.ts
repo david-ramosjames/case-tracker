@@ -1,36 +1,43 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { austinSeason, SEASONS, seasonVisit, type Season } from "@/lib/trophy/showcase";
+import { austinSeason, SEASONS, seasonVisit, TOUR_KEY, type Season } from "@/lib/trophy/showcase";
 
-async function firstVisit(preview: boolean): Promise<Season | null> {
+type Invitations = { entrance: Season | null; tour: boolean };
+const none: Invitations = { entrance: null, tour: false };
+
+async function firstVisit(preview: boolean): Promise<Invitations> {
   if (preview) {
     const { season, key } = seasonVisit(new Date());
-    if (location.hash === "#reveals") return null;
-    if (location.hash === "#entrance") return season;
+    if (location.hash === "#reveals") return none;
+    if (location.hash === "#tour") return { ...none, tour: true };
+    if (location.hash === "#entrance") return { ...none, entrance: season };
     try {
-      if (localStorage.getItem("rjl-demo:" + key)) return null;
+      const entrance = localStorage.getItem("rjl-demo:" + key) ? null : season;
+      const tour = !localStorage.getItem("rjl-demo:" + TOUR_KEY);
       localStorage.setItem("rjl-demo:" + key, "1");
-    } catch { /* The offline demo also works without storage. */ }
-    return season;
+      localStorage.setItem("rjl-demo:" + TOUR_KEY, "1");
+      return { entrance, tour };
+    } catch { return { entrance: season, tour: true }; }
   }
   try {
     const response = await fetch("/api/trophy/welcome", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "enter" }), cache: "no-store",
+      body: JSON.stringify({ action: "enter", tour: true }), cache: "no-store",
       signal: AbortSignal.timeout(2500),
     });
     if (response.ok) {
-      const { entrance } = await response.json();
-      if (SEASONS.includes(entrance)) return entrance;
+      const { entrance, tour } = await response.json();
+      return { entrance: SEASONS.includes(entrance) ? entrance : null, tour: tour === true };
     }
   } catch { /* A slow or unavailable welcome service must not block the room. */ }
-  return null;
+  return none;
 }
 
 export function useSeasonalEntrance(eligible: boolean, preview: boolean, choice: Season | "auto") {
   const [entrance, setEntrance] = useState<Season | null>();
-  const request = useRef<Promise<Season | null> | null>(null);
+  const [tour, setTour] = useState(false);
+  const request = useRef<Promise<Invitations> | null>(null);
   useEffect(() => {
     if (!eligible || entrance !== undefined) return;
     let cancelled = false;
@@ -38,7 +45,11 @@ export function useSeasonalEntrance(eligible: boolean, preview: boolean, choice:
       if (document.hidden) return;
       // Reuse the result if React remounts the effect during the first request.
       request.current ??= firstVisit(preview);
-      void request.current.then(result => { if (!cancelled) setEntrance(result); });
+      void request.current.then(result => {
+        if (cancelled) return;
+        setEntrance(result.entrance);
+        setTour(result.tour);
+      });
     }
     visit();
     document.addEventListener("visibilitychange", visit);
@@ -52,6 +63,8 @@ export function useSeasonalEntrance(eligible: boolean, preview: boolean, choice:
   return {
     checking: eligible && entrance === undefined,
     scene: eligible && entrance,
+    tour: eligible && entrance === null && tour,
+    setTour,
     close,
     replay: () => setEntrance(choice === "auto" ? austinSeason(new Date()) : choice),
   };

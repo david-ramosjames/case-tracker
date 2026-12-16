@@ -7,7 +7,7 @@ The feature uses the existing Case Tracker accounts, staff directory, targets an
 1. Apply `supabase/sql/099_trophy_room_history.sql` to the shared Supabase project after `096_trophy_room.sql`. The new tables and publication function are server-only.
 2. Provide the existing Case Tracker Supabase service credentials and `CRON_SECRET`. Confirm the service can read the Intake Manager `leads` table in that project. Set `TROPHY_TEST_PHONE_TAILS` to the comma-separated test handset suffixes from Intake Manager (last ten digits each). The query also excludes test leads and non-work caller classes.
 3. Apply `supabase/sql/100_trophy_quo_daily_reports.sql` once, then connect [Quo Reporting](#quo-reporting-handoff). No extra Quo environment variables or copies of Router settings are needed in Case Tracker. Keep existing settings for other features.
-4. Staff assigned the Intake role in DocketFlow qualify automatically when it appears in Case Tracker contacts. Use **Admin Awards → Intake eligibility** only for additional employees. This leaves shared roles and login access unchanged. Legal assistants already get signing credit. An Intake assignment gives a five-signing weekly streak goal. Other signers have a one-signing goal. Only the saved Intake handler receives individual credit. Correct source data in Intake Manager if the saved name is ambiguous or missing.
+4. Anyone named in the **Intake** field on a signed case gets individual credit. All handlers need five qualifying cases in a reporting week for the signing streak. Screening alone earns no signing credit. The saved handler is matched by contact ID or unique name. Use **Admin Awards → Intake eligibility** to show dedicated Intake staff their shelves before their first signing. Shared roles and login access are unchanged.
 5. Use **Refresh results** to initialize or refresh. The first import reads history. Avoid changing a Spotlight or review during the five-minute publication window. The admin form will ask you to retry a change affecting the sealed week. It labels imported snapshots and uses only verified prior service or phone data. Missing history remains unknown. No message or award notification is sent externally.
 
 ## Quo Reporting handoff
@@ -87,11 +87,21 @@ The server matches a staff member by unique contact email. Only admins and super
 
 Admins and super admins can use **Admin Awards → Preview reveals** or `/trophy/admin#reveals`. Managers can still enter awards. The development-only `/trophy-preview#reveals` link runs on sample data. Choose a sample award to start a randomly selected animation and its matching music. **Play again** always changes the theme. The rehearsal uses sample achievements only. **Play preview music** controls just the sample fanfares.
 
-The header shows the current reporting week and selected staff member. For paralegals and attorneys, last week’s performance comes from the prior weekly snapshot, including corrections during Monday review. A missing or ineligible score shows as pending. The all-time count includes each trophy type once. The main figure on a recurring award lights up only for a confirmed win in the current reporting period. The smaller colored figure opens the history, and the × count is the number of winning periods. A higher tier replaces a lower tier in the same period. Records stay visible. Streak bars show the confirmed run toward the next five-period milestone. Current activity appears separately. Displayed scores round to whole percentages. Exact ties award a title to every winner.
+The header shows the current reporting week and selected staff member. For paralegals and attorneys, last week’s performance comes from the prior weekly snapshot, including corrections during Monday review. A missing or ineligible score shows as pending. The all-time count includes each trophy type once. A claimed trophy stays in color, including when a new period begins. Its claim label shows the winning period. Only confirmed results for the current period count toward the current milestone checks and section total. The smaller colored figure opens the history, and the × count is the number of winning periods. A higher tier replaces a lower tier in the same period. Records stay visible. Streak bars show the confirmed run toward the next five-period milestone. Current activity appears separately. Displayed scores round to whole percentages. Exact ties award a title to every winner.
 
 Firm Trophies shows actual progress and the quarter-end projection from the Performance overview. Only actual disbursed fees count toward earning a trophy. A missing projection shows as pending until the next successful refresh.
 
 **Sound effects** controls clicks and award fanfares. **Background music** plays *Starlight in the Library* and shows a separate volume slider. Both are off when the room opens. The score loads on demand, softens during an audible fanfare and returns to the selected volume when it ends. Switching tabs suspends the room audio. Leaving the Trophy Room stops playback.
+
+## Milestones, records and the first visit
+
+Results start in January 2026. Calendar totals include January 1 onward and weekly results start on Monday, January 5. The existing older snapshots and archived events are retained. A wall from an earlier version can be rebuilt from Trophy Room snapshots until the next publication. No new tables are required.
+
+**Milestones** covers recurring weekly, monthly and quarterly goals. A five-star review gives one credit to each confirmed team member, including the attorney, paralegal and legal assistant, and one credit to the firm. A single credited review keeps the weekly review streak going. The monthly review thresholds are five and ten.
+
+Personal record cards show the highest verified individual result in the matching group. **Firm Trophies** lists those individual records separately from the firm's combined totals. The public board shows the holder, winning week and result. A tie in the winning week lists each holder. A later equal result leaves the record in place.
+
+The interactive tour follows the seasonal entrance when both are due. The server records the first invitation with the separate key `tour:room:v1` for each signed-in account. Closing or skipping the invitation leaves **Room tour** available in the sidebar. The four lessons use practice examples for each role, including a simulated reveal with no claim request. Multi-role employees can switch tracks. Open `/trophy-preview#tour` in development to try all four jobs with sample data.
 
 ## Seasonal entrance
 
@@ -103,7 +113,7 @@ Use `/trophy-preview#entrance` in development to force a sample invitation on lo
 
 ## Shelf celebrations and streaks
 
-After a successful claim, **Place on shelf** brings the trophy to its own spot. A batch uses one camera position and lands the visible trophies together. Older wins go to the history icon if the current period is locked. **Replay celebration** and **See on shelf** repeat the effect without saving anything. Reduced motion skips the flight and automatic scrolling.
+After a successful claim, **Place on shelf** brings the trophy to its own spot. A batch uses one camera position and lands the visible trophies together. Claimed past wins land on the main figure while current progress remains separate. **Replay celebration** and **See on shelf** repeat the effect without saving anything. Reduced motion skips the flight and automatic scrolling.
 
 Weekly streaks earn Sapphire at 5, Emerald at 10 and Diamond at 15 confirmed weeks. The current run determines the ornament on the shelf. The drawer retains all earned upgrades after a reset. Further five-week milestones still earn celebrations. Quarterly streaks and volume awards keep their existing rules.
 

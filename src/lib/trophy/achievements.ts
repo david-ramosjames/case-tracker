@@ -71,6 +71,9 @@ function criteria(def: Definition) {
     return `Lead the ${group} group in ${metric} for a completed week. Ties share the title.`;
   }
   if (def.kind === "record") return `Set a new high for ${metric} in a completed ${def.period}. Equal results keep the existing record.`;
+  if (def.kind === "streak" && def.metric === "signed") {
+    return `Sign at least ${def.thresholds![0]} cases each week. Only cases naming you in Intake Manager’s Intake field count.`;
+  }
   if (def.kind === "streak" && def.metric === "reviews") return "Earn at least one five-star review each week.";
   if (def.rule === "perfect") return `Finish every eligible reporting week above 100% in a closed ${def.period}.`;
   if (def.metric === "fees") return `${def.rule === "above" ? "Exceed" : "Reach"} the quarterly Case Tracker goal for disbursed attorney fees.`;
@@ -100,7 +103,7 @@ function isKnown(fact: Fact | undefined): fact is Fact & { value: number } {
 }
 
 function threshold(def: Definition, fact: Fact) {
-  if (def.metric === "signed" && def.kind === "streak" && fact.goal) return fact.goal;
+  // The signing threshold is shared by all credited handlers, even in older snapshots.
   if (def.goal || def.rule === "perfect") return fact.goal && fact.goal > 0 ? fact.goal : undefined;
   return def.thresholds?.[0];
 }

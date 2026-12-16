@@ -13,7 +13,7 @@ const people: TrophyPerson[] = [
   { id: "new", name: "Alex Chen (new hire)", roles: ["paralegal"] },
 ];
 const currentWeek = "2026-11-16";
-const starts = Array.from({ length: 36 }, (_, i) => shiftWeekStart(currentWeek, i - 35));
+const starts = Array.from({ length: 46 }, (_, i) => shiftWeekStart(currentWeek, i - 45));
 
 function sampleWeeks(person: TrophyPerson): Week[] {
   const dual = person.id === "dual";
@@ -27,7 +27,7 @@ function sampleWeeks(person: TrophyPerson): Week[] {
     return {
       start, goals, values: {
         overall: open ? 0.86 : back % 5 === 0 ? 1 : dual ? (back % 3 === 0 ? 1.31 : 1.08) : person.id === "attorney" ? 1.18 : 1.26,
-        demand_sent: open ? 3 : back === 9 ? 1 : dual ? 6 : 5,
+        demand_sent: open ? 3 : back === 9 ? 1 : dual ? (back === 6 ? 10 : 6) : 5,
         lawsuit_filed: open ? 1 : back === 1 ? 2 : back > 2 ? 1 : 3,
         discovery_responses: open ? 1 : back === 12 ? 0 : 2,
         lit_event_scheduled: open ? 0 : back === 3 ? 1 : dual ? 6 : back > 3 ? 3 : 5,
@@ -70,15 +70,18 @@ export function trophyFixture(id: string, review = false) {
       [starts.at(-3)!, { contactId: "paralegal", name: "Maya Flores" }],
     ]),
   });
-  const firmWeeks = starts.map((start, i) => ({
-    start, values: {
-      lit_completed_combined: i === 29 ? 11 : i === 35 ? 10 : 15,
-      settlement: i === 26 ? 2 : i === 35 ? 3 : 7,
-      disbursement: i === 31 ? 0 : 4,
-      reviews: i === 33 ? 0 : 4, lawsuit_filed: 7, demand_sent: 6,
-      discovery_responses: 9, lit_event_scheduled: 14,
-    },
-  }));
+  const firmWeeks = starts.map((start, i) => {
+    const back = starts.length - i - 1;
+    return {
+      start, values: {
+        lit_completed_combined: back === 6 ? 11 : back === 0 ? 10 : 15,
+        settlement: back === 9 ? 2 : back === 0 ? 3 : 7,
+        disbursement: back === 4 ? 0 : 4,
+        reviews: back === 2 ? 0 : 4, lawsuit_filed: 7, demand_sent: 6,
+        discovery_responses: 9, lit_event_scheduled: 14,
+      },
+    };
+  });
   const pending = starts.at(-2)!;
   if (review) {
     for (const weeks of weeksByPerson.values()) weeks.at(-2)!.provisional = true;

@@ -1,6 +1,6 @@
 import { shiftWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
-import { evaluate, type Fact, type Sticker } from "./achievements";
-import { definitionsFor, supportsPhones, type Definition, type Metric, type Period, type Role } from "./catalog";
+import { evaluate, recordHistory, type Fact, type Sticker, type Win } from "./achievements";
+import { CATALOG, definitionsFor, supportsPhones, type Definition, type Metric, type Period, type Role } from "./catalog";
 import { type WeeklyWinnersWeek } from "./weekly-winners";
 
 export type TrophyPerson = { id: string; name: string; roles: Role[] };
@@ -23,10 +23,17 @@ export type CollectionInput = {
   weeks: Week[];
   person?: TrophyPerson;
   peers?: Map<string, Week[]>;
+  comparisons?: Map<string, Fact[]>;
   people?: TrophyPerson[];
   winners?: WeeklyWinnersWeek[];
   signedMonths?: Fact[];
   quarters?: Fact[];
+};
+
+// The public record book contains only the single best result for each
+// individual competition, never a roster or a colleague’s personal shelf.
+export type IndividualRecord = {
+  id: string; role: Role; metric: Metric; title: string; best?: Win;
 };
 
 export type TrophyWall = {
@@ -36,6 +43,7 @@ export type TrophyWall = {
   currentWeek: string;
   personal: Sticker[];
   firm: Sticker[];
+  individualRecords: IndividualRecord[];
   winners: WeeklyWinnersWeek[];
   care?: ClientCare;
   score?: number;
@@ -96,11 +104,11 @@ function weeklyFacts(def: Definition, weeks: Week[], current: string): Fact[] {
     const source = def.roles.length === 1 && def.roles[0] === "attorney" && week.attorney ? week.attorney : week.values;
     return {
       start: week.start, open: week.start === current || !!week.provisional,
-      eligible: (def.metric === "coverage" && week.offDuty) ||
+      eligible: (def.compareRole && week.roles && !canCompete(def, week, week.roles)) ||
+        (def.metric === "coverage" && week.offDuty) ||
         ((def.metric === "contact" || def.metric === "sentiment") && week.noClients) ? false : week.eligible,
       value: source[def.metric],
-      goal: def.metric === "signed" && def.kind === "streak" && week.roles
-        ? (week.goals?.signed ?? (week.roles.includes("intake") ? 5 : 1)) : week.goals?.[def.metric],
+      goal: week.goals?.[def.metric],
       note: def.metric === "coverage" && week.offDuty ? "No assigned days" : undefined,
     };
   });
@@ -119,15 +127,16 @@ function titleFacts(def: Definition, personId: string, winners: WeeklyWinnersWee
   }).reverse();
 }
 
+function canCompete(def: Definition, week: Week, roles: Role[]) {
+  if (def.metric === "signed") return supportsPhones(roles) || (week.values.signed ?? 0) > 0;
+  if (def.metric === "calls" || def.metric === "texts") return supportsPhones(roles);
+  return !!def.compareRole && roles.includes(def.compareRole);
+}
+
 function roleHighs(def: Definition, input: CollectionInput) {
   const highs = new Map<string, Fact>();
   for (const peer of input.people ?? []) {
-    if (!def.compareRole) continue;
-    const weeks = (input.peers?.get(peer.id) ?? []).filter((week) => {
-      const roles = week.roles ?? peer.roles;
-      if (def.metric === "signed") return supportsPhones(roles) || (week.values.signed ?? 0) > 0;
-      return def.metric === "calls" || def.metric === "texts" ? supportsPhones(roles) : roles.includes(def.compareRole!);
-    });
+    const weeks = (input.peers?.get(peer.id) ?? []).filter(week => canCompete(def, week, week.roles ?? peer.roles));
     for (const fact of weeklyFacts(def, weeks, input.currentWeek)) {
       if (fact.open || fact.eligible === false || fact.value == null || fact.value <= 0) continue;
       const best = highs.get(fact.start);
@@ -136,6 +145,22 @@ function roleHighs(def: Definition, input: CollectionInput) {
     }
   }
   return Array.from(highs.values()).sort((a, b) => a.start.localeCompare(b.start));
+}
+
+// Compute each competition once per publication. The firm board and the
+// comparison on a personal card must always have the same value and holder.
+export function recordBook(people: TrophyPerson[], peers: Map<string, Week[]>, currentWeek: string) {
+  const comparisons = new Map<string, Fact[]>();
+  const individualRecords: IndividualRecord[] = [];
+  for (const def of CATALOG) {
+    if (def.kind !== "record" || !def.compareRole) continue;
+    const facts = roleHighs(def, { currentWeek, weeks: [], people, peers });
+    comparisons.set(def.id, facts);
+    individualRecords.push({
+      id: def.id, role: def.compareRole, metric: def.metric, title: def.title, best: recordHistory(facts)[0],
+    });
+  }
+  return { comparisons, individualRecords };
 }
 
 export function collection(input: CollectionInput): Sticker[] {
@@ -152,7 +177,7 @@ export function collection(input: CollectionInput): Sticker[] {
     if (!input.person && def.metric === "signed") return evaluate(def, input.signedMonths ?? []);
     const weeks = weeklyFacts(def, input.weeks, input.currentWeek);
     const facts = def.period === "week" ? weeks : groupWeeks(weeks, def.period, def.rule === "perfect", input.currentWeek);
-    return evaluate(def, facts, def.compareRole ? roleHighs(def, input) : []);
+    return evaluate(def, facts, def.compareRole ? input.comparisons?.get(def.id) ?? roleHighs(def, input) : []);
   }).flatMap((item) => {
     if (activeIds.has(item.def.id)) return [item];
     // Earned awards stay in the collection after a role change. Do not advertise retired goals.
@@ -176,10 +201,11 @@ export function buildTrophyWall(input: {
 }): TrophyWall {
   const { person, currentWeek, winners, care } = input;
   const weeks = input.weeksByPerson.get(person.id) ?? [];
-  const personal = collection({ person, currentWeek, weeks, winners, peers: input.weeksByPerson, people: input.people });
+  const { comparisons, individualRecords } = recordBook(input.people, input.weeksByPerson, currentWeek);
+  const personal = collection({ person, currentWeek, weeks, winners, comparisons });
   const firm = collection({ currentWeek, weeks: input.firmWeeks, quarters: input.quarters, signedMonths: input.signedMonths });
   return {
-    viewerId: input.viewerId, person, people: input.selectable, currentWeek, personal, firm, care,
+    viewerId: input.viewerId, person, people: input.selectable, currentWeek, personal, firm, individualRecords, care,
     // Leadership notes belong in the recipient's drawer only.
     winners: winners.map((week) => ({ ...week, spotlight: { ...week.spotlight, note: undefined } })),
     quarter: input.quarters.at(-1)!,

@@ -4,7 +4,7 @@ import Image from "next/image";
 import { createContext, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
 import {
   DoorOpen, Gavel, Goal, Handshake, Heart, Landmark, LogOut, Megaphone, Menu, Music2, Settings2,
-  Trophy, Volume2, VolumeX, X,
+  Compass, Trophy, Volume2, VolumeX, X,
 } from "lucide-react";
 import { TrophyWallProvider, useTrophyWall } from "./trophy-wall-context";
 import { TROPHY_NAV } from "@/lib/trophy/catalog";
@@ -19,6 +19,8 @@ import "./trophy-room.css";
 import "./reveal-effects.css";
 import "./seasonal-entrance.css";
 import "./shelf-effects.css";
+import { TrophyTour } from "./trophy-tour";
+import "./trophy-tour.css";
 
 const icons = { home: Trophy, team: Landmark, admin: Settings2 };
 const valueIcons = { Integrity: Gavel, Compassion: Heart, Trust: Handshake, Advocacy: Megaphone, Results: Goal };
@@ -124,6 +126,10 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
           <Principles />
           <div className="tr-controls">
             {ownRoom && <button type="button" className="tr-reenter" disabled={entrance.checking}
+              onClick={() => { setMobileOpen(false); stopReveal(); entrance.setTour(true); }}>
+              <Compass size={17} aria-hidden />Room tour
+            </button>}
+            {ownRoom && <button type="button" className="tr-reenter" disabled={entrance.checking}
               onClick={() => { setMobileOpen(false); stopReveal(); entrance.replay(); }}>
               <DoorOpen size={17} aria-hidden />Replay entrance
             </button>}
@@ -154,6 +160,8 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
         <main className="tr-main" aria-busy={entrance.checking}>{children}</main>
         {wall && entrance.scene && !testing && <SeasonalEntrance season={entrance.scene} wall={wall}
           hushMusic={hushMusic} close={entrance.close} />}
+        {wall && entrance.tour && !testing && <TrophyTour key={wall.person.id} wall={wall} preview={preview}
+          play={playReveal} stop={stopReveal} close={() => entrance.setTour(false)} />}
         {canPreview && testing && <RevealPreview play={playReveal} stop={stopReveal} unavailable={unavailable}
           close={() => { stopReveal(); setTesting(false); }} />}
       </div>

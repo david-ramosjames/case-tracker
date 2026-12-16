@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef } from "react";
 import type { Sticker } from "@/lib/trophy/achievements";
-import { figure, landsInHistory, streakTier } from "@/lib/trophy/showcase";
+import { figure, streakTier } from "@/lib/trophy/showcase";
 import { Figurine } from "./sticker";
 
 export type Landing = {
@@ -47,8 +47,7 @@ export function ShelfLanding({ scene, done, chime }: {
     const pieces = new Map(Array.from(room.querySelectorAll<HTMLElement>(".tr-piece"), node => [node.dataset.awardId, node]));
     const targets = scene.items.flatMap((item, i) => {
       const piece = pieces.get(item.def.id);
-      const selector = landsInHistory(item) ? ".tr-history-link .tr-figure" : ".tr-niche .tr-figure";
-      const target = piece?.querySelector<HTMLElement>(selector);
+      const target = piece?.querySelector<HTMLElement>(".tr-niche .tr-figure");
       return piece && target ? [{ item, piece, target, i }] : [];
     });
     if (!targets.length) { finish(); return; }
@@ -61,7 +60,7 @@ export function ShelfLanding({ scene, done, chime }: {
       return rect.width > 0 && rect.top >= Math.max(0, stats?.getBoundingClientRect().bottom ?? 0) && rect.bottom <= innerHeight;
     };
     if (!targets.some(visible)) {
-      (targets.find(({ item }) => !landsInHistory(item)) ?? targets[0]).target.scrollIntoView({ block: "center", behavior: "instant" });
+      targets[0].target.scrollIntoView({ block: "center", behavior: "instant" });
     }
     const inView = targets.filter(visible);
     if (!inView.length) { finish(); return; }
@@ -95,8 +94,7 @@ export function ShelfLanding({ scene, done, chime }: {
       const dx = start.x - end.x;
       const dy = start.y - end.y;
       const lift = Math.min(140, Math.max(54, Math.abs(dx) * .26), Math.min(start.y, end.y) * .48);
-      // Render at podium size and shrink down. Scaling up a 25px history
-      // icon would magnify every particle and blur the flying trophy.
+      // Render at podium size to keep the flying artwork crisp.
       const scale = rect.width / size;
       Object.assign(flight.style, { left: end.x - size / 2 + "px", top: end.y - size / 2 + "px", width: size + "px" });
       play(target, [{ opacity: 0 }, { opacity: 0 }], impact);
