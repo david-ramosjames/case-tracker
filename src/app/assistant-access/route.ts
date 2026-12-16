@@ -8,7 +8,8 @@ export async function GET(request: Request) {
   if (!challenge || !/^[a-f0-9]{64}$/.test(challenge))
     return new Response("Start sign-in from Case Assistant.", {status:400});
   const user = await getSessionUser();
-  if (!user?.role)
+  if (!user) return new Response(null,{status:303,headers:{Location:"/login?next="+encodeURIComponent("/assistant-access?challenge="+challenge),"Cache-Control":"no-store"}});
+  if (!user.role)
     return new Response("Sign in to Case Tracker first, then reopen the workspace from Case Assistant.",{status:401});
   const db = createSupabaseAdminClient();
   if (!db) return new Response("Sign-in unavailable", {status:503});
