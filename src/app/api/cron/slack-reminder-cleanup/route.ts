@@ -32,6 +32,13 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const force = searchParams.get("force") === "true";
   const dryRun = searchParams.get("dryRun") === "true";
+  const caseNumber = searchParams.get("caseNumber")?.trim() || undefined;
+  const historyBackfill =
+    searchParams.get("historyBackfill") === "true"
+      ? true
+      : searchParams.get("historyBackfill") === "false"
+        ? false
+        : undefined;
 
   if (!force && !isSlackReminderCleanupWindow()) {
     return NextResponse.json({
@@ -43,7 +50,12 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await runDailyJob("slackReminderCleanup", { force: true, dryRun });
+    const result = await runDailyJob("slackReminderCleanup", {
+      force: true,
+      dryRun,
+      caseNumber,
+      historyBackfill,
+    });
     const slackNotify = await notifyDailyJobResult("slackReminderCleanup", result, { source: "cron" });
     return NextResponse.json({
       ...result,

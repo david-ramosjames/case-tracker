@@ -72,6 +72,24 @@ describe("reminder-cleanup classification", () => {
     assert.equal(isStaleCleanupTargetPost(settledExample), false);
   });
 
+  it("treats older Still need completeness wording as a cleanup target", () => {
+    const olderCompleteness = `@Ryan
+*Case #1675* (Courtney Cathey)
+Case Tracker Score: *6%* (completeness 14% · freshness 0%)
+Still need: *Liability, Expected disbursement quarter, Minimum value, Referral fee, Policy limits, Policy Source*
+
+_Reply in this thread with updates, for example:_
+\`\`\`
+Liability: Accepted
+Minimum: 75000
+Policy limits: 100000
+\`\`\`
+
+<https://example.com/cases/x|Open in Case Tracker>`;
+    assert.equal(isCompletenessAskPost(olderCompleteness), true);
+    assert.equal(isStaleCleanupTargetPost(olderCompleteness), true);
+  });
+
   it("fingerprints settled-undisbursed progress for exact-repeat deletes", () => {
     const key = settledUndisbursedFingerprint(settledExample);
     assert.ok(key);

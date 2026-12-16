@@ -225,6 +225,16 @@ export async function processSmsContactGapAutomations(options?: {
         continue;
       }
 
+      // Gap reset (new lawyer/client contact) supersedes any intentionally left-pending Slack
+      // approval so Approve on the old thread cannot send or corrupt the new checkpoint.
+      if (decision.resetGap && state?.pendingApprovalId) {
+        await updateSmsPendingApproval(state.pendingApprovalId, {
+          status: "rejected",
+          errorMessage:
+            "Superseded: client contact reset the gap; a new day-28 approval will be queued separately.",
+        });
+      }
+
       const messageBody = await buildContactGapMessage(recordWithContacts, recipient.phone, script);
       const approval = await createSmsPendingApproval({
         caseId: recordWithContacts.shared.id,
@@ -286,17 +296,10 @@ export async function processSmsContactGapAutomations(options?: {
 /** After Quo send succeeds for a contact-gap approval, advance playlist + checkpoint. */
 export async function finalizeContactGapAfterSend(approval: SmsPendingApproval) {
   if (approval.contactGapStep == null || approval.contactGapCheckpoint == null) return;
-  const state =
-    (await findContactGapStateByPendingApproval(approval.id)) ??
-    ({
-      caseId: approval.caseId,
-      phone: approval.phone,
-      nextStep: approval.contactGapStep,
-      gapAnchorInteractionAt: null,
-      sentCheckpoint: 0,
-      pendingApprovalId: approval.id,
-      pendingCheckpoint: approval.contactGapCheckpoint,
-    } as const);
+  // Only the approval currently claimed on gap state may advance checkpoints. Orphaned
+  // Slack Approves (left pending, then gap reset + re-queued) must not rewrite state.
+  const state = await findContactGapStateByPendingApproval(approval.id);
+  if (!state) return;
 
   await markContactGapSent({
     caseId: approval.caseId,
@@ -310,5 +313,8 @@ export async function finalizeContactGapAfterSend(approval: SmsPendingApproval) 
 /** Reject/cancel: free the checkpoint so cron can re-queue the same step. */
 export async function finalizeContactGapAfterReject(approval: SmsPendingApproval) {
   if (approval.contactGapStep == null) return;
+  // Ignore rejects for superseded / orphaned approvals — do not clear a newer pending claim.
+  const state = await findContactGapStateByPendingApproval(approval.id);
+  if (!state) return;
   await clearContactGapPending(approval.caseId, approval.phone);
 }

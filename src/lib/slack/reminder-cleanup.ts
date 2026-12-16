@@ -1,3 +1,5 @@
+import { cleanCaseNumber } from "@/lib/csv/parse";
+import { listStaleSlackBotPosts, markSlackBotPostDeleted } from "@/lib/slack/bot-posts";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   deleteSlackMessage,
@@ -74,7 +76,12 @@ export function isProtectedSlackBotPost(text: string) {
 
 /** Completeness ask posts (missing-fields notices). */
 export function isCompletenessAskPost(text: string) {
-  return text.includes("Case Tracker Score:") && /Empty fields still needed:/i.test(text);
+  if (!text.includes("Case Tracker Score:")) return false;
+  // Current wording + older "Still need(ed):" lines that shipped without "Empty fields".
+  return (
+    /Empty fields still needed:/i.test(text) ||
+    (/(?:^|\n)Still needs?:\s*/i.test(text) && /Reply in this thread with updates/i.test(text))
+  );
 }
 
 /** Freshness / 90-day field reminder posts. */
@@ -83,7 +90,7 @@ export function isFreshnessReminderPost(text: string) {
   if (isCompletenessAskPost(text)) return false;
   const hasScore = text.includes("Case Tracker Score:");
   const hasFreshnessCue =
-    /Still needed:/i.test(text) ||
+    /Still needs?:/i.test(text) ||
     /Due for review today:/i.test(text) ||
     /React ✅ or reply/i.test(text) ||
     /React :white_check_mark: or reply/i.test(text) ||
@@ -185,6 +192,7 @@ export async function deleteSameAskMissingFieldPosts(input: {
     if (ok) {
       deleted += 1;
       await clearReminderThreadIfMatches(message.ts);
+      await markSlackBotPostDeleted(channel, message.ts);
     }
   }
 
@@ -220,7 +228,10 @@ export async function deleteSameAskSettledUndisbursedPosts(input: {
     matched += 1;
     if (input.dryRun) continue;
     const ok = await deleteSlackMessage({ channel, ts: message.ts });
-    if (ok) deleted += 1;
+    if (ok) {
+      deleted += 1;
+      await markSlackBotPostDeleted(channel, message.ts);
+    }
   }
 
   return { deleted, matched };
@@ -237,7 +248,9 @@ export async function deletePriorFieldReminderMessage(input: {
   const channel = normalizeSlackChannelId(input.channelId);
   if (!channel) return false;
   if (input.dryRun) return true;
-  return deleteSlackMessage({ channel, ts });
+  const ok = await deleteSlackMessage({ channel, ts });
+  if (ok) await markSlackBotPostDeleted(channel, ts);
+  return ok;
 }
 
 export type ReminderCleanupResult = {
@@ -245,6 +258,10 @@ export type ReminderCleanupResult = {
   candidates: number;
   deleted: number;
   failed: number;
+  /** Deletes from stored Case Tracker post ledger (preferred path). */
+  ledgerDeleted: number;
+  /** Deletes found via optional channel-history backfill. */
+  historyDeleted: number;
   /** Channels skipped because the bot is not a member (usually private). */
   skippedNotInChannel: number;
   dryRun: boolean;
@@ -254,6 +271,7 @@ export type ReminderCleanupResult = {
   cursor: number;
   totalChannels: number;
   resumedFrom: number;
+  historyBackfill: boolean;
   stopReason?: "complete" | "time_budget" | "delete_budget" | "rate_limited" | "max_channels";
 };
 
@@ -304,13 +322,15 @@ async function saveCleanupCursor(cursor: number) {
 
 /**
  * Delete Case Tracker completeness/freshness/legacy reminder posts older than `olderThanDays`.
- * Never deletes protected post types (SMS, topic, stage, pulse, comments, ops).
  *
- * Budgeted + cursor-resumable: ~1.5k case channels cannot finish in one 800s Vercel
- * invocation when Slack rate-limits history/deletes.
+ * Preferred path: delete by stored channel+ts from `slack_bot_posts` (no history scan).
+ * Optional `historyBackfill` still pages channel history for pre-ledger orphans
+ * (defaults on for single-case manual runs, off for the evening cron).
  */
 export async function cleanupStaleCompletenessFreshnessPosts(options?: {
   olderThanDays?: number;
+  /** Only used when historyBackfill is on. */
+  lookbackDays?: number;
   dryRun?: boolean;
   maxChannels?: number;
   maxMessagesPerChannel?: number;
@@ -321,10 +341,24 @@ export async function cleanupStaleCompletenessFreshnessPosts(options?: {
   /** Override resume cursor (tests / manual). */
   startCursor?: number;
   persistCursor?: boolean;
+  /** Limit sweep to one case channel (manual Settings / ops). */
+  caseNumber?: string;
+  /**
+   * Scan channel history for orphan Case Tracker posts not in the ledger.
+   * Default: true for single-case runs, false for the global cron.
+   */
+  historyBackfill?: boolean;
 }): Promise<ReminderCleanupResult> {
   const olderThanDays = options?.olderThanDays ?? 21;
+  const lookbackDays = Math.max(olderThanDays + 1, options?.lookbackDays ?? 400);
   const dryRun = Boolean(options?.dryRun);
-  const persistCursor = options?.persistCursor ?? !dryRun;
+  const caseNumberFilter = options?.caseNumber?.trim()
+    ? cleanCaseNumber(options.caseNumber)
+    : null;
+  const historyBackfill = options?.historyBackfill ?? Boolean(caseNumberFilter);
+  // Single-case runs should not move the global evening cursor.
+  const persistCursor =
+    options?.persistCursor ?? (!dryRun && !caseNumberFilter && historyBackfill);
   const maxMs = options?.maxMs ?? 600_000;
   const maxDeletes = options?.maxDeletes ?? 120;
   const deadline = Date.now() + maxMs;
@@ -334,38 +368,86 @@ export async function cleanupStaleCompletenessFreshnessPosts(options?: {
     candidates: 0,
     deleted: 0,
     failed: 0,
+    ledgerDeleted: 0,
+    historyDeleted: 0,
     skippedNotInChannel: 0,
     dryRun,
     partial: false,
     cursor: 0,
     totalChannels: 0,
     resumedFrom: 0,
+    historyBackfill,
     stopReason: "complete",
   };
 
   if (!isSlackEnabled()) return result;
 
+  // 1) Preferred: delete exact Case Tracker posts we recorded when sending.
+  const ledgerPosts = await listStaleSlackBotPosts({
+    olderThanDays,
+    caseNumber: caseNumberFilter ?? undefined,
+    limit: maxDeletes,
+  });
+  result.candidates += ledgerPosts.length;
+
+  for (const post of ledgerPosts) {
+    if (Date.now() >= deadline) {
+      result.partial = true;
+      result.stopReason = "time_budget";
+      break;
+    }
+    if (!dryRun && result.deleted >= maxDeletes) {
+      result.partial = true;
+      result.stopReason = "delete_budget";
+      break;
+    }
+    if (dryRun) continue;
+
+    const ok = await deleteSlackMessage({
+      channel: post.channelId,
+      ts: post.messageTs,
+      pace: "bulk",
+    });
+    if (ok) {
+      result.deleted += 1;
+      result.ledgerDeleted += 1;
+      await markSlackBotPostDeleted(post.channelId, post.messageTs);
+      await clearReminderThreadIfMatches(post.messageTs);
+    } else {
+      result.failed += 1;
+    }
+  }
+
+  if (!historyBackfill || result.stopReason === "time_budget" || result.stopReason === "delete_budget") {
+    return result;
+  }
+
+  // 2) Optional backfill for posts made before the ledger existed.
   const botUserId = await getSlackBotUserId();
   const channelMap = await loadSlackChannelMapByCaseNumber();
   const channelIds = [
     ...new Set(
-      [...channelMap.values()]
-        .map((row) => normalizeSlackChannelId(row.slackChannelId ?? ""))
+      [...channelMap.entries()]
+        .filter(([caseNumber]) => !caseNumberFilter || caseNumber === caseNumberFilter)
+        .map(([, row]) => normalizeSlackChannelId(row.slackChannelId ?? ""))
         .filter((id): id is string => Boolean(id)),
     ),
   ].sort();
 
   result.totalChannels = channelIds.length;
-  const resumedFrom =
-    options?.startCursor != null
+  const resumedFrom = caseNumberFilter
+    ? 0
+    : options?.startCursor != null
       ? Math.max(0, Math.floor(options.startCursor))
       : await loadCleanupCursor();
   const startIndex = resumedFrom >= channelIds.length ? 0 : resumedFrom;
   result.resumedFrom = startIndex;
 
-  const latestExclusive = String(Math.floor(Date.now() / 1000) - olderThanDays * 24 * 60 * 60);
+  const nowSec = Math.floor(Date.now() / 1000);
+  const latestExclusive = String(nowSec - olderThanDays * 24 * 60 * 60);
+  const oldestInclusive = String(nowSec - lookbackDays * 24 * 60 * 60);
   const maxChannels = options?.maxChannels ?? channelIds.length;
-  const maxMessagesPerChannel = options?.maxMessagesPerChannel ?? 50;
+  const maxMessagesPerChannel = options?.maxMessagesPerChannel ?? 250;
 
   let index = startIndex;
   let scannedThisPass = 0;
@@ -389,9 +471,8 @@ export async function cleanupStaleCompletenessFreshnessPosts(options?: {
 
     let history: SlackHistoryMessage[] = [];
     try {
-      // No join: if the bot isn't in the channel it never posted there, so
-      // there's nothing for this cleanup to delete (orphan / stale mapping).
       history = await fetchChannelHistorySince(channelId, {
+        oldest: oldestInclusive,
         latest: latestExclusive,
         maxMessages: maxMessagesPerChannel,
         maxRetries: 1,
@@ -400,7 +481,7 @@ export async function cleanupStaleCompletenessFreshnessPosts(options?: {
     } catch (error) {
       if (isRateLimitedError(error)) {
         console.warn("Slack reminder cleanup: rate limited; pausing", { channelId, index });
-        index -= 1; // retry this channel next pass
+        index -= 1;
         result.channelsScanned -= 1;
         result.partial = true;
         result.stopReason = "rate_limited";
@@ -426,7 +507,6 @@ export async function cleanupStaleCompletenessFreshnessPosts(options?: {
         break;
       }
       if (!message.ts || !isBotMessage(message, botUserId)) continue;
-      // Double-check age from ts (conversations.history latest is exclusive).
       if (Number(message.ts) >= Number(latestExclusive)) continue;
       const text = messageText(message);
       if (!isStaleCleanupTargetPost(text)) continue;
@@ -437,7 +517,9 @@ export async function cleanupStaleCompletenessFreshnessPosts(options?: {
       const ok = await deleteSlackMessage({ channel: channelId, ts: message.ts, pace: "bulk" });
       if (ok) {
         result.deleted += 1;
+        result.historyDeleted += 1;
         await clearReminderThreadIfMatches(message.ts);
+        await markSlackBotPostDeleted(channelId, message.ts);
       } else {
         result.failed += 1;
       }
@@ -461,15 +543,6 @@ export async function cleanupStaleCompletenessFreshnessPosts(options?: {
 
   if (persistCursor) {
     await saveCleanupCursor(result.cursor);
-  }
-
-  if (result.skippedNotInChannel > 0) {
-    console.info("Slack reminder cleanup: skipped channels (bot not in channel)", {
-      skippedNotInChannel: result.skippedNotInChannel,
-      channelsScanned: result.channelsScanned,
-      cursor: result.cursor,
-      totalChannels: result.totalChannels,
-    });
   }
 
   return result;

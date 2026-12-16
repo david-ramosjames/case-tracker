@@ -746,6 +746,21 @@ export async function approveAndSendSmsPendingApproval(approvalId: string) {
     return { sent: false as const, reason: "quo_disabled" as const };
   }
 
+  // Contact-gap: refuse send if this Slack approval no longer owns the gap claim
+  // (left pending, lawyer contacted client, gap reset, newer day-28 re-queued).
+  if (claimed.contactGapStep != null) {
+    const { findContactGapStateByPendingApproval } = await import("@/lib/sms/contact-gap-store");
+    const linked = await findContactGapStateByPendingApproval(claimed.id);
+    if (!linked) {
+      await updateSmsPendingApproval(approvalId, {
+        status: "rejected",
+        errorMessage:
+          "Superseded: this contact-gap approval is no longer active (gap was reset or re-queued).",
+      });
+      return { sent: false as const, reason: "superseded" as const, message: "Contact-gap approval superseded." };
+    }
+  }
+
   try {
     // Remint right before send so Slack-queued texts still get ?rid= even if cron missed it.
     const messageBody = await personalizeCasePathUrlsInText({

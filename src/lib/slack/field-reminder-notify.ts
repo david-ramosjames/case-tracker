@@ -15,6 +15,7 @@ import {
   buildFieldReminderMessage,
   getDueFieldReminders,
 } from "@/lib/slack/field-reminders";
+import { recordSlackBotPost } from "@/lib/slack/bot-posts";
 import { deletePriorFieldReminderMessage } from "@/lib/slack/reminder-cleanup";
 import {
   createFieldReminder,
@@ -253,6 +254,13 @@ export async function sendSlackFieldReminders(
         trackerEntryId: record.tracker.id,
         fieldKey,
         slackThreadTs: message.ts,
+      });
+      await recordSlackBotPost({
+        kind: "freshness",
+        caseId: record.shared.id,
+        caseNumber: record.shared.caseNumber,
+        channelId: context.channelId,
+        messageTs: message.ts,
       });
 
       posted += 1;

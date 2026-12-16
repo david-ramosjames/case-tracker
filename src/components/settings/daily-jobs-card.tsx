@@ -259,7 +259,13 @@ function formatJobResult(step: DailyJobStep, body: Record<string, unknown>): str
       typeof result.skippedNotInChannel === "number" && result.skippedNotInChannel > 0
         ? `, ${result.skippedNotInChannel} not in channel`
         : "";
-    return `Deleted ${result.deleted ?? 0} stale completeness/freshness post(s) (${result.candidates ?? 0} candidates across ${result.channelsScanned ?? 0} channels${result.failed ? `, ${result.failed} failed` : ""}${skipped}).${partial}`;
+    const ledger =
+      typeof result.ledgerDeleted === "number" ? `, ${result.ledgerDeleted} from ledger` : "";
+    const history =
+      typeof result.historyDeleted === "number" && result.historyDeleted > 0
+        ? `, ${result.historyDeleted} from history backfill`
+        : "";
+    return `Deleted ${result.deleted ?? 0} stale completeness/freshness post(s) (${result.candidates ?? 0} candidates${ledger}${history}${result.channelsScanned ? ` across ${result.channelsScanned} channels` : ""}${result.failed ? `, ${result.failed} failed` : ""}${skipped}).${partial}`;
   }
 
   if (step === "smsTimeTriggers" && result) {
@@ -552,7 +558,11 @@ export function DailyJobsCard() {
           force: true,
           dryRun,
           caseNumber:
-            step === "fieldReminders" || step === "missingFields" ? caseNumber.trim() || undefined : undefined,
+            step === "fieldReminders" ||
+            step === "missingFields" ||
+            step === "slackReminderCleanup"
+              ? caseNumber.trim() || undefined
+              : undefined,
         }),
       });
 
@@ -630,7 +640,7 @@ export function DailyJobsCard() {
             <Input
               value={caseNumber}
               onChange={(event) => setCaseNumber(event.target.value)}
-              placeholder="Limit Slack field jobs to one case"
+              placeholder="Limit field / reminder-cleanup jobs to one case"
             />
           </label>
           <Button

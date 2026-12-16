@@ -37,6 +37,8 @@ export type DailyJobOptions = {
   skipSheetSync?: boolean;
   caseNumber?: string;
   dryRun?: boolean;
+  /** One-time orphan sweep: page channel history for pre-ledger Case Tracker posts. */
+  historyBackfill?: boolean;
 };
 
 export async function runDailyJobStep<T>(
@@ -77,14 +79,18 @@ async function runMissingFields(options: DailyJobOptions) {
 }
 
 async function runSlackReminderCleanup(options: DailyJobOptions) {
+  const scoped = Boolean(options.caseNumber?.trim());
+  const historyBackfill = options.historyBackfill ?? scoped;
   return cleanupStaleCompletenessFreshnessPosts({
     olderThanDays: 21,
     dryRun: options.dryRun,
-    // Leave headroom under Vercel maxDuration=800; resume via evening hour slots + cursor.
-    maxMs: 600_000,
-    // Higher delete budget so dense passes still advance the channel cursor.
-    maxDeletes: 200,
-    maxMessagesPerChannel: 50,
+    caseNumber: options.caseNumber,
+    // Cron: ledger-only by default. Pass historyBackfill / caseNumber for orphan sweeps.
+    historyBackfill,
+    lookbackDays: 400,
+    maxMs: scoped ? undefined : 600_000,
+    maxDeletes: scoped ? 500 : historyBackfill ? 200 : 200,
+    maxMessagesPerChannel: scoped ? 500 : 250,
   });
 }
 

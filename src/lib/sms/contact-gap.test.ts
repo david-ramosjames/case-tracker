@@ -91,6 +91,26 @@ describe("contact gap SMS playlist", () => {
     assert.equal(result.resetGap, true);
   });
 
+  it("leave-pending then lawyer call: old Slack pending does not block the next day-28", () => {
+    // Intentionally left pending (never approved/rejected). Lawyer calls → gap days reset.
+    // When the gap hits 28 again we must re-queue even though the original SMS was never cleared.
+    const result = resolveContactGapQueueAction({
+      daysWithoutContact: 28,
+      lastInteractionAt: "2026-12-10T15:00:00.000Z",
+      state: {
+        nextStep: 2,
+        gapAnchorInteractionAt: "2026-11-01T12:00:00.000Z",
+        sentCheckpoint: 0,
+        pendingApprovalId: "appr-left-pending",
+        pendingCheckpoint: 28,
+      },
+    });
+    assert.equal(result.action, "queue");
+    assert.equal(result.step, 2);
+    assert.equal(result.checkpoint, 28);
+    assert.equal(result.resetGap, true);
+  });
+
   it("treats Never (null interaction) as first checkpoint", () => {
     const result = resolveContactGapQueueAction({
       daysWithoutContact: null,

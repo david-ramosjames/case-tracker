@@ -13,6 +13,7 @@ import {
 } from "@/lib/attorney-score";
 import { getSlackFieldAlertSkipReason } from "@/lib/slack/field-alert-guards";
 import { getIncompleteCompletenessLabels } from "@/lib/slack/field-reminders";
+import { recordSlackBotPost } from "@/lib/slack/bot-posts";
 import { deleteSameAskMissingFieldPosts } from "@/lib/slack/reminder-cleanup";
 import { type CaseRecord, type CaseTrackerSettings } from "@/lib/types";
 import { daysSince } from "@/lib/utils";
@@ -273,6 +274,13 @@ export async function sendSlackMissingFieldNotices(
     }
 
     await saveReminderThread(record.shared.id, record.shared.caseNumber, message.ts);
+    await recordSlackBotPost({
+      kind: "completeness",
+      caseId: record.shared.id,
+      caseNumber: record.shared.caseNumber,
+      channelId: context.channelId,
+      messageTs: message.ts,
+    });
     posted += 1;
   }
 
