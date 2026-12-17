@@ -206,8 +206,11 @@ export function CaseTable({
     [activeRecords],
   );
 
-  const attorneys = users.filter((user) => user.role === "attorney");
-  const paralegals = users.filter((user) => user.role === "paralegal");
+  const attorneys = users.filter((user) => hasContactRole(user, "attorney"));
+  // Use capability roles (not only primary): e.g. Valeria is LA primary + paralegal.
+  const paralegals = users.filter(
+    (user) => hasContactRole(user, "paralegal") || hasContactRole(user, "paralegal_manager"),
+  );
   const legalAssistants = users.filter((user) => hasContactRole(user, "legal_assistant"));
   const quarterFilterOptions = useMemo(() => getTargetPeriodFilterOptions(), []);
   const statusFilterOptions = useMemo(() => {
