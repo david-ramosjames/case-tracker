@@ -73,6 +73,39 @@ describe("contact gap SMS playlist", () => {
     assert.equal(result.checkpoint, 56);
   });
 
+  it("after reject of day-28, does not re-queue until day 56", () => {
+    // Rejecting with "no" consumes the checkpoint (same as send) so the same alert
+    // is not repeated while the gap is still in the 28–55 day window.
+    const stillInWindow = resolveContactGapQueueAction({
+      daysWithoutContact: 40,
+      lastInteractionAt: "2026-11-14T12:00:00.000Z",
+      state: {
+        nextStep: 2,
+        gapAnchorInteractionAt: "2026-11-14T12:00:00.000Z",
+        sentCheckpoint: 28,
+        pendingApprovalId: null,
+        pendingCheckpoint: null,
+      },
+    });
+    assert.equal(stillInWindow.action, "skip");
+    assert.equal(stillInWindow.reason, "checkpoint_already_sent");
+
+    const nextCheckpoint = resolveContactGapQueueAction({
+      daysWithoutContact: 56,
+      lastInteractionAt: "2026-11-14T12:00:00.000Z",
+      state: {
+        nextStep: 2,
+        gapAnchorInteractionAt: "2026-11-14T12:00:00.000Z",
+        sentCheckpoint: 28,
+        pendingApprovalId: null,
+        pendingCheckpoint: null,
+      },
+    });
+    assert.equal(nextCheckpoint.action, "queue");
+    assert.equal(nextCheckpoint.checkpoint, 56);
+    assert.equal(nextCheckpoint.step, 2);
+  });
+
   it("after contact reset, queues day-28 again but keeps playlist cursor", () => {
     const result = resolveContactGapQueueAction({
       daysWithoutContact: 30,

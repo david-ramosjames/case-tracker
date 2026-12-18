@@ -171,7 +171,7 @@ export async function markContactGapSent(input: {
   if (error) throw new Error(error.message);
 }
 
-/** Clear pending claim so the same checkpoint can be re-queued after reject/cancel. */
+/** Clear pending claim without advancing sent checkpoint (orphan / incomplete reject). */
 export async function clearContactGapPending(caseId: string, phone: string) {
   const admin = requireAdmin();
   const { data: existing } = await admin

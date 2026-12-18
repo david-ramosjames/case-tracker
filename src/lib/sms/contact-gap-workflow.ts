@@ -310,11 +310,28 @@ export async function finalizeContactGapAfterSend(approval: SmsPendingApproval) 
   });
 }
 
-/** Reject/cancel: free the checkpoint so cron can re-queue the same step. */
+/**
+ * Reject/cancel ("no"): consume this checkpoint the same way a send would, so cron
+ * will not re-queue the same day-N alert. Next queue waits at least another interval
+ * (day 28 → day 56, etc.). Playlist cursor still advances.
+ */
 export async function finalizeContactGapAfterReject(approval: SmsPendingApproval) {
   if (approval.contactGapStep == null) return;
   // Ignore rejects for superseded / orphaned approvals — do not clear a newer pending claim.
   const state = await findContactGapStateByPendingApproval(approval.id);
   if (!state) return;
-  await clearContactGapPending(approval.caseId, approval.phone);
+
+  const checkpoint = approval.contactGapCheckpoint ?? state.pendingCheckpoint;
+  if (checkpoint == null) {
+    await clearContactGapPending(approval.caseId, approval.phone);
+    return;
+  }
+
+  await markContactGapSent({
+    caseId: approval.caseId,
+    phone: approval.phone,
+    nextStepAfterSend: advanceContactGapStep(approval.contactGapStep),
+    gapAnchorInteractionAt: state.gapAnchorInteractionAt,
+    sentCheckpoint: checkpoint,
+  });
 }
