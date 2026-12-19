@@ -11,6 +11,7 @@ import { isLit, shelves, winKey } from "@/lib/trophy/showcase";
 import type { TrophyWall } from "@/lib/trophy/wall";
 import { AwardReveal, StickerDetail, StickerTile } from "./sticker";
 import { TrophyBanner } from "./trophy-banner";
+import { TrophyGuide } from "./trophy-guide";
 import { IndividualRecords } from "./individual-records";
 import { useRoom } from "./trophy-shell";
 import { capturePodium, ShelfLanding, type Landing } from "./shelf-landing";
@@ -70,6 +71,7 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
   const cabinet = useRef<HTMLDivElement>(null);
   const [landing, setLanding] = useState<Landing>();
   const [columns, setColumns] = useState(6);
+  const [guiding, guide] = useState(false);
   const detail = items.find(item => item.def.id === detailId);
   useEffect(() => {
     const node = cabinet.current;
@@ -84,6 +86,7 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
 
   // A replay is local playback of a confirmed win. Never write to the claim ledger.
   function replay(item: Sticker) {
+    guide(false);
     show({ items: [item], theme: playReveal(), replay: (reveal?.replay ?? 0) + 1 });
   }
 
@@ -106,6 +109,7 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
     prepareReveal();
     const wins = await save(requested);
     if (!wins.length) return;
+    guide(false);
     if (reveal) return place(wins);
     open(undefined);
     present(wins);
@@ -113,7 +117,11 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
 
   return (
     <>
-      <TrophyBanner wall={wall} firm={firm} count={pending.length} saving={saving || !!landing?.next} onClaim={() => claim(pending)} />
+      <TrophyBanner wall={wall} firm={firm} count={pending.length} saving={saving || !!landing?.next} onClaim={() => claim(pending)}
+        onGuide={items.length && (firm || wall.person.id === wall.viewerId) ? () => {
+          sound("open");
+          guide(true);
+        } : undefined} />
       {error && <p className="tr-notice" role="alert">{error}{" "}
         <button type="button" className="underline" onClick={retry}>Retry sync</button>
       </p>}
@@ -151,6 +159,8 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
           timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
         })}</span>}
       </footer>
+      {guiding && <TrophyGuide firm={firm} items={items} pending={pending} cabinet={cabinet}
+        close={() => guide(false)} view={open} sound={sound} />}
       {detail && !reveal && <StickerDetail item={detail} close={() => open(undefined)} since={wall.historySince}
         replay={claimed(detail) ? () => replay(detail) : undefined}
         saving={saving} error={error} claim={pending.includes(detail) ? () => claim([detail]) : undefined} />}

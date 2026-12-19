@@ -9,11 +9,13 @@ import type { TrophyWall } from "@/lib/trophy/wall";
 import { useTrophyWall } from "./trophy-wall-context";
 import { useRoom } from "./trophy-shell";
 import { Meter } from "./sticker";
+import { GuideInvitation } from "./trophy-guide";
 
 const scenes = { winter: Snowflake, spring: Flower2, summer: Sun, autumn: Leaf };
 const pretty = (s: string) => s[0].toUpperCase() + s.slice(1);
 
-export function TrophyBanner({ wall, firm, count, onClaim, saving }: {
+export function TrophyBanner({ wall, firm, count, onClaim, saving, onGuide }: {
+  onGuide?: () => void;
   wall: TrophyWall; firm: boolean; count: number; onClaim: () => void; saving: boolean;
 }) {
   const { setPersonId } = useTrophyWall();
@@ -97,6 +99,7 @@ export function TrophyBanner({ wall, firm, count, onClaim, saving }: {
           <h1 ref={heading}>{title}</h1>
           <p>Sí se puede. Let’s do it together.</p>
         </div>
+        {onGuide && <GuideInvitation start={onGuide} />}
       </header>
       {items.length > 0 && <div className="tr-stats" ref={stats}>
         <div><Trophy /><div>
