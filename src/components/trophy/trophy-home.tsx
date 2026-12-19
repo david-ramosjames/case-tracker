@@ -12,6 +12,7 @@ import type { TrophyWall } from "@/lib/trophy/wall";
 import { AwardReveal, StickerDetail, StickerTile } from "./sticker";
 import { TrophyBanner } from "./trophy-banner";
 import { TrophyGuide } from "./trophy-guide";
+import { useShelfVisits } from "./laura";
 import { IndividualRecords } from "./individual-records";
 import { useRoom } from "./trophy-shell";
 import { capturePodium, ShelfLanding, type Landing } from "./shelf-landing";
@@ -72,6 +73,8 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
   const [landing, setLanding] = useState<Landing>();
   const [columns, setColumns] = useState(6);
   const [guiding, guide] = useState(false);
+  const canGuide = !!items.length && (firm || wall.person.id === wall.viewerId);
+  useShelfVisits(cabinet, canGuide && !guiding && !detailId && !reveal && !landing, columns);
   const detail = items.find(item => item.def.id === detailId);
   useEffect(() => {
     const node = cabinet.current;
@@ -117,8 +120,12 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
 
   return (
     <>
+      {canGuide && <>
+        <link rel="preload" as="image" href="/trophy/laura-shelf.webp" media="(prefers-reduced-motion: no-preference)" fetchPriority="low" />
+        <link rel="preload" as="image" href="/trophy/laura-applause.webp" media="(prefers-reduced-motion: no-preference)" fetchPriority="low" />
+      </>}
       <TrophyBanner wall={wall} firm={firm} count={pending.length} saving={saving || !!landing?.next} onClaim={() => claim(pending)}
-        onGuide={items.length && (firm || wall.person.id === wall.viewerId) ? () => {
+        onGuide={canGuide ? () => {
           sound("open");
           guide(true);
         } : undefined} />
@@ -159,7 +166,7 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
           timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
         })}</span>}
       </footer>
-      {guiding && <TrophyGuide firm={firm} items={items} pending={pending} cabinet={cabinet}
+      {guiding && <TrophyGuide firm={firm} items={items} pending={pending} cabinet={cabinet} columns={columns}
         close={() => guide(false)} view={open} sound={sound} />}
       {detail && !reveal && <StickerDetail item={detail} close={() => open(undefined)} since={wall.historySince}
         replay={claimed(detail) ? () => replay(detail) : undefined}

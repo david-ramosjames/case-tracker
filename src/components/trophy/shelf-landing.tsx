@@ -3,7 +3,9 @@
 import { useLayoutEffect, useRef } from "react";
 import type { Sticker } from "@/lib/trophy/achievements";
 import { figure, streakTier } from "@/lib/trophy/showcase";
+import { SHELF_FLIGHT_MS } from "@/lib/trophy/shelf-route";
 import { Figurine } from "./sticker";
+import { visitShelf } from "./laura";
 
 export type Landing = {
   items: Sticker[];
@@ -65,6 +67,7 @@ export function ShelfLanding({ scene, done, chime }: {
     const inView = targets.filter(visible);
     if (!inView.length) { finish(); return; }
 
+    const laura = visitShelf(inView[0].piece, "cheer");
     const animations: Animation[] = [];
     function play(node: Element, frames: Keyframe[], duration: number, delay = 0) {
       const animation = node.animate(frames, { duration, delay });
@@ -73,7 +76,7 @@ export function ShelfLanding({ scene, done, chime }: {
     }
     const startScroll = window.scrollY;
     const lit = new Set<HTMLElement>();
-    const duration = 770;
+    const duration = SHELF_FLIGHT_MS;
     const stagger = Math.min(90, 380 / inView.length);
     for (const [index, { item, piece, target, i }] of inView.entries()) {
       const flight = overlay.children[2 * i] as HTMLElement;
@@ -147,6 +150,7 @@ export function ShelfLanding({ scene, done, chime }: {
     return () => {
       finished = true;
       clearTimeout(last);
+      laura?.remove();
       animations.forEach(animation => animation.cancel());
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", finish);

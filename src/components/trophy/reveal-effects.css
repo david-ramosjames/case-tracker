@@ -1,4 +1,37 @@
 /* The preview and live awards share the same stage, lighting and animation. */
+/* Let the original portrait stay in place until the applause frames decode.
+   The final pose puts the cup back on her palm for the flight to the shelf. */
+.tr-applause {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  filter: drop-shadow(0 -3px 16px #ffbd683b);
+  mask-image: linear-gradient(black 70%, transparent);
+}
+.tr-applause img { width: 200%; height: 200%; max-width: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .tr-applause:has([data-ready]) { animation: tr-applaud 1.75s both; }
+  .tr-applause img[data-ready] { animation: tr-clap 1.75s step-end; }
+  .tr-applause:has([data-ready]) + .tr-laura,
+  .tr-presenter:has(.tr-applause [data-ready])::before { animation: tr-present 1.75s both; }
+}
+@keyframes tr-clap {
+  0%, 26%, 50% { transform: translate(0, 0); }
+  10%, 21%, 31%, 44%, 56% { transform: translate(-50%, 0); }
+  15%, 37%, 72% { transform: translate(-50%, -50%); }
+  62% { transform: translate(0, -50%); }
+}
+@keyframes tr-applaud {
+  0%, 86% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes tr-present {
+  0%, 86% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
 .tr-room button:disabled { cursor: wait; }
 .tr-dialog .tr-back:hover { text-decoration: underline; color: white; }
 .tr-dialog:has(.tr-preview-room) {

@@ -1,0 +1,76 @@
+.tr-laura-body {
+  display: block;
+  height: 100%;
+  aspect-ratio: 5 / 6;
+  background: url("/trophy/laura-shelf.webp") 0 66.666667% / 400% 400% no-repeat;
+  filter: drop-shadow(0 2px 2px #090318bd) drop-shadow(0 0 6px #ffcf8769);
+}
+.tr-walker {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--ledge) + 2px);
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  width: max-content;
+}
+.tr-shelf .tr-claim { z-index: 2; }
+.tr-walker::before {
+  content: "";
+  position: absolute;
+  inset: 90% 8% -4%;
+  background: radial-gradient(ellipse, #261328 6%, #ffc57391 37%, transparent 70%);
+}
+.tr-walker[data-facing]::after {
+  content: "✦";
+  position: absolute;
+  top: 21%;
+  left: 98%;
+  transform: translate(-50%, -50%);
+  color: #ffffcd;
+  text-shadow: 0 0 5px #fff, 0 0 10px #ffb440, 0 0 20px #ffaa17;
+  font: 18px/1 Georgia, serif;
+  animation: tr-reach 650ms var(--reach) both;
+}
+.tr-walker[data-facing="left"]::after { left: 2%; }
+@keyframes tr-reach {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-65deg) scale(.2); }
+  45% { opacity: 1; transform: translate(-50%, -50%) rotate(28deg) scale(1.4); }
+  100% { opacity: .92; }
+}
+
+.tr-guide-art .tr-laura-body {
+  margin: auto;
+  height: 108%;
+  background-position: 33.333333% 66.666667%;
+  animation: tr-hello 1.8s step-end;
+}
+@keyframes tr-hello {
+  0% { background-position: 0 66.666667%; }
+  12%, 47%, 82% { background-position: 33.333333% 66.666667%; }
+  31%, 64% { background-position: 66.666667% 66.666667%; }
+}
+.tr-guide-art .tr-laura-body + i { top: 35%; }
+.tr-guide-lucky:has(.tr-compass) { width: 108px; margin-block: 0; }
+.tr-compass {
+  inset: 9%;
+  border-radius: 50%;
+  border: 1px solid #fac979;
+  background:
+    radial-gradient(circle, #ffcc5340, transparent 60%),
+    repeating-conic-gradient(#ffdc824d 0 1deg, transparent 2deg 15deg),
+    linear-gradient(145deg, #422450, #181832);
+  box-shadow: inset 0 0 0 4px #17132c, inset 0 0 0 5px #f8c48873, 0 4px 12px #120a2626;
+}
+.tr-guide-art.tr-compass i, .tr-guide-lucky:has(.tr-compass) .tr-guide-flight i {
+  left: 50%;
+  top: 50%;
+}
+.tr-guide-art.tr-compass i { font-size: 46px; }
+.tr-guide-lucky:hover .tr-compass { box-shadow: 0 0 20px #ffc76570; }
+@media (max-width: 740px), (max-height: 520px) {
+  .tr-guide-lucky:has(.tr-compass) { width: 76px; }
+  .tr-guide-art.tr-compass i { font-size: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tr-walker { display: none; }
+}

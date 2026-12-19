@@ -336,6 +336,10 @@ export function AwardReveal({ items, close, next, firm, theme, preview, replay, 
     <Modal reveal theme={theme} close={close}>
       <div className="tr-celebrate">
         <figure className="tr-presenter">
+          <span className="tr-applause" aria-hidden>
+            <Image src="/trophy/laura-applause.webp" width={1024} height={1024} alt="" unoptimized loading="eager"
+              onLoad={event => { event.currentTarget.dataset.ready = "true"; }} />
+          </span>
           <Image className="tr-laura" src="/trophy/laura.webp" width={900} height={900} alt="" unoptimized loading="eager" />
           <div className="tr-stage" aria-hidden>
             <div className="tr-orbit" />
