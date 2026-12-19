@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { eligibleClaim, parseClaimRequest } from "./claims";
 import { trophyFixture } from "./fixtures";
-import { SAMPLES, sampleReveal, styles, surprise, type Sample } from "./reveals";
+import { presenterLine, SAMPLES, sampleReveal, styles, surprise, type Sample } from "./reveals";
 import { figure, revealWin, winKey } from "./showcase";
 
 it("recognizes the actual award identifiers from every role and collection", () => {
@@ -61,6 +61,18 @@ it("builds all previews from sample awards without a session or a database", () 
   assert.equal(revealWin(sampleReveal("emerald")[0])?.milestone, 10);
   assert.equal(revealWin(sampleReveal("diamond")[0])?.milestone, 15);
   assert.equal(revealWin(sampleReveal("firm")[0])?.milestone, 50);
+});
+
+it("keeps the presenter’s praise specific to the win and the whole collection on a batch", () => {
+  const streak = sampleReveal("streak")[0].def;
+  assert.equal(new Set(styles.map(theme => presenterLine(streak, false, false, theme))).size, styles.length);
+  const firm = sampleReveal("firm")[0].def;
+  for (const theme of styles) {
+    assert.match(presenterLine(firm, true, false, theme), /families/);
+    assert.match(presenterLine(firm, true, true, theme), /team/i);
+    assert.match(presenterLine(streak, false, true, theme), /collection/i);
+    assert.match(presenterLine(sampleReveal("personal")[0].def, false, false, theme), /clients/i);
+  }
 });
 
 it("uses the beer can for both the sample and the employee Spotlight", () => {

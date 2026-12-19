@@ -52,7 +52,7 @@
 .tr-room [data-theme="arcade"] { --accent: #83fbff; }
 .tr-room [data-theme="bloom"] { --accent: #f9c4f9; }
 .tr-room [data-theme="fiesta"] { --accent: #ffad90; }
-.tr-celebrate > .tr-sample-tag:not(.tr-label) {
+.tr-result > .tr-sample-tag:not(.tr-label) {
   font-size: 12px;
   font-weight: 800;
   color: var(--accent, #fae6b1);
@@ -191,8 +191,7 @@
 }
 
 @media (max-height: 750px) {
-  .tr-dialog.tr-reveal > div { padding-block: 25px; }
-  .tr-reveal .tr-stage { height: clamp(145px, 29vh, 210px); }
+  .tr-dialog.tr-reveal:not([data-theme]) > div { padding-block: 25px; }
   .tr-reveal .tr-principle { margin-top: 10px; }
   .tr-examples button { min-height: 58px; padding-block: 3px; }
 }
@@ -201,5 +200,45 @@
   .tr-examples button { padding-inline: 7px 12px; gap: 11px; }
   .tr-examples strong { font-size: 14px; }
   .tr-examples small { font-size: 12px; }
-  .tr-reveal .tr-stage { height: min(54vw, 221px); }
+}
+@media (max-width: 740px) {
+  .tr-reveal[data-theme] { width: min(455px, 95vw); }
+  .tr-celebrate {
+    grid-template-columns: 100%;
+    background: linear-gradient(0deg, #090e2499 27%, transparent 66%);
+  }
+  .tr-presenter {
+    width: min(88%, 45dvh);
+    margin: 14px auto 0;
+  }
+  .tr-presenter:has(.tr-figure + .tr-figure) .tr-stage {
+    width: 48%;
+    left: 56%;
+    top: 10%;
+  }
+  .tr-presenter figcaption {
+    inset: auto -2% 0;
+    padding: 10px 8px;
+  }
+  .tr-presenter b { font-size: 10px; margin-bottom: 3px; }
+  .tr-presenter figcaption span { font-size: 14px; }
+  .tr-result { padding: 17px 16px 19px; }
+  .tr-result h2 { font-size: clamp(24px, 6.6vw, 30px); margin: 7px auto; }
+  .tr-result > strong { font-size: 15px; }
+  .tr-result .tr-principle { margin-top: 9px; padding-top: 8px; }
+  .tr-result .tr-back { margin-top: 11px; }
+  .tr-result .tr-gold { margin-top: 12px; }
+}
+@media (max-width: 740px) and (max-height: 675px) {
+  .tr-presenter { width: min(82%, 250px); }
+  .tr-presenter figcaption { inset-inline: -4%; bottom: -8px; }
+  .tr-result { padding: 21px 10px 12px; }
+  .tr-result .tr-principle { font-size: 12px; margin-bottom: 0; }
+}
+@media (min-width: 741px) and (max-height: 500px) {
+  .tr-presenter { width: min(100%, 88dvh); justify-self: center; }
+  .tr-result { padding-block: 24px 16px; }
+  .tr-result h2 { font-size: 26px; margin-block: 8px; }
+  .tr-result .tr-back { margin-top: 9px; }
+  .tr-result .tr-principle { margin-block: 8px 0; padding-top: 7px; }
 }

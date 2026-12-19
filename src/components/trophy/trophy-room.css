@@ -838,20 +838,117 @@
 }
 .tr-reveal[open] { animation: tr-enter .26s ease-out; }
 .tr-reveal > div { padding: 32px 20px; overflow: hidden; }
-.tr-celebrate { text-align: center; position: relative; isolation: isolate; }
-.tr-celebrate .tr-label { color: #ffe0a1; letter-spacing: .21em; }
-.tr-celebrate > strong { color: var(--gold); font-size: 18px; font-weight: 800; }
-.tr-celebrate > p:not(.tr-label) { font-size: 14px; color: #d4daee; }
-.tr-celebrate .tr-principle { margin: 17px auto 4px; max-width: 310px; }
+/* Only award dialogs set a theme. The sample picker keeps its compact layout. */
+.tr-reveal[data-theme] {
+  width: min(900px, 95vw);
+  --accent: #ffda8d;
+}
+.tr-reveal[data-theme][open] { animation: none; }
+.tr-reveal[data-theme] > div { padding: 6px; }
+.tr-celebrate {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 48% minmax(0, 1fr);
+  text-align: center;
+  border-radius: 16px;
+  background: linear-gradient(105deg, transparent 38%, #090e2466 55%, #0b1023c7 89%);
+}
+.tr-presenter {
+  position: relative;
+  align-self: end;
+  aspect-ratio: 1;
+  width: 100%;
+  margin: 22px 0 0;
+}
+.tr-laura {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 -3px 16px #ffbd683b);
+  mask-image: linear-gradient(black 70%, transparent 100%);
+}
+.tr-presenter figcaption {
+  position: absolute;
+  inset: auto 3% 6% 6%;
+  padding: 14px 14px 12px;
+  color: #fff3d8;
+  background: linear-gradient(145deg, #242441f7, #0e132dfc 76%);
+  border: 1px solid #e8b560bf;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 3px #18172b, inset 0 0 0 4px #fff4ba1c, 0 6px 18px #0e071f59;
+}
+.tr-presenter b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  font-size: 11px;
+  line-height: 1.35;
+  font-weight: 800;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 5px;
+}
+.tr-presenter b::before, .tr-presenter b::after {
+  content: "";
+  width: 28px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, currentColor);
+}
+.tr-presenter b::after { transform: scaleX(-1); }
+.tr-presenter figcaption span {
+  display: block;
+  font-size: clamp(15px, 1.6vw, 17px);
+  line-height: 1.28;
+  text-wrap: balance;
+}
+.tr-result {
+  position: relative;
+  align-self: center;
+  padding: 46px 9% 37px 7%;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.tr-result .tr-label { color: var(--accent); letter-spacing: .21em; }
+.tr-result .tr-label::before, .tr-result .tr-label::after { content: "✦"; margin-inline: 9px; }
+.tr-result h2 { font-size: clamp(29px, 3.2vw, 40px); line-height: 1.06; margin: 13px auto; }
+.tr-result > strong { color: var(--gold); font-size: 17px; font-weight: 800; }
+.tr-result > p:not(.tr-label) { font-size: 14px; color: #d4daee; }
+.tr-result .tr-principle {
+  margin: 17px auto 4px;
+  padding-top: 13px;
+  max-width: 310px;
+  border-top: 1px solid var(--line);
+}
+.tr-result .tr-gold { min-width: 172px; }
 .tr-back { display: block; margin: 16px auto 0; font-size: 13px; color: var(--soft); }
+/* Center the award over the palm in the square artwork at any display size.
+   The shelf flight measures the figurines here just before the dialog closes. */
 .tr-stage {
-  height: clamp(170px, 32vh, 255px);
+  position: absolute;
+  left: 56%;
+  width: 54%;
+  aspect-ratio: 1;
+  top: 6%;
   display: grid;
   place-items: center;
-  position: relative;
-  z-index: -1;
   perspective: 700px;
 }
+.tr-presenter::before {
+  content: "";
+  position: absolute;
+  width: 37%;
+  height: 7%;
+  left: 64%;
+  top: 51%;
+  background: radial-gradient(ellipse, #fffad4 3%, #ffe6a479 35%, transparent 70%);
+  z-index: 1;
+  pointer-events: none;
+}
+.tr-presenter:has(.tr-figure + .tr-figure) .tr-stage { left: 57%; top: 4%; }
 .tr-podium {
   position: absolute;
   width: 100%;
@@ -868,13 +965,13 @@
   animation: tr-unveil 1.07s cubic-bezier(.23,.91,.32,1) backwards;
 }
 .tr-podium:has(.tr-figure + .tr-figure) .tr-figure {
-  height: min(68%, 32vw);
+  height: 55%;
   z-index: 1;
   filter: drop-shadow(0 6px 7px #15052099);
 }
-.tr-podium .tr-figure:nth-child(2):not(:last-child) { z-index: 2; height: min(83%, 42vw); }
-.tr-podium .tr-figure:first-child:not(:last-child) { margin-right: 48%; animation-delay: .1s; }
-.tr-podium .tr-figure:last-child:not(:first-child) { margin-left: 48%; animation-delay: .21s; }
+.tr-podium .tr-figure:nth-child(2):not(:last-child) { z-index: 2; height: 78%; }
+.tr-podium .tr-figure:first-child:not(:last-child) { margin-right: 59%; animation-delay: .1s; }
+.tr-podium .tr-figure:last-child:not(:first-child) { margin-left: 59%; animation-delay: .21s; }
 .tr-recap { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; color: var(--soft); font-size: 14px; }
 .tr-recap b { color: var(--gold); font-weight: 800; margin-left: 4px; }
 .tr-stage::before, .tr-stage::after {

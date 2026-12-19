@@ -5,6 +5,7 @@ The Trophy Room serves the WebP images in this folder directly. The seasonal lib
 - `winter.webp`, `spring.webp`, `summer.webp` and `autumn.webp` are original illustrated scenes. Only the selected scene loads.
 - `collection.webp` is a transparent 4 × 4 sheet of original collectible figures. Each square is 312 × 312 pixels. The index in `src/lib/trophy/showcase.ts` runs left to right from 0 to 15. Keep the bottoms of the bases aligned with the bottom of each square.
 - `five-stars.webp` is the five-star review trophy. All review awards and streaks use the same illustration, including the history drawer and replays.
+- `laura.webp` is an original transparent 3D-style portrait of Laura Ramos James for the celebration dialog. Her open palm is centered 83% across and 57% down the square. The real trophy sits on its own layer above that point, so its shelf flight and streak jewels match the award.
 - `bud-light.webp` is the separate transparent Bud Light Spotlight statuette. It appears on the shelf, in reveals, on the weekly winners board and in Admin Awards.
 - `ramos-james.webp` is the [firm’s white logo](https://www.ramosjames.com/wp-content/uploads/2025/05/ramosjames-new-logo-white-revised-f.webp).
 - The existing SVGs are the previous placeholder artwork.

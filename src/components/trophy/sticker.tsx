@@ -1,8 +1,9 @@
 "use client";
 
 import { Check, ChevronRight, Flame, History as HistoryIcon, LockKeyhole, RotateCcw, Shuffle, Sparkles, X } from "lucide-react";
+import Image from "next/image";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import { REVEALS, type RevealStyle } from "@/lib/trophy/reveals";
+import { presenterLine, REVEALS, type RevealStyle } from "@/lib/trophy/reveals";
 import { CATEGORIES, METRICS, ROLE_LABEL } from "@/lib/trophy/catalog";
 import { displayValue, periodLabel, type Sticker, type Win } from "@/lib/trophy/achievements";
 import {
@@ -334,47 +335,56 @@ export function AwardReveal({ items, close, next, firm, theme, preview, replay, 
   return (
     <Modal reveal theme={theme} close={close}>
       <div className="tr-celebrate">
-        {preview && <p className="tr-sample-tag">{preview.practice ? "Practice only · No trophy saved" : "Preview · " + REVEALS[theme]}</p>}
-        <p className="tr-label">{firm && "Firm · "}{label}</p>
-        <div className="tr-stage" aria-hidden>
-          <div className="tr-orbit" />
-          {theme === "fiesta" && <><div className="tr-firework" /><div className="tr-firework" /></>}
-          {Array.from({ length: 36 }, (_, i) => <i key={i} style={{
-            transform: "rotate(" + (i * 10) + "deg)", animationDelay: (i % 6) * 0.045 + "s",
-          }} />)}
-          <div className="tr-podium">
-            {art.map(s => <Figurine key={s.def.id} id={s.def.id} index={figure(s)} tier={streakTier(s, "reveal")} />)}
+        <figure className="tr-presenter">
+          <Image className="tr-laura" src="/trophy/laura.webp" width={900} height={900} alt="" unoptimized loading="eager" />
+          <div className="tr-stage" aria-hidden>
+            <div className="tr-orbit" />
+            {theme === "fiesta" && <><div className="tr-firework" /><div className="tr-firework" /></>}
+            {Array.from({ length: 36 }, (_, i) => <i key={i} style={{
+              transform: "rotate(" + (i * 10) + "deg)", animationDelay: (i % 6) * 0.045 + "s",
+            }} />)}
+            <div className="tr-podium">
+              {art.map(s => <Figurine key={s.def.id} id={s.def.id} index={figure(s)} tier={streakTier(s, "reveal")} />)}
+            </div>
           </div>
+          <figcaption>
+            <b>Laura Ramos James</b>
+            <span>{presenterLine(item.def, firm, batch, theme)}</span>
+          </figcaption>
+        </figure>
+        <div className="tr-result">
+          {preview && <p className="tr-sample-tag">{preview.practice ? "Practice only · No trophy saved" : "Preview · " + REVEALS[theme]}</p>}
+          <p className="tr-label">{firm && "Firm · "}{label}</p>
+          {batch ? <>
+            <h2 id="tr-title">{items.length} trophies claimed</h2>
+            <div className="tr-recap">{shelves(items).map(group => (
+              <span key={group.kind}>{group.kind === "champion" ? "Weekly titles" : CATEGORIES[group.kind]} <b>{group.items.length}</b></span>
+            ))}</div>
+            <p className="tr-principle">Sí se puede. Let’s do it together.</p>
+          </> : <>
+            <h2 id="tr-title">{copy.title}</h2>
+            <strong>{copy.detail}</strong>
+            <p>{periodLabel(win.start, item.def.period)}</p>
+            <p className="tr-principle"><b>{value}</b> · {VALUES[value]}</p>
+          </>}
+          {error && <p role="alert">{error}</p>}
+          {replay ? <>
+            <button type="button" className="tr-gold" onClick={replay}><RotateCcw size={16} />Play again</button>
+            {place && <button type="button" className="tr-back" onClick={place}>See on shelf</button>}
+            <button type="button" className="tr-back" onClick={close}>Back to trophy</button>
+          </> : preview ? <>
+            {preview.unavailable && <small role="status">Audio is unavailable in this browser.</small>}
+            {preview.practice
+              ? <button type="button" className="tr-gold" onClick={close}>Finish tour</button>
+              : <button type="button" className="tr-gold" onClick={preview.shuffle}><Shuffle size={16} />Play again</button>}
+            <button type="button" className="tr-back" onClick={preview.back}>{preview.practice ? "Back to tour" : "Try another award"}</button>
+          </> : <>
+            <button type="button" className="tr-gold" disabled={saving} onClick={close}>
+              {batch ? "Place on shelves" : "Place on shelf"}
+            </button>
+            {next && <button type="button" className="tr-back" disabled={saving} onClick={next}>Claim next trophy</button>}
+          </>}
         </div>
-        {batch ? <>
-          <h2 id="tr-title">{items.length} trophies claimed</h2>
-          <div className="tr-recap">{shelves(items).map(group => (
-            <span key={group.kind}>{group.kind === "champion" ? "Weekly titles" : CATEGORIES[group.kind]} <b>{group.items.length}</b></span>
-          ))}</div>
-          <p className="tr-principle">Sí se puede. Let’s do it together.</p>
-        </> : <>
-          <h2 id="tr-title">{copy.title}</h2>
-          <strong>{copy.detail}</strong>
-          <p>{periodLabel(win.start, item.def.period)}</p>
-          <p className="tr-principle"><b>{value}</b> · {VALUES[value]}</p>
-        </>}
-        {error && <p role="alert">{error}</p>}
-        {replay ? <>
-          <button type="button" className="tr-gold" onClick={replay}><RotateCcw size={16} />Play again</button>
-          {place && <button type="button" className="tr-back" onClick={place}>See on shelf</button>}
-          <button type="button" className="tr-back" onClick={close}>Back to trophy</button>
-        </> : preview ? <>
-          {preview.unavailable && <small role="status">Audio is unavailable in this browser.</small>}
-          {preview.practice
-            ? <button type="button" className="tr-gold" onClick={close}>Finish tour</button>
-            : <button type="button" className="tr-gold" onClick={preview.shuffle}><Shuffle size={16} />Play again</button>}
-          <button type="button" className="tr-back" onClick={preview.back}>{preview.practice ? "Back to tour" : "Try another award"}</button>
-        </> : <>
-          <button type="button" className="tr-gold" disabled={saving} onClick={close}>
-            {batch ? "Place on shelves" : "Place on shelf"}
-          </button>
-          {next && <button type="button" className="tr-back" disabled={saving} onClick={next}>Claim next trophy</button>}
-        </>}
       </div>
     </Modal>
   );
