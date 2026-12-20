@@ -132,8 +132,9 @@ export function ContactGapSettingsCard({ attorneys }: ContactGapSettingsCardProp
             <CardDescription className="mt-1.5">
               Rotating 12-message sequence for active cases when Client Contact goes quiet. Starts only after the case
               is at least {settings.minCaseAgeDays} days old, then queues the next script every{" "}
-              {settings.checkpointDays} days without qualifying contact. Each send goes to Slack for approval (shows
-              N of 12). Dead-time CasePath video is appended from the YouTube/video URL fields.
+              {settings.checkpointDays} days without qualifying contact. Approvals queue on weekdays only (Central);
+              weekend due dates wait until Monday. Each send goes to Slack for approval (shows N of 12). Dead-time
+              CasePath video is appended from the YouTube/video URL fields.
             </CardDescription>
           </div>
           <Badge variant={settings.enabled ? "success" : "secondary"}>

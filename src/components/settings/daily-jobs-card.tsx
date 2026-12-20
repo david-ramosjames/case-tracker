@@ -273,10 +273,14 @@ function formatJobResult(step: DailyJobStep, body: Record<string, unknown>): str
     const scope = filter?.caseNumber ? ` for case ${filter.caseNumber}` : "";
     if (result.reason === "slack_disabled") return "Slack is not configured.";
     if (result.reason === "no_time_automations") return "No enabled time-in-stage SMS automations.";
-    const contactGap = result.contactGap as { queued?: number; matched?: number } | undefined;
+    const contactGap = result.contactGap as
+      | { queued?: number; matched?: number; reason?: string }
+      | undefined;
     const gapNote =
       contactGap != null
-        ? ` Contact-gap: ${contactGap.queued ?? 0} queued (${contactGap.matched ?? 0} matched).`
+        ? contactGap.reason === "weekend"
+          ? " Contact-gap: skipped (weekends)."
+          : ` Contact-gap: ${contactGap.queued ?? 0} queued (${contactGap.matched ?? 0} matched).`
         : "";
     return `Queued ${result.queued ?? 0} time-in-stage SMS approval(s)${scope} (${result.matched ?? 0} match(es), ${result.skipped ?? 0} skipped, ${result.automations ?? 0} automation(s)).${gapNote}`;
   }

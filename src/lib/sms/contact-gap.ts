@@ -65,6 +65,15 @@ export function caseAgeDays(createdAt: string | null | undefined, now = Date.now
   return Math.floor((now - ms) / (1000 * 60 * 60 * 24));
 }
 
+/** Contact-gap Slack approvals only queue Mon–Fri in America/Chicago. */
+export function isContactGapQueueWeekday(now = new Date()) {
+  const weekday = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Chicago",
+    weekday: "short",
+  }).format(now);
+  return weekday !== "Sat" && weekday !== "Sun";
+}
+
 /**
  * Decide whether to queue the next playlist SMS for this gap.
  * Sequence index persists across contact resets; checkpoints reset when lastInteraction changes.

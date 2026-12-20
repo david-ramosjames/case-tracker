@@ -11,6 +11,7 @@ import {
   CONTACT_GAP_SCRIPT_COUNT,
   advanceContactGapStep,
   caseAgeDays,
+  isContactGapQueueWeekday,
   resolveContactGapQueueAction,
 } from "@/lib/sms/contact-gap";
 import {
@@ -146,6 +147,10 @@ export async function processSmsContactGapAutomations(options?: {
   const settings = await getContactGapSettings();
   if (!settings.enabled) {
     return { queued: 0, matched: 0, skipped: 0, reason: "disabled" as const };
+  }
+  // Weekend skip: Friday-due gaps wait until Monday morning cron.
+  if (!isContactGapQueueWeekday()) {
+    return { queued: 0, matched: 0, skipped: 0, reason: "weekend" as const };
   }
 
   const scripts = await listContactGapScripts();

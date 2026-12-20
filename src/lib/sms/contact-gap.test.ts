@@ -4,6 +4,7 @@ import {
   advanceContactGapStep,
   caseAgeDays,
   contactGapDueCheckpoint,
+  isContactGapQueueWeekday,
   resolveContactGapQueueAction,
 } from "./contact-gap";
 
@@ -153,6 +154,14 @@ describe("contact gap SMS playlist", () => {
     assert.equal(result.action, "queue");
     assert.equal(result.step, 1);
     assert.equal(result.checkpoint, 28);
+  });
+
+  it("queues contact-gap SMS only on Central weekdays", () => {
+    // Friday Dec 18 2026 10:00 CT = 16:00 UTC; Saturday Dec 19 10:00 CT.
+    assert.equal(isContactGapQueueWeekday(new Date("2026-12-18T16:00:00.000Z")), true);
+    assert.equal(isContactGapQueueWeekday(new Date("2026-12-19T16:00:00.000Z")), false);
+    assert.equal(isContactGapQueueWeekday(new Date("2026-12-20T16:00:00.000Z")), false);
+    assert.equal(isContactGapQueueWeekday(new Date("2026-12-21T16:00:00.000Z")), true);
   });
 
   it("computes case age in whole days", () => {
