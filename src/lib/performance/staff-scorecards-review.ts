@@ -175,6 +175,7 @@ export async function buildAllStaffBoard(input: {
           metrics: input.historyMetrics,
         }),
         attorneyBoardCommitted: asAttorney && buckets ? buckets.committed : undefined,
+        records: asAttorney ? personRecords : undefined,
       }),
     );
   }

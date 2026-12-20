@@ -307,7 +307,15 @@ export function PersonScorecardView({
       </div>
 
       <CompletedScorecardItems
-        key={personName}
+        key={`${personName}-this-week`}
+        card={bundle.thisWeekExpected}
+        personName={personName}
+        deliverables={deliverables}
+        nameById={nameById}
+      />
+
+      <CompletedScorecardItems
+        key={`${personName}-selected-week`}
         card={selectedWeek}
         personName={personName}
         deliverables={deliverables}

@@ -14,6 +14,7 @@ import {
 } from "@/lib/performance/deliverables";
 import { listProgressDismissalsForPerson } from "@/lib/performance/progress-dismissals";
 import { historicActualsByWeekForPerson } from "@/lib/performance/person-historic-actuals";
+import { attorneyCaseClosingDeliverables } from "@/lib/performance/attorney-case-closings";
 import { buildPersonScorecardBundle } from "@/lib/performance/person-scorecard";
 import { buildAllStaffBoard } from "@/lib/performance/staff-scorecards-review";
 import { hasContactRole } from "@/lib/contacts/roles";
@@ -107,6 +108,10 @@ export default async function PerformanceAttorneysPage({
         nameById={Object.fromEntries(users.map((u) => [u.id, u.name]))}
         viewerContactId={contact?.id ?? null}
         scorecard={all.scorecard}
+        scorecardDeliverables={[
+          ...all.deliverables,
+          ...attorneys.flatMap((attorney) => attorneyCaseClosingDeliverables(records, attorney.id)),
+        ]}
         boardBuckets={all.boardBuckets}
         canManualComplete={canManualComplete}
       />
@@ -213,6 +218,7 @@ export default async function PerformanceAttorneysPage({
         targets,
         historicActualsByWeek,
         attorneyBoardCommitted: boardBuckets?.committed,
+        records: attorneyRecords,
       })
     : null;
 
@@ -231,6 +237,11 @@ export default async function PerformanceAttorneysPage({
       nameById={nameById}
       viewerContactId={contact?.id ?? null}
       scorecard={scorecard}
+      scorecardDeliverables={
+        selectedAttorney
+          ? [...deliverables, ...attorneyCaseClosingDeliverables(attorneyRecords, selectedAttorney.id)]
+          : deliverables
+      }
       boardBuckets={boardBuckets}
       canManualComplete={canManualComplete}
     />

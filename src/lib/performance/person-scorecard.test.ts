@@ -9,6 +9,7 @@ import {
 } from "./person-scorecard";
 import { type PerformanceCommitment, type PerformanceDeliverable } from "@/lib/performance/types";
 import { chicagoWallTimeToUtcDate } from "@/lib/performance/weeks";
+import { type CaseRecord } from "@/lib/types";
 
 function deliverable(
   partial: Partial<PerformanceDeliverable> &
@@ -448,4 +449,141 @@ describe("person scorecard", () => {
     );
     assert.equal(counts.lit_completed_combined, 1);
   });
+
+  it("counts this week's sheet settlements and disbursements even when no done deliverable exists", () => {
+    const weekStart = "2026-12-14";
+    const lastWeekStart = "2026-12-07";
+    const attorneyId = "ryan";
+    const records = [
+      closingCase({
+        id: "c-994",
+        caseNumber: "994",
+        attorneyId,
+        clientName: "Myron Punter",
+        settlementDate: "2026-12-18",
+        parties: [
+          { id: "p1", label: "Myron Punter", weight: 0.5, settlementDate: "2026-12-18" },
+          { id: "p2", label: "Shaheem Punter", weight: 0.5, settlementDate: "2026-12-18" },
+        ],
+      }),
+      closingCase({
+        id: "c-1593",
+        caseNumber: "1593",
+        attorneyId,
+        clientName: "Joseph McClendon",
+        settlementDate: "2026-11-04",
+        disburseDate: "2026-12-18",
+        parties: [
+          {
+            id: "p3",
+            label: "Joseph McClendon",
+            weight: 1,
+            settlementDate: "2026-11-04",
+            disburseDate: "2026-12-18",
+          },
+        ],
+      }),
+      closingCase({
+        id: "c-1126",
+        caseNumber: "1126",
+        attorneyId,
+        clientName: "Mary Banda",
+        settlementDate: "2026-11-06",
+        parties: [
+          { id: "p4", label: "Mary Banda", weight: 0.5, settlementDate: "2026-11-06" },
+          {
+            id: "p5",
+            label: "Jazmine Bradford",
+            weight: 0.5,
+            settlementDate: "2026-11-06",
+            disburseDate: "2026-12-18",
+          },
+        ],
+      }),
+    ];
+    const bundle = buildPersonScorecardBundle({
+      role: "attorney",
+      personId: attorneyId,
+      weekStart,
+      lastWeekStart,
+      commitments: [],
+      targets: [],
+      records,
+      deliverables: [
+        deliverable({
+          id: "planned-settlement",
+          caseId: "c-994",
+          caseNumber: "994",
+          deliverableType: "settlement",
+          assigneeUserId: "para",
+          attorneyUserId: attorneyId,
+          workflowStatus: "committed",
+          clientNameSnapshot: "Myron Punter",
+        }),
+        deliverable({
+          id: "done-disbursement",
+          caseId: "c-1126",
+          caseNumber: "1126",
+          deliverableType: "disbursement",
+          assigneeUserId: "para",
+          attorneyUserId: attorneyId,
+          workflowStatus: "done",
+          completedAt: "2026-12-18T18:00:00.000Z",
+          clientNameSnapshot: "Mary Banda",
+        }),
+      ],
+    });
+
+    const done = bundle.thisWeekExpected;
+    assert.equal(done.rows.find((row) => row.key === "settlement")?.done, 1);
+    assert.equal(done.rows.find((row) => row.key === "disbursement")?.done, 1.5);
+    assert.equal(done.countedItems?.filter((item) => item.metricKey === "settlement").length, 2);
+    assert.equal(
+      done.countedItems?.find((item) => item.metricKey === "disbursement" && item.credit === 0.5)?.credit,
+      0.5,
+    );
+    assert.equal(done.countedItems?.some((item) => item.id === "done-disbursement"), false);
+  });
 });
+
+function closingCase(partial: {
+  id: string;
+  caseNumber: string;
+  attorneyId: string;
+  clientName: string;
+  settlementDate?: string | null;
+  disburseDate?: string | null;
+  parties: Array<{
+    id: string;
+    label: string;
+    weight: number;
+    settlementDate?: string | null;
+    disburseDate?: string | null;
+  }>;
+}): CaseRecord {
+  return {
+    shared: {
+      id: partial.id,
+      caseNumber: partial.caseNumber,
+      clientName: partial.clientName,
+      attorneyId: partial.attorneyId,
+      paralegalId: "para",
+    },
+    tracker: {
+      caseStage: "Settled",
+      result: {
+        settlementDate: partial.settlementDate ?? null,
+        attorneyFees: 1000,
+        disbursedStatus: partial.disburseDate ? "Yes" : "No",
+        disburseDate: partial.disburseDate ?? null,
+      },
+      disbursements: partial.parties.map((party) => ({
+        id: party.id,
+        partyLabel: party.label,
+        weight: party.weight,
+        settlementDate: party.settlementDate ?? null,
+        disburseDate: party.disburseDate ?? null,
+      })),
+    },
+  } as CaseRecord;
+}

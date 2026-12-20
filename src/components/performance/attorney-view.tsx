@@ -27,6 +27,7 @@ export function AttorneyView({
   nameById,
   viewerContactId,
   scorecard = null,
+  scorecardDeliverables,
   boardBuckets = null,
   canManualComplete = false,
   viewingAll = false,
@@ -43,6 +44,7 @@ export function AttorneyView({
   nameById: Record<string, string>;
   viewerContactId: string | null;
   scorecard?: PersonScorecardBundle | null;
+  scorecardDeliverables?: PerformanceDeliverable[];
   boardBuckets?: AttorneyBoardBuckets | null;
   canManualComplete?: boolean;
   viewingAll?: boolean;
@@ -66,6 +68,7 @@ export function AttorneyView({
       basePath="/performance/attorney"
       personSwitcherLabel="Attorney"
       scorecard={scorecard}
+      scorecardDeliverables={scorecardDeliverables}
       boardBuckets={boardBuckets}
       canManualComplete={canManualComplete}
       viewingAll={viewingAll}

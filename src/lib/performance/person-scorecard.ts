@@ -1,4 +1,8 @@
 import { isNotCompletedBoardDismiss } from "@/lib/performance/attorney-board";
+import {
+  attorneyCaseClosingsForWeek,
+  type AttorneyCaseClosing,
+} from "@/lib/performance/attorney-case-closings";
 import { deliverableCredit } from "@/lib/performance/client-share";
 import { isTrialScheduledDeliverable } from "@/lib/performance/lit-event-kind";
 import { isExcludedDiscoveryCredit } from "@/lib/performance/discovery-rules";
@@ -15,6 +19,7 @@ import {
   type PerformanceDeliverable,
   type PerformanceTarget,
 } from "@/lib/performance/types";
+import { type CaseRecord } from "@/lib/types";
 import {
   asDateText,
   formatWeekRangeLabel,
@@ -241,12 +246,25 @@ export function countAttorneyCompletions(
   personId: string,
   weekStart: string,
   items?: CountedCompletion[],
+  closings: AttorneyCaseClosing[] = [],
 ) {
   const counts = emptyAttorneyCounts();
+  const coveredSettlements = new Set(
+    closings.filter((closing) => closing.metricKey === "settlement").map((closing) => closing.caseId),
+  );
+  const coveredDisbursements = new Set(
+    closings.filter((closing) => closing.metricKey === "disbursement").map((closing) => closing.caseId),
+  );
   for (const item of deliverables) {
     if (!belongsToPerson(item, personId, "attorney")) continue;
     if (!completedInWeek(item, weekStart)) continue;
+    if (item.deliverableType === "settlement" && item.caseId && coveredSettlements.has(item.caseId)) continue;
+    if (item.deliverableType === "disbursement" && item.caseId && coveredDisbursements.has(item.caseId)) continue;
     addActual(counts, item, attorneyMetric(item), items);
+  }
+  for (const closing of closings) {
+    counts[closing.metricKey] += closing.credit;
+    items?.push({ id: closing.deliverable.id, metricKey: closing.metricKey, credit: closing.credit });
   }
   return counts;
 }
@@ -574,6 +592,8 @@ export function buildPersonScorecardBundle(input: {
    * deliverables). When set, Expected uses this list so scoring matches the board.
    */
   attorneyBoardCommitted?: PerformanceDeliverable[];
+  /** Case Tracker rows. Attorney settlements and disbursements count from sheet dates on these cases. */
+  records?: CaseRecord[];
 }): PersonScorecardBundle {
   const trendWeeks = input.trendWeeks ?? 13;
   const historic = input.historicActualsByWeek;
@@ -590,7 +610,13 @@ export function buildPersonScorecardBundle(input: {
       return { ...buildParalegalScorecard(ws, counts, goals), ...details };
     }
     const counts = attorneyCountsFromHistoric(imported) ??
-      countAttorneyCompletions(input.deliverables, input.personId, ws, countedItems);
+      countAttorneyCompletions(
+        input.deliverables,
+        input.personId,
+        ws,
+        countedItems,
+        input.records ? attorneyCaseClosingsForWeek(input.records, input.personId, ws) : [],
+      );
     const goals = resolveAttorneyTargets(input.targets, input.personId, ws);
     return { ...buildAttorneyScorecard(ws, counts, goals), ...details };
   }
@@ -615,19 +641,24 @@ export function buildPersonScorecardBundle(input: {
       input.personId,
       input.weekStart,
     );
+    const thisWeekDoneItems: CountedCompletion[] = [];
     const thisWeekDoneCounts = countParalegalCompletions(
       input.deliverables,
       input.personId,
       input.weekStart,
+      thisWeekDoneItems,
     );
     return {
       ...history,
-      thisWeekExpected: buildParalegalScorecard(
-        input.weekStart,
-        expectedCounts,
-        thisGoals,
-        thisWeekDoneCounts,
-      ),
+      thisWeekExpected: {
+        ...buildParalegalScorecard(
+          input.weekStart,
+          expectedCounts,
+          thisGoals,
+          thisWeekDoneCounts,
+        ),
+        countedItems: thisWeekDoneItems,
+      },
     };
   }
 
@@ -640,19 +671,25 @@ export function buildPersonScorecardBundle(input: {
         input.personId,
         input.weekStart,
       );
+  const thisWeekDoneItems: CountedCompletion[] = [];
   const thisWeekDoneCounts = countAttorneyCompletions(
     input.deliverables,
     input.personId,
     input.weekStart,
+    thisWeekDoneItems,
+    input.records ? attorneyCaseClosingsForWeek(input.records, input.personId, input.weekStart) : [],
   );
   return {
     ...history,
-    thisWeekExpected: buildAttorneyScorecard(
-      input.weekStart,
-      expectedCounts,
-      thisGoals,
-      thisWeekDoneCounts,
-    ),
+    thisWeekExpected: {
+      ...buildAttorneyScorecard(
+        input.weekStart,
+        expectedCounts,
+        thisGoals,
+        thisWeekDoneCounts,
+      ),
+      countedItems: thisWeekDoneItems,
+    },
   };
 }
 

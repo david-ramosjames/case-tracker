@@ -176,6 +176,8 @@ type Props = {
   basePath?: string;
   personSwitcherLabel?: string;
   scorecard?: PersonScorecardBundle | null;
+  /** Deliverables used to label completed scorecard items, including sheet-dated closings. */
+  scorecardDeliverables?: PerformanceDeliverable[];
   /** Attorney Output board: DF lit events + settlements (overrides default filters). */
   boardBuckets?: AttorneyBoardBuckets | null;
   /** Show ← / → week navigation (paralegal board / identify). */
@@ -372,6 +374,7 @@ export function MyWorkView({
   basePath,
   personSwitcherLabel,
   scorecard = null,
+  scorecardDeliverables,
   boardBuckets = null,
   showWeekToggle = false,
   canManualComplete = false,
@@ -2206,7 +2209,7 @@ export function MyWorkView({
           {scorecard && (selectedPerson || viewingAll) ? (
             <PersonScorecardView
               bundle={scorecard}
-              deliverables={initialDeliverables}
+              deliverables={scorecardDeliverables ?? initialDeliverables}
               nameById={viewingAll ? nameById : undefined}
               personName={
                 viewingAll
