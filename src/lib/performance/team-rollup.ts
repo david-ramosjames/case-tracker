@@ -1,5 +1,5 @@
 import { countsTowardSignedCaseMetrics, isCaseFullyDisbursed } from "@/lib/case-status";
-import { deliverableCredit } from "@/lib/performance/client-share";
+import { countClientsInName, deliverableCredit } from "@/lib/performance/client-share";
 import {
   FIRM_WEEKLY_METRICS,
   type FirmWeekMetricCell,
@@ -12,6 +12,7 @@ import { goalStatus } from "@/lib/performance/pair-metrics";
 import { resolveTargetValue } from "@/lib/performance/target-resolve";
 import { type PerformanceDeliverable, type PerformanceTarget } from "@/lib/performance/types";
 import {
+  asYmdPrefix,
   shiftWeekStart,
   weekEndFromStart,
   weekStartMondayCt,
@@ -101,39 +102,85 @@ export function sumStoredPairMetricsByWeek(input: {
   return byWeek;
 }
 
-function countSettlementsInWeek(records: CaseRecord[], weekStart: string, weekEnd: string) {
-  let count = 0;
-  for (const record of records) {
-    const settlementDate =
-      record.tracker.result.settlementDate ??
-      record.tracker.disbursements.find((d) => d.settlementDate)?.settlementDate ??
-      null;
-    if (!settlementDate) continue;
-    if (settlementDate < weekStart || settlementDate > weekEnd) continue;
-    if (record.tracker.caseStage === "Settled" || (record.tracker.result.attorneyFees ?? 0) > 0) {
-      count += 1;
-    }
-  }
-  return count;
+function dayOf(value: string | null | undefined) {
+  return asYmdPrefix(value);
 }
 
+function inWeek(day: string | null, weekStart: string, weekEnd: string) {
+  return Boolean(day && day >= weekStart && day <= weekEnd);
+}
+
+/** Sheet-dated settlements, using the same party weights as the Closings tab. */
+function countSettlementsInWeek(records: CaseRecord[], weekStart: string, weekEnd: string) {
+  let count = 0;
+  const caseIds = new Set<string>();
+  for (const record of records) {
+    const settlementDate =
+      dayOf(record.tracker.result.settlementDate) ??
+      record.tracker.disbursements.map((party) => dayOf(party.settlementDate)).find(Boolean) ??
+      null;
+    if (!inWeek(settlementDate, weekStart, weekEnd)) continue;
+    if (!(record.tracker.caseStage === "Settled" || (record.tracker.result.attorneyFees ?? 0) > 0)) continue;
+    const defaultCredit = countClientsInName(record.shared.clientName);
+    const partyRows = record.tracker.disbursements.filter(
+      (party) => dayOf(party.settlementDate) === settlementDate && typeof party.weight === "number" && party.weight > 0,
+    );
+    if (partyRows.length > 0) {
+      for (const party of partyRows) count += party.weight;
+    } else {
+      count += defaultCredit;
+    }
+    caseIds.add(record.shared.id);
+  }
+  return { count, caseIds };
+}
+
+/** Sheet-dated disbursements, using the same party weights as the Closings tab. */
 function countDisbursementsInWeek(records: CaseRecord[], weekStart: string, weekEnd: string) {
   let count = 0;
+  const caseIds = new Set<string>();
   for (const record of records) {
-    for (const d of record.tracker.disbursements) {
-      if (!d.disburseDate) continue;
-      if (d.disburseDate >= weekStart && d.disburseDate <= weekEnd) count += 1;
+    const defaultCredit = countClientsInName(record.shared.clientName);
+    let hit = false;
+    for (const party of record.tracker.disbursements) {
+      const disburseDay = dayOf(party.disburseDate);
+      if (!inWeek(disburseDay, weekStart, weekEnd)) continue;
+      count += typeof party.weight === "number" && party.weight > 0 ? party.weight : defaultCredit;
+      hit = true;
     }
+    const caseDisburseDay = dayOf(record.tracker.result.disburseDate);
     if (
+      !hit &&
       record.tracker.disbursements.length === 0 &&
       isCaseFullyDisbursed(record.tracker.result) &&
-      record.tracker.result.disburseDate
+      inWeek(caseDisburseDay, weekStart, weekEnd)
     ) {
-      const day = record.tracker.result.disburseDate;
-      if (day >= weekStart && day <= weekEnd) count += 1;
+      count += defaultCredit;
+      hit = true;
     }
+    if (hit) caseIds.add(record.shared.id);
   }
-  return count;
+  return { count, caseIds };
+}
+
+/** Done closing rows whose case has no sheet date in this week still count. */
+function uncoveredClosingCredit(
+  deliverables: PerformanceDeliverable[],
+  type: "settlement" | "disbursement",
+  weekStart: string,
+  weekEnd: string,
+  coveredCaseIds: Set<string>,
+) {
+  let total = 0;
+  for (const item of deliverables) {
+    if (item.workflowStatus !== "done" || !item.completedAt) continue;
+    if (item.deliverableType !== type) continue;
+    const day = item.completedAt.slice(0, 10);
+    if (day < weekStart || day > weekEnd) continue;
+    if (item.caseId && coveredCaseIds.has(item.caseId)) continue;
+    total += deliverableCredit(item.deliverableType, item.clientNameSnapshot);
+  }
+  return total;
 }
 
 export function computeFirmWeekActuals(input: {
@@ -177,13 +224,16 @@ export function computeFirmWeekActuals(input: {
     new_case: countSignedInWeek(input.records, input.weekStart, weekEnd),
   };
 
-  // Prefer Performance completions; fall back to Case Tracker settlement/disbursement dates.
-  if (fromDeliverables.settlement === 0) {
-    fromDeliverables.settlement = countSettlementsInWeek(input.records, input.weekStart, weekEnd);
-  }
-  if (fromDeliverables.disbursement === 0) {
-    fromDeliverables.disbursement = countDisbursementsInWeek(input.records, input.weekStart, weekEnd);
-  }
+  // Sheet dates are the closing source. Done rows alone miss settlements and disbursements
+  // that synced from the sheet before a performance row was completed.
+  const settlements = countSettlementsInWeek(input.records, input.weekStart, weekEnd);
+  const disbursements = countDisbursementsInWeek(input.records, input.weekStart, weekEnd);
+  fromDeliverables.settlement =
+    settlements.count +
+    uncoveredClosingCredit(input.deliverables, "settlement", input.weekStart, weekEnd, settlements.caseIds);
+  fromDeliverables.disbursement =
+    disbursements.count +
+    uncoveredClosingCredit(input.deliverables, "disbursement", input.weekStart, weekEnd, disbursements.caseIds);
 
   return fromDeliverables;
 }

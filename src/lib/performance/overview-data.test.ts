@@ -286,4 +286,80 @@ describe("pendingSignedCases", () => {
       ["Dayan Boijseauneau"],
     );
   });
+
+  it("matches a shortened case name when the intake name has extra given names", () => {
+    const pending = pendingSignedCases(
+      [
+        {
+          id: "lead-1843",
+          name: "Jesus Francisco Amaya Rodriguez individually and A/N/F Matthew Amaya Garcia",
+          phone: "5122039444",
+          caseId: null,
+          caseNumber: null,
+          signedOn: "2026-12-11",
+        },
+        {
+          id: "lead-1847",
+          name: "Adriana Xochitl Fernandez Marquez",
+          phone: "5126969242",
+          caseId: null,
+          caseNumber: null,
+          signedOn: "2026-12-13",
+        },
+      ],
+      [
+        {
+          id: "case-1843",
+          caseNumber: "1843",
+          clientName: "Jesús Francisco Rodríguez",
+          phones: ["5125765410"],
+          dateSigned: "2026-12-11",
+          createdAt: "2026-12-11",
+        },
+        {
+          id: "case-1847",
+          caseNumber: "1847",
+          clientName: "Adriana Fernandez",
+          phones: ["7372290131"],
+          dateSigned: "2026-12-14",
+          createdAt: "2026-12-14",
+        },
+        {
+          id: "case-1842",
+          caseNumber: "1842",
+          clientName: "Daniel Rodriguez",
+          phones: ["5122944019"],
+          dateSigned: "2026-12-10",
+          createdAt: "2026-12-10",
+        },
+      ],
+    );
+    assert.deepEqual(pending, []);
+  });
+
+  it("does not treat a shared surname as the same signed person", () => {
+    const pending = pendingSignedCases(
+      [
+        {
+          id: "lead-1843",
+          name: "Jesus Francisco Amaya Rodriguez individually and A/N/F Matthew Amaya Garcia",
+          phone: "5122039444",
+          caseId: null,
+          caseNumber: null,
+          signedOn: "2026-12-11",
+        },
+      ],
+      [
+        {
+          id: "case-1842",
+          caseNumber: "1842",
+          clientName: "Daniel Rodriguez",
+          phones: ["5122944019"],
+          dateSigned: "2026-12-10",
+          createdAt: "2026-12-10",
+        },
+      ],
+    );
+    assert.equal(pending.length, 1);
+  });
 });

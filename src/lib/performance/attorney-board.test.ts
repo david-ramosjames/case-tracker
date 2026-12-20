@@ -117,7 +117,10 @@ describe("buildAttorneyBoardBuckets", () => {
     assert.equal(buckets.finished.some((r) => r.id === "d-lit"), true);
     assert.equal(buckets.finished.some((r) => r.deliverableType === "settlement"), true);
     assert.equal(buckets.committed.some((r) => r.id === "docket:ev-this"), true);
-    assert.equal(buckets.committed.some((r) => r.deliverableType === "settlement"), true);
+    assert.equal(
+      buckets.committed.some((r) => r.deliverableType === "settlement" && r.workflowStatus === "done"),
+      true,
+    );
     assert.equal(buckets.backlog.some((r) => r.id === "docket:ev-plus1"), true);
     assert.equal(buckets.backlog.some((r) => r.id === "docket:ev-plus2"), true);
     assert.equal(buckets.committed.some((r) => r.id === "docket:ev-done"), false);

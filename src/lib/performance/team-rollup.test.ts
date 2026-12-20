@@ -4,9 +4,12 @@ import {
   buildFirmWeekRollup,
   buildFirmWeekRollupFromPairActuals,
   buildFirmWeekRollupFromPairRows,
+  computeFirmWeekActuals,
   shiftWeekStart,
   sumPairRowsToFirmActuals,
 } from "./team-rollup";
+import { type PerformanceDeliverable } from "@/lib/performance/types";
+import { type CaseRecord } from "@/lib/types";
 
 describe("firm weekly rollup", () => {
   it("marks metrics critical when attainment is under 60%", () => {
@@ -120,4 +123,141 @@ describe("firm weekly rollup", () => {
     assert.equal(rollup.metrics.find((m) => m.key === "deposition")?.actual, 3);
   });
 
+  it("counts sheet settlements and disbursements even when only some closing rows are done", () => {
+    const actuals = computeFirmWeekActuals({
+      weekStart: "2026-12-14",
+      records: [
+        closingRecord({
+          id: "c-1240",
+          caseNumber: "1240",
+          clientName: "Jacqueline Garcia",
+          settlementDate: "2026-12-15",
+        }),
+        closingRecord({
+          id: "c-994",
+          caseNumber: "994",
+          clientName: "Myron Punter",
+          settlementDate: "2026-12-18",
+          parties: [
+            { label: "Myron Punter", weight: 0.5, settlementDate: "2026-12-18" },
+            { label: "Shaheem Punter", weight: 0.5, settlementDate: "2026-12-18" },
+          ],
+        }),
+        closingRecord({
+          id: "c-1126",
+          caseNumber: "1126",
+          clientName: "Mary Banda",
+          settlementDate: "2026-11-06",
+          parties: [
+            { label: "Mary Banda", weight: 0.5, settlementDate: "2026-11-06" },
+            { label: "Jazmine Bradford", weight: 0.5, settlementDate: "2026-11-06", disburseDate: "2026-12-18" },
+          ],
+        }),
+        closingRecord({
+          id: "c-1593",
+          caseNumber: "1593",
+          clientName: "Joseph McClendon",
+          settlementDate: "2026-11-04",
+          disburseDate: "2026-12-18",
+          parties: [
+            { label: "Joseph McClendon", weight: 1, settlementDate: "2026-11-04", disburseDate: "2026-12-18" },
+          ],
+        }),
+      ],
+      deliverables: [
+        doneClosing({
+          id: "done-settlement",
+          caseId: "c-1240",
+          caseNumber: "1240",
+          deliverableType: "settlement",
+          clientNameSnapshot: "Jacqueline Garcia",
+          completedAt: "2026-12-15T18:00:00.000Z",
+        }),
+        doneClosing({
+          id: "done-disbursement",
+          caseId: "c-1126",
+          caseNumber: "1126",
+          deliverableType: "disbursement",
+          clientNameSnapshot: "Mary Banda",
+          completedAt: "2026-12-18T18:00:00.000Z",
+        }),
+      ],
+    });
+    assert.equal(actuals.settlement, 2);
+    assert.equal(actuals.disbursement, 1.5);
+  });
 });
+
+function doneClosing(
+  partial: Partial<PerformanceDeliverable> &
+    Pick<PerformanceDeliverable, "id" | "deliverableType" | "completedAt">,
+): PerformanceDeliverable {
+  return {
+    caseId: "c1",
+    caseNumber: "1",
+    clientNameSnapshot: "Client",
+    identityKey: partial.id,
+    identityLabel: null,
+    attorneyUserId: "atty",
+    assigneeUserId: "para",
+    identifiedAt: "2026-12-14T12:00:00.000Z",
+    identifiedBy: null,
+    workflowStatus: "done",
+    requestedCompletionDate: null,
+    plannedDate: null,
+    completionSource: "system",
+    rescheduleCount: 0,
+    litPersonName: null,
+    hearingType: null,
+    documentLabel: null,
+    roundNumber: null,
+    recipientLabel: null,
+    docketEventId: null,
+    notes: null,
+    cancelReason: null,
+    createdAt: "2026-12-14T12:00:00.000Z",
+    updatedAt: "2026-12-14T12:00:00.000Z",
+    ...partial,
+  };
+}
+
+function closingRecord(partial: {
+  id: string;
+  caseNumber: string;
+  clientName: string;
+  settlementDate?: string | null;
+  disburseDate?: string | null;
+  parties?: Array<{
+    label: string;
+    weight: number;
+    settlementDate?: string | null;
+    disburseDate?: string | null;
+  }>;
+}): CaseRecord {
+  return {
+    shared: {
+      id: partial.id,
+      caseNumber: partial.caseNumber,
+      clientName: partial.clientName,
+      attorneyId: "atty",
+      paralegalId: "para",
+    },
+    attorney: { id: "atty", name: "Attorney" },
+    tracker: {
+      caseStage: "Settled",
+      result: {
+        settlementDate: partial.settlementDate ?? null,
+        attorneyFees: 1000,
+        disbursedStatus: partial.disburseDate ? "Yes" : "No",
+        disburseDate: partial.disburseDate ?? null,
+      },
+      disbursements: (partial.parties ?? []).map((party, index) => ({
+        id: `${partial.id}-${index}`,
+        partyLabel: party.label,
+        weight: party.weight,
+        settlementDate: party.settlementDate ?? null,
+        disburseDate: party.disburseDate ?? null,
+      })),
+    },
+  } as CaseRecord;
+}

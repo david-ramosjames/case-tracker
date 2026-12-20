@@ -1,5 +1,6 @@
 import { caseNumbersMatch, cleanCaseNumber, parseSheetDate, parseSheetYesNoTriState } from "@/lib/csv/parse";
 import { fetchGoogleSheetValues, findSheetColumnIndex } from "@/lib/google/client";
+import { markRecentSheetClosingsDone } from "@/lib/performance/sheet-closing-done";
 import {
   getGoogleSheetsCredentials,
   getGoogleSheetsSettlementConfig,
@@ -230,7 +231,13 @@ export async function syncSettlementsFromGoogleSheet(options?: { dryRun?: boolea
   const rows = await fetchGoogleSheetValues(config.spreadsheetId, config.range, credentials);
   const parsed = parseSettlementSheetRows(rows, config.spreadsheetId);
   const payload = buildSettlementCasePayloads(parsed);
-  return syncSettlementsFromSheet(payload, { dryRun: options?.dryRun });
+  const result = await syncSettlementsFromSheet(payload, { dryRun: options?.dryRun });
+  if (!options?.dryRun) {
+    await markRecentSheetClosingsDone().catch((error) => {
+      console.error("Sheet closings were synced but could not be marked done", error);
+    });
+  }
+  return result;
 }
 
 export type SettlementSheetCaseSyncOptions = {
@@ -311,6 +318,9 @@ export async function syncSettlementsFromGoogleSheetForCaseNumber(
     },
   ];
   const result = await syncSettlementsFromSheet(payload);
+  await markRecentSheetClosingsDone().catch((error) => {
+    console.error("Sheet closings were synced but could not be marked done", error);
+  });
   return {
     ...result,
     sheetRowsFound: parsed.length,

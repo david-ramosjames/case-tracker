@@ -196,6 +196,23 @@ function caseIsNearSigning(target: SignedCaseMatchTarget, signedOn: string): boo
   return createdGap != null && createdGap >= -3 && createdGap <= 21;
 }
 
+const NAME_STOP_WORDS = new Set(["and", "individually", "the", "of"]);
+
+function nameTokens(value: string): string[] {
+  return normalizePersonName(value)
+    .split(" ")
+    .filter((token) => token.length > 1 && !NAME_STOP_WORDS.has(token));
+}
+
+function tokensAppearInOrder(needles: string[], haystack: string[]): boolean {
+  let index = 0;
+  for (const token of haystack) {
+    if (token === needles[index]) index += 1;
+    if (index === needles.length) return true;
+  }
+  return false;
+}
+
 function namesMatch(leadName: string, caseName: string): boolean {
   const lead = normalizePersonName(leadName);
   const matter = normalizePersonName(caseName);
@@ -203,6 +220,10 @@ function namesMatch(leadName: string, caseName: string): boolean {
   if (lead === matter) return true;
   if (matter.length >= 8 && lead.includes(matter)) return true;
   if (lead.length >= 8 && matter.includes(lead)) return true;
+  const leadTokens = nameTokens(leadName);
+  const matterTokens = nameTokens(caseName);
+  if (matterTokens.length >= 2 && tokensAppearInOrder(matterTokens, leadTokens)) return true;
+  if (leadTokens.length >= 2 && tokensAppearInOrder(leadTokens, matterTokens)) return true;
   return false;
 }
 

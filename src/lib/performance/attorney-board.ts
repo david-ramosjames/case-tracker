@@ -260,6 +260,29 @@ function fromSettlement(input: {
   });
 }
 
+function fromDisbursementDate(input: { record: CaseRecord; disburseDay: string }): PerformanceDeliverable {
+  const iso = `${input.disburseDay}T18:00:00.000Z`;
+  return syntheticBase({
+    id: `disbursement-case:${input.record.shared.id}:${input.disburseDay}`,
+    caseId: input.record.shared.id,
+    caseNumber: input.record.shared.caseNumber,
+    clientName: input.record.shared.clientName,
+    deliverableType: "disbursement",
+    attorneyUserId: input.record.shared.attorneyId,
+    assigneeUserId: input.record.shared.paralegalId,
+    workflowStatus: "done",
+    plannedDate: input.disburseDay,
+    completedAt: iso,
+    createdAt: iso,
+    identifiedAt: iso,
+    docketEventId: null,
+    documentLabel: null,
+    notes: "Disbursement date from Case Tracker",
+    identityKey: `disbursement:${input.record.shared.id}:${input.disburseDay}`,
+    identityLabel: `Disbursement (${input.disburseDay})`,
+  });
+}
+
 /** Results tab Plan → attorney Output board (This Week = committed, Next Week = in progress). */
 function fromDisbursementPlan(input: {
   record: CaseRecord;
@@ -417,23 +440,50 @@ export function buildAttorneyBoardBuckets(input: {
     }
 
     if (settleDay && isDateInWeek(settleDay, input.weekStart)) {
-      const already = input.deliverables.some((d) => {
+      const alreadyDone = input.deliverables.some((d) => {
         if (d.attorneyUserId !== input.personId) return false;
         if (d.deliverableType !== "settlement") return false;
         if (d.caseId !== record.shared.id) return false;
-        if (d.workflowStatus === "committed") return true;
         if (d.workflowStatus !== "done") return false;
         const completedDay = asYmdPrefix(d.completedAt);
         return Boolean(completedDay && isDateInWeek(completedDay, input.weekStart));
       });
-      if (!already) {
+      if (!alreadyDone) {
         committed.push(
           fromSettlement({
             record,
             settleDay,
-            workflowStatus: "committed",
+            workflowStatus: "done",
           }),
         );
+      }
+    }
+
+    const disburseDays = [
+      ...new Set(
+        (record.tracker?.disbursements ?? [])
+          .map((party) => asYmdPrefix(party.disburseDate))
+          .filter((day): day is string => Boolean(day)),
+      ),
+    ];
+    if (disburseDays.length === 0) {
+      const caseDay = asYmdPrefix(record.tracker?.result?.disburseDate);
+      if (caseDay) disburseDays.push(caseDay);
+    }
+    for (const disburseDay of disburseDays) {
+      const alreadyDone = input.deliverables.some((d) => {
+        if (d.attorneyUserId !== input.personId) return false;
+        if (d.deliverableType !== "disbursement") return false;
+        if (d.caseId !== record.shared.id) return false;
+        if (d.workflowStatus !== "done") return false;
+        const completedDay = asYmdPrefix(d.completedAt);
+        return completedDay === disburseDay;
+      });
+      if (alreadyDone) continue;
+      if (isDateInWeek(disburseDay, input.lastWeekStart)) {
+        finished.push(fromDisbursementDate({ record, disburseDay }));
+      } else if (isDateInWeek(disburseDay, input.weekStart)) {
+        committed.push(fromDisbursementDate({ record, disburseDay }));
       }
     }
 
