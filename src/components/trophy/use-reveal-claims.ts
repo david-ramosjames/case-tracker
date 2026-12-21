@@ -28,7 +28,7 @@ async function sync(input: ClaimRequest, signal?: AbortSignal): Promise<string[]
   return result.keys;
 }
 
-export function useRevealClaims(wall: TrophyWall, firm: boolean, preview: boolean) {
+export function useRevealClaims(wall: TrophyWall, firm: boolean, preview: boolean, readOnly = false) {
   const collection = firm ? "firm" : "personal";
   const items = wall[collection];
   const scope = claimScope(wall.viewerId, wall.person.id, firm, preview);
@@ -45,7 +45,7 @@ export function useRevealClaims(wall: TrophyWall, firm: boolean, preview: boolea
     return () => { mounted.current = false; };
   }, []);
 
-  const pending = scope && confirmed ? pendingWins(items, confirmed) : [];
+  const pending = !readOnly && scope && confirmed ? pendingWins(items, confirmed) : [];
   const hasPendingFirmWins = firm && pending.length > 0;
 
   useEffect(() => {
@@ -64,7 +64,7 @@ export function useRevealClaims(wall: TrophyWall, firm: boolean, preview: boolea
         // Honor the previous browser-only rollout on the first visit from that
         // browser. Import only currently verified wins, never a colleague's.
         const legacy = localClaims(firm ? "rjl-reveals-v1:live:" + wall.viewerId + ":firm" : scope);
-        const imports = keys.filter(key => legacy.has(key) && !saved.includes(key));
+        const imports = readOnly ? [] : keys.filter(key => legacy.has(key) && !saved.includes(key));
         if (imports.length) await sync({ action: "claim", collection, keys: imports }, signal);
         if (signal.aborted) return;
         setConfirmed(previous => new Set([...(previous ?? []), ...saved, ...imports]));
@@ -84,7 +84,7 @@ export function useRevealClaims(wall: TrophyWall, firm: boolean, preview: boolea
       window.removeEventListener("storage", revisit);
       document.removeEventListener("visibilitychange", revisit);
     };
-  }, [scope, signature, collection, attempt, preview, wall.viewerId, wall.refreshedAt, firm]);
+  }, [scope, signature, collection, attempt, preview, wall.viewerId, wall.refreshedAt, firm, readOnly]);
 
   // Another employee may open a firm trophy while this room stays on screen.
   useEffect(() => {
@@ -96,7 +96,7 @@ export function useRevealClaims(wall: TrophyWall, firm: boolean, preview: boolea
   }, [hasPendingFirmWins, preview]);
 
   async function save(requested: Sticker[]) {
-    if (!scope || !confirmed || inFlight.current) return [];
+    if (readOnly || !scope || !confirmed || inFlight.current) return [];
     const wins = pendingWins(requested, confirmed);
     if (!wins.length) return [];
     const keys = wins.map(item => winKey(item)!);

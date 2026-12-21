@@ -1,4 +1,4 @@
-import { evaluate } from "./achievements";
+import { evaluate, type Sticker } from "./achievements";
 import { definitionsFor, ROLE_LABEL, SIGNING_GOAL, type Metric } from "./catalog";
 import { shiftWeekStart } from "./compute";
 import type { TrophyWall } from "./wall";
@@ -16,39 +16,39 @@ export function tourTracks(wall: Pick<TrophyWall, "person" | "personal">): Track
 }
 
 type Lesson = {
-  milestone: Metric; unit: string; activity: string;
+  milestone: Metric; activity: string;
   streak: Metric; habit: string;
-  record: Metric; best: number; high: number; title: string;
+  record: Metric; title: string;
 };
 
 const signing: Lesson = {
-  milestone: "signed", unit: "case", activity: "Only signed cases naming you in the Intake field in Intake Manager count. Screening alone earns no credit.",
-  streak: "signed", habit: `Get credit for at least ${SIGNING_GOAL} signed cases every week. The same goal applies to every Intake handler.`,
-  record: "signed", best: 6, high: 11, title: "Each signed case counts once toward the firm’s monthly total.",
+  milestone: "signed", activity: "You get credit when your name is in the Intake field on a signed case.",
+  streak: "signed", habit: `Get credit for at least ${SIGNING_GOAL} signed cases every week. Only cases credited to you in Intake Manager count.`,
+  record: "signed", title: "Each signed case counts once toward the firm’s monthly total.",
 };
 
 export const lessons: Record<Track, Lesson> = {
   paralegal: {
-    milestone: "demand_sent", unit: "demand", activity: "Send demands to earn a monthly trophy. A perfect quarter takes a score above 100% every eligible week.",
-    streak: "discovery_responses", habit: "Send at least two discovery responses each week. Your demands and lawsuits use your Case Tracker goals.",
-    record: "demand_sent", best: 5, high: 10, title: "Lead paralegals in weekly performance or lit events scheduled to earn a weekly title.",
+    milestone: "demand_sent", activity: "Each demand you send counts toward this monthly trophy.",
+    streak: "discovery_responses", habit: "Send at least two discovery responses each week.",
+    record: "demand_sent", title: "Lead paralegals in weekly performance or lit events scheduled to earn a weekly title.",
   },
   attorney: {
-    milestone: "settlement", unit: "settlement", activity: "Reach a settlement milestone each month. A perfect quarter takes a score above 100% every eligible week.",
-    streak: "settlement", habit: "Settle at least one case each week. Disbursements and completed litigation events have separate streaks.",
-    record: "settlement", best: 3, high: 6, title: "Lead the attorneys in weekly performance to earn the Top attorney title.",
+    milestone: "settlement", activity: "Each settlement counts toward this monthly trophy.",
+    streak: "settlement", habit: "Settle at least one case each week.",
+    record: "settlement", title: "Lead the attorneys in weekly performance to earn the Top attorney title.",
   },
   legal_assistant: {
-    milestone: "reviews", unit: "review", activity: "Five-star reviews count for each credited legal assistant, paralegal and attorney. The firm counts each review once.",
-    streak: "reviews", habit: "Earn a five-star review each week. If you handle Intake, five signed cases in a week also build a signing streak.",
-    record: "calls", best: 130, high: 165, title: "Lead legal assistants and Intake in calls answered or texts sent to earn a weekly title.",
+    milestone: "reviews", activity: "Each five-star review credited to you counts toward this monthly trophy.",
+    streak: "reviews", habit: "Earn at least one five-star review each week.",
+    record: "calls", title: "Lead legal assistants and Intake in calls answered or texts sent to earn a weekly title.",
   },
   intake: { ...signing, title: "Lead Intake and legal assistants in calls answered or texts sent to earn a weekly title." },
   signer: signing,
   firm: {
-    milestone: "signed", unit: "case", activity: "The whole firm contributes to monthly signing milestones and the quarterly fee goal.",
+    milestone: "signed", activity: "Every signed case counts once toward the firm’s monthly total.",
     streak: "reviews", habit: "The firm keeps this streak going with at least one five-star review every week.",
-    record: "signed", best: 6, high: 11, title: "The firm’s monthly signing record combines everyone’s signed cases.",
+    record: "signed", title: "The board shows the top performers for the latest confirmed week.",
   },
 };
 
@@ -66,4 +66,31 @@ export function tourExamples(track: Track, currentWeek: string) {
     start: shiftWeekStart(currentWeek, i - 5), value: streak.thresholds![0],
   })));
   return { target, award, run, lesson };
+}
+
+export type TourStop = { label: string; firm: boolean } & (
+  | { id: "milestones" | "streaks" | "personal" | "firm" | "claim"; item: Sticker }
+  | { id: "individual" | "winners"; item?: never }
+);
+
+// Select the actual items on the viewer's shelves. Shelf order changes as
+// awards light up, so a row or column is never a stable guidepost.
+export function tourStops(wall: TrophyWall, track: Track): TourStop[] {
+  const firm = track === "firm";
+  const items = firm ? wall.firm : wall.personal;
+  const lesson = lessons[track];
+  const milestone = items.find(({ def }) => def.kind === "award" && def.metric === lesson.milestone && def.period === "month");
+  const streak = items.find(({ def }) => def.kind === "streak" && def.metric === lesson.streak);
+  const personal = items.find(({ def }) => def.kind === "record" && def.metric === lesson.record);
+  const total = wall.firm.find(({ def }) => def.kind === "record" && def.metric === lesson.record)
+    ?? wall.firm.find(({ def }) => def.kind === "record" && def.metric === "signed");
+  const steps: TourStop[] = [];
+  if (milestone) steps.push({ id: "milestones", label: "Milestones", firm, item: milestone });
+  if (streak) steps.push({ id: "streaks", label: "Streaks", firm, item: streak });
+  if (!firm && personal) steps.push({ id: "personal", label: "Personal records", firm, item: personal });
+  if (total) steps.push({ id: "firm", label: "Firm records", firm: true, item: total });
+  if (firm && wall.individualRecords.length) steps.push({ id: "individual", label: "Individual records", firm });
+  steps.push({ id: "winners", label: "Weekly winners", firm: true });
+  if (milestone) steps.push({ id: "claim", label: "Claiming", firm, item: milestone });
+  return steps;
 }

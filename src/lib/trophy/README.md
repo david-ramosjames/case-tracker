@@ -101,7 +101,9 @@ Results start in January 2026. Calendar totals include January 1 onward and week
 
 Personal record cards show the highest verified individual result in the matching group. **Firm Trophies** lists those individual records separately from the firm's combined totals. The public board shows the holder, winning week and result. A tie in the winning week lists each holder. A later equal result leaves the record in place.
 
-The interactive tour follows the seasonal entrance when both are due. The server records the first invitation with the separate key `tour:room:v1` for each signed-in account. Closing or skipping the invitation leaves **Room tour** available in the sidebar. The four lessons use practice examples for each role, including a simulated reveal with no claim request. Multi-role employees can switch tracks. Open `/trophy-preview#tour` in development to try all four jobs with sample data.
+The interactive tour follows the seasonal entrance when both are due. The server records the first invitation with the separate key `tour:room:v1` for each signed-in account. Choose **Replay tour** in the sidebar to start again. The guide highlights actual trophies on the selected profile’s personal and firm shelves. It temporarily switches cabinets without changing the URL. Staff with multiple roles can choose a track at the beginning. Starting from Firm Trophies gives a team walkthrough, including the individual record book when available.
+
+During the walkthrough, the room can check claim status and open trophy details. It suspends real claims and legacy imports. Only the final optional **Practice claim** uses a simulated award. Open `/trophy-preview#tour` in development to try all four jobs with sample data.
 
 ## Seasonal entrance
 

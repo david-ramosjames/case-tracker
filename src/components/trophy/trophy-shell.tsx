@@ -19,13 +19,14 @@ import "./trophy-room.css";
 import "./reveal-effects.css";
 import "./seasonal-entrance.css";
 import "./shelf-effects.css";
-import { TrophyTour } from "./trophy-tour";
+import { useTrophyTour } from "./trophy-tour";
 import "./trophy-tour.css";
 
 const icons = { home: Trophy, team: Landmark, admin: Settings2 };
 const valueIcons = { Integrity: Gavel, Compassion: Heart, Trust: Handshake, Advocacy: Megaphone, Results: Goal };
 type SeasonChoice = Season | "auto";
 const RoomContext = createContext<{
+  tour: ReturnType<typeof useTrophyTour>;
   preview: boolean;
   previewReveals?: () => void;
   sound: ReturnType<typeof useRoomAudio>["sound"];
@@ -67,6 +68,8 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
   const entrance = useSeasonalEntrance(ownRoom, preview, season);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [testing, setTesting] = useState(false);
+  const tour = useTrophyTour(canTour && entrance.tour && !testing ? wall : null, view === "team", () => entrance.setTour(false));
+  const currentView = tour ? tour.firm ? "team" : "home" : view;
   const canPreview = preview || (view === "admin" && canPreviewTrophyReveals(sessionUser.role));
   useEffect(() => {
     if (!canPreview) {
@@ -81,7 +84,7 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
   const { effects, music, musicState, volume, changeVolume, toggleEffects, toggleMusic, sound, unavailable,
     playReveal, stopReveal, prepareReveal, hushMusic } = useRoomAudio();
   return (
-    <RoomContext.Provider value={{ sound, preview, season, setSeason, playReveal, stopReveal, prepareReveal,
+    <RoomContext.Provider value={{ sound, preview, season, setSeason, playReveal, stopReveal, prepareReveal, tour,
       previewReveals: canPreview ? () => setTesting(true) : undefined }}>
       <div className="tr-room" data-admin={view === "admin"}>
         <header className="tr-mobile">
@@ -89,7 +92,7 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
             aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}>
             {mobileOpen ? <X /> : <Menu />}
           </button>
-          <span>{view === "admin" ? "Admin Awards" : view === "team" ? "Firm Trophies" : "Trophy Room"}</span>
+          <span>{currentView === "admin" ? "Admin Awards" : currentView === "team" ? "Firm Trophies" : "Trophy Room"}</span>
           <div className="tr-mobile-audio">
             <button type="button" aria-label="Sound effects" title="Clicks and award fanfares"
               aria-pressed={effects} onClick={toggleEffects}>
@@ -112,11 +115,12 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
               {TROPHY_NAV.filter(item => !item.adminOnly || canManageTrophyAwards(sessionUser.role)).map(item => {
                 const Icon = icons[item.id];
                 return (
-                  <button type="button" key={item.id} aria-current={view === item.id ? "page" : undefined}
+                  <button type="button" key={item.id} aria-current={currentView === item.id ? "page" : undefined}
                     onClick={() => {
                       setMobileOpen(false);
                       stopReveal();
                       sound("navigate");
+                      tour?.finish();
                       navigate(item.id);
                       window.scrollTo(0, 0);
                     }}>
@@ -128,7 +132,7 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
             <Principles />
             <div className="tr-controls">
               {ownRoom && <button type="button" className="tr-reenter" disabled={entrance.checking}
-                onClick={() => { setMobileOpen(false); stopReveal(); entrance.replay(); }}>
+                onClick={() => { setMobileOpen(false); tour?.finish(); stopReveal(); entrance.replay(); }}>
                 <DoorOpen size={17} aria-hidden />Replay entrance
               </button>}
               <button type="button" role="switch" aria-checked={effects} onClick={toggleEffects}
@@ -155,9 +159,13 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
             </div>
           </div>
           {canTour && <div className="tr-tour-dock">
-            <button type="button" disabled={entrance.checking} aria-haspopup="dialog"
-              onClick={() => { setMobileOpen(false); stopReveal(); entrance.setTour(true); }}>
-              <Compass size={19} aria-hidden />Replay tour<RotateCcw size={15} aria-hidden />
+            <button type="button" disabled={entrance.checking} onClick={() => {
+              setMobileOpen(false);
+              stopReveal();
+              if (tour) tour.finish();
+              else entrance.setTour(true);
+            }}>
+              <Compass size={19} aria-hidden />{tour ? <>End tour<X size={15} aria-hidden /></> : <>Replay tour<RotateCcw size={15} aria-hidden /></>}
             </button>
           </div>}
         </aside>
@@ -165,8 +173,6 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
         <main className="tr-main" aria-busy={entrance.checking}>{children}</main>
         {wall && entrance.scene && !testing && <SeasonalEntrance season={entrance.scene} wall={wall}
           hushMusic={hushMusic} close={entrance.close} />}
-        {canTour && entrance.tour && !testing && <TrophyTour key={wall.person.id} wall={wall} preview={preview}
-          play={playReveal} stop={stopReveal} close={() => entrance.setTour(false)} />}
         {canPreview && testing && <RevealPreview play={playReveal} stop={stopReveal} unavailable={unavailable}
           close={() => { stopReveal(); setTesting(false); }} />}
       </div>

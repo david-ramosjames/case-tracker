@@ -118,8 +118,8 @@ function pathToWin(item: Sticker) {
   return item.met ? "Target reached" : item.criteria;
 }
 
-export function StickerTile({ item, onOpen, onClaim, saving, claimed = false }: {
-  item: Sticker; onOpen: () => void; onClaim?: () => void; saving?: boolean; claimed?: boolean;
+export function StickerTile({ item, onOpen, onClaim, onPractice, saving, claimed = false }: {
+  item: Sticker; onOpen: () => void; onClaim?: () => void; onPractice?: () => void; saving?: boolean; claimed?: boolean;
 }) {
   const { def, history, target, current } = item;
   const locked = !isLit(item);
@@ -180,6 +180,7 @@ export function StickerTile({ item, onOpen, onClaim, saving, claimed = false }: 
           </span>
         </span>
       </button>
+      {onPractice && <button type="button" className="tr-claim" onClick={onPractice}><Sparkles size={12} />Practice claim</button>}
       {onClaim && <button type="button" className="tr-claim" disabled={saving} onClick={onClaim}
         title={claimFor ? "Claim for everyone at the firm" : undefined} aria-label={"Claim " + def.title + claimFor + " · " + CATEGORIES[def.kind] + " · " + periodLabel(revealWin(item)!.start, def.period)}>
         <Sparkles size={12} />{pastClaim ? "Claim past win" : "Claim"}
@@ -219,8 +220,8 @@ function History({ item, entries, role = false }: { item: Sticker; entries: Win[
   );
 }
 
-export function Modal({ children, close, reveal, theme, tour }: {
-  children: ReactNode; close: () => void; reveal?: boolean; theme?: RevealStyle; tour?: boolean;
+export function Modal({ children, close, reveal, theme }: {
+  children: ReactNode; close: () => void; reveal?: boolean; theme?: RevealStyle;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   // Restore the scrollbar before the landing effect measures the shelves.
@@ -241,7 +242,7 @@ export function Modal({ children, close, reveal, theme, tour }: {
   return (
     <dialog ref={dialog} data-theme={theme} aria-labelledby="tr-title" onCancel={close}
       onClick={e => { if (e.target === dialog.current) close(); }}
-      className={tour ? "tr-dialog tr-tour" : reveal ? "tr-dialog tr-reveal" : "tr-dialog tr-drawer"}>
+      className={reveal ? "tr-dialog tr-reveal" : "tr-dialog tr-drawer"}>
       <div>
         <button type="button" className="tr-close" aria-label="Close" onClick={close}><X size={21} /></button>
         {children}

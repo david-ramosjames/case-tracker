@@ -1,169 +1,220 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
-import { Award, Check, ChevronLeft, ChevronRight, Compass, Crown, Flame, Plus, Sparkles, Trophy } from "lucide-react";
-import { METRICS, ROLE_LABEL } from "@/lib/trophy/catalog";
-import { figure, streakTier } from "@/lib/trophy/showcase";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Award, ChevronLeft, ChevronRight, Compass, Crown, Flame, Landmark, Sparkles, Trophy, Users, X } from "lucide-react";
+import { ROLE_LABEL } from "@/lib/trophy/catalog";
+import { displayValue } from "@/lib/trophy/achievements";
 import type { RevealStyle } from "@/lib/trophy/reveals";
-import { tourExamples, tourLabels, tourTracks, type Track } from "@/lib/trophy/tour";
+import { lessons, tourExamples, tourLabels, tourStops, tourTracks, type TourStop, type Track } from "@/lib/trophy/tour";
 import type { TrophyWall } from "@/lib/trophy/wall";
-import { AwardReveal, Figurine, Meter, Modal } from "./sticker";
+import { visitShelf } from "./laura";
+import { AwardReveal } from "./sticker";
+import { useTrophyWall } from "./trophy-wall-context";
 
-const chapters = [
-  { label: "Milestones", heading: "Earn a milestone", icon: Award },
-  { label: "Streaks", heading: "Keep your streak alive", icon: Flame },
-  { label: "Records & titles", heading: "Compare records and titles", icon: Crown },
-  { label: "Claiming", heading: "Practice claiming a trophy", icon: Sparkles },
-];
+const icons = {
+  milestones: Award, streaks: Flame, personal: Trophy, firm: Landmark,
+  individual: Users, winners: Crown, claim: Sparkles,
+};
 
-export function TrophyTour({ wall, preview, play, stop, close }: {
-  wall: TrophyWall; preview: boolean; play: () => RevealStyle; stop: () => void; close: () => void;
-}) {
-  const tracks = tourTracks(wall);
-  const options = preview ? Object.keys(ROLE_LABEL) as Track[] : tracks;
-  const [choice, select] = useState<Track>(tracks[0]);
-  const track = options.includes(choice) ? choice : tracks[0];
-  const [step, setStep] = useState<number | null>(null);
-  const start = useRef<HTMLButtonElement>(null);
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const [reached, setReached] = useState(false);
-  const [upgraded, setUpgraded] = useState(false);
-  const [theme, setTheme] = useState<RevealStyle>();
-  const { target, award, run, lesson } = tourExamples(track, wall.currentWeek);
-  useEffect(() => stop, [stop]);
-  useEffect(() => {
-    if (!theme) (step === null ? start.current : headingRef.current)?.focus({ preventScroll: true });
-  }, [step, theme]);
+// Keep the selected stop above the cabinet. The real personal and team
+// cabinets can then mount in turn without changing the URL or browser history.
+export function useTrophyTour(wall: TrophyWall | null, team: boolean, close: () => void) {
+  const [choice, select] = useState<Track>();
+  const [step, go] = useState<TourStop["id"]>();
+  const [theme, practice] = useState<RevealStyle>();
+  const origin = useRef(0);
+  const active = !!wall;
+  useLayoutEffect(() => { if (active) origin.current = window.scrollY; }, [active]);
+  const tracks: Track[] = team || !wall ? ["firm"] : tourTracks(wall);
+  const track = choice && tracks.includes(choice) ? choice : tracks[0];
+  const stops = useMemo(() => wall ? tourStops(wall, track) : [], [wall, track]);
+  if (!wall) return null;
+  const index = stops.findIndex(stop => stop.id === step);
+  const current = stops[index];
 
   function finish() {
-    stop();
+    practice(undefined);
+    go(undefined);
+    select(undefined);
     close();
+    window.scrollTo({ top: origin.current, behavior: "instant" });
   }
 
-  if (theme) return <AwardReveal items={[award]} theme={theme} firm={track === "firm"} close={finish}
-    preview={{ practice: true, shuffle: () => setTheme(play()), unavailable: false,
-      back: () => { stop(); setTheme(undefined); } }} />;
+  return { tracks, track, select, stops, current, index, go, finish, theme, practice,
+    firm: current?.firm ?? track === "firm" };
+}
 
-  const header = (
-    <header>
-      <h2 id="tr-title"><Compass aria-hidden size={26} />Trophy Room tour</h2>
-      {options.length > 1 ? <select aria-label="Tour role" value={track} onChange={e => {
-        select(e.target.value as Track);
-        setReached(false);
-        setUpgraded(false);
-        if (step !== null) setStep(0);
-      }}>
-        {options.map(role => <option key={role} value={role}>{tourLabels[role]}</option>)}
-      </select> : <span>{tourLabels[track]}</span>}
-    </header>
-  );
+type Walkthrough = NonNullable<ReturnType<typeof useTrophyTour>>;
 
-  if (step === null) return (
-    <Modal tour close={finish}>
-      {header}
-      <div className="tr-tour-body tr-tour-intro">
-        <div className="tr-tour-host" aria-hidden>
-          <div>
-            <Image className="tr-laura" src="/trophy/laura.webp" width={900} height={900} alt="" unoptimized />
-            <Figurine index={figure(award)} />
-          </div>
-        </div>
-        <div>
-          <p>Choose <b>Start tour</b> or jump to a step below. Practice won’t change your scores or trophies.</p>
-          <ol>
-            {chapters.map(({ heading, icon: Icon }, index) => (
-              <li key={heading}>
-                <button type="button" onClick={() => setStep(index)}>
-                  <Icon size={18} aria-hidden />{heading}<ChevronRight size={16} aria-hidden />
-                </button>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </div>
-      <footer>
-        <button type="button" className="tr-tour-skip" onClick={finish}>Skip tour</button>
-        <button type="button" ref={start} className="tr-gold" onClick={() => setStep(0)}>Start tour<ChevronRight size={17} /></button>
-      </footer>
-    </Modal>
-  );
+function instructions(step: TourStop, track: Track) {
+  const lesson = lessons[track];
+  switch (step.id) {
+    case "milestones": {
+      const [first, second] = step.item.def.thresholds ?? [];
+      return <>{lesson.activity} Reach <b>{first}</b> to unlock it{second && <> and <b>{second}</b> to upgrade it</>}. The goal resets each month.</>;
+    }
+    case "streaks":
+      return <>{lesson.habit} The bar counts consecutive weeks. Earn <b>Sapphire at 5</b>, Emerald at 10 and Diamond at 15.</>;
+    case "personal": {
+      const { history, roleHistory, def } = step.item;
+      return history[0] && roleHistory[0]
+        ? <>Your best week is <b>{displayValue(def.metric, history[0].value)}</b>. The firm individual best is <b>{displayValue(def.metric, roleHistory[0].value)}</b>, the most by one person in this group.</>
+        : <>Your best week appears above the <b>firm individual best</b>, the most by one person in this group.</>;
+    }
+    case "firm": {
+      const { history, def } = step.item;
+      return <>This record combines the whole firm’s work. {history[0]
+        ? <>Our best {def.period} was <b>{displayValue(def.metric, history[0].value)} {def.title.toLowerCase()}</b>.</>
+        : <>The best {def.period} appears once results are confirmed.</>}</>;
+    }
+    case "individual":
+      return <>These are the best weeks by <b>one person</b> in each role. Each entry shows the record holder, result and week.</>;
+    case "winners":
+      return <>{lesson.title} Ties share the title. Use the arrows to see earlier weeks.</>;
+    case "claim":
+      return <>Use <b>Claim</b> on a confirmed win or <b>Claim all</b> at the top. One firm claim counts for everyone. Practice here without saving.</>;
+  }
+}
 
-  const { label, heading, icon: Icon } = chapters[step];
-  const streak = step === 1;
-  const sample = streak ? run : award;
-  const progress = streak ? (upgraded ? 5 : 4) : step || reached ? target : target - 1;
-  const goal = streak ? 5 : target;
-  const ready = progress >= goal;
+// Anchor by award ID after the responsive grid has laid out. Keep the
+// section heading in view whenever it fits above the highlighted trophy.
+function spotlight(panel: HTMLElement, cabinet: HTMLElement, step: TourStop) {
+  const main = cabinet.closest("main")!;
+  const tile = step.item && cabinet.querySelector<HTMLElement>('.tr-piece[data-award-id="' + step.item.def.id + '"]');
+  const section = tile?.closest<HTMLElement>(".tr-section")
+    ?? main.querySelector<HTMLElement>(step.id === "individual" ? ".tr-book" : "#winners");
+  if (!section) return;
+  const target = tile ?? section;
+  const stats = main.querySelector<HTMLElement>(".tr-stats");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const room = main.closest(".tr-room")!;
+  section.dataset.touring = "true";
+  if (tile) tile.dataset.guided = "true";
+  let actor: ReturnType<typeof visitShelf>;
+  let timer: number;
+  let lastHeight = 0;
+  function align() {
+    const top = Math.max(...Array.from(room.querySelectorAll<HTMLElement>(".tr-mobile, .tr-topbar, .tr-stats"), el => {
+      const style = getComputedStyle(el);
+      return style.position === "sticky" ? (parseFloat(style.top) || 0) + el.offsetHeight : 0;
+    })) + 12;
+    const bottom = panel.getBoundingClientRect().top - 14;
+    const space = bottom - top;
+    if (lastHeight === space) return;
+    const first = lastHeight === 0;
+    lastHeight = space;
+    const head = section!.getBoundingClientRect().top;
+    const rect = target.getBoundingClientRect();
+    const y = rect.bottom - head <= space + 4 || !tile ? head : rect.top - Math.max(0, (space - rect.height) / 2);
+    const distance = y - top;
+    window.scrollBy({ top: distance, behavior: first && !reduced ? "smooth" : "instant" });
+    if (first && tile && !reduced) {
+      timer = window.setTimeout(() => { actor = visitShelf(tile, "point"); }, Math.min(510, Math.abs(distance) * .55));
+    }
+  }
+  align();
+  const observer = new ResizeObserver(align);
+  observer.observe(panel);
+  if (stats) observer.observe(stats);
+  window.addEventListener("resize", align);
+  return () => {
+    observer.disconnect();
+    window.removeEventListener("resize", align);
+    clearTimeout(timer);
+    actor?.remove();
+    delete section.dataset.touring;
+    if (tile) delete tile.dataset.guided;
+  };
+}
+
+export function TrophyTour({ tour, cabinet, columns, play, stop, preview, inspect }: {
+  tour: Walkthrough; cabinet: RefObject<HTMLElement | null>; columns: number;
+  play: () => RevealStyle; stop: () => void; preview: boolean; inspect: (id: string) => void;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [visit, revisit] = useState(0);
+  const { setPersonId, wall } = useTrophyWall();
+  const { current, stops, index, go, track, tracks, theme, practice } = tour;
+  const choices = preview && track !== "firm" ? [...new Set([...tracks, ...Object.keys(ROLE_LABEL) as Track[]])] : tracks;
+  const next = stops[index + 1];
+  const item = current?.item;
+  const Icon = current ? icons[current.id] : Compass;
+  const claim = current?.id === "claim";
+  const finish = () => {
+    stop();
+    tour.finish();
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(".tr-tour-dock button, #shelves")?.focus({ preventScroll: true }));
+  };
+
+  useEffect(() => stop, [stop]);
+  useEffect(() => {
+    function escape(e: KeyboardEvent) {
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) finish();
+    }
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  });
+  useLayoutEffect(() => {
+    if (theme || !panel.current || !cabinet.current) return;
+    heading.current?.focus({ preventScroll: true });
+    if (current) return spotlight(panel.current, cabinet.current, current);
+  }, [current, columns, cabinet, theme, visit]);
+
+  if (theme && wall) {
+    const { award } = tourExamples(track, wall.currentWeek);
+    return <AwardReveal items={[award]} theme={theme} firm={tour.firm} close={finish}
+      preview={{ practice: true, shuffle: () => practice(play()), unavailable: false,
+        back: () => { stop(); practice(undefined); } }} />;
+  }
+
   return (
-    <Modal tour close={finish}>
-      {header}
-      <nav aria-label="Tour steps">
-        {chapters.map((c, index) =>
-          <button type="button" key={c.label} aria-current={step === index ? "step" : undefined}
-            onClick={() => setStep(index)} aria-label={"Step " + (index + 1) + " · " + c.label}>
-            <span>{index + 1}</span>{c.label}
-          </button>)}
-      </nav>
-      <div key={step} className="tr-tour-body" aria-live="polite">
-        <div className="tr-tour-stage" data-ready={ready || streak}>
-          <span className="tr-tour-tag">Practice</span>
-          {step === 2 ? <>
-            <Crown size={42} className="tr-tour-crown" />
-            <strong>{METRICS[lesson.record]} in a week</strong>
-            <dl>
-              <div><dt>Personal best</dt><dd>{lesson.best}</dd></div>
-              <div><dt>Firm individual best</dt><dd>{lesson.high}</dd></div>
-            </dl>
-          </> : <>
-            <Figurine key={track + "/" + step + "/" + ready} index={figure(sample)}
-              tier={streak && upgraded ? streakTier(run) : undefined} />
-            <strong>{sample.def.title}</strong>
-            <Meter value={progress} max={goal} />
-            <span>{ready && <Check aria-hidden size={15} />}
-              {progress} / {goal} {streak ? upgraded ? "weeks · Sapphire" : "weeks" : "this month"}
-            </span>
-          </>}
+    <section className="tr-walk" ref={panel} aria-label="Trophy Room tour">
+      <button className="tr-walk-close" type="button" aria-label="End tour" onClick={finish}><X size={18} /></button>
+      <div className="tr-walk-main">
+        <div className="tr-walk-art" aria-hidden>
+          {current ? <Icon size={36} /> : <Image src="/trophy/laura.webp" width={160} height={160} alt="" unoptimized />}
         </div>
-        <div className="tr-tour-text">
-          <span className="tr-label"><Icon size={16} aria-hidden />Step {step + 1} of {chapters.length} · {label}</span>
-          <h3 ref={headingRef} tabIndex={-1}>{heading}</h3>
-          {step === 0 && <>
-            <p>{lesson.activity}</p>
-            <p>Reach <b>{target}</b> this month to unlock this trophy. Reach <b>{award.def.thresholds![1]}</b> to upgrade it.
-              Weekly, monthly and quarterly goals reset when a new period starts.</p>
-            {!reached ? <button className="tr-tour-try" type="button" onClick={() => setReached(true)}>
-              <Plus size={16} />Add one {lesson.unit}
-            </button> : <p className="tr-tour-success"><Check size={16} />Milestone reached</p>}
-          </>}
-          {step === 1 && <>
-            <p>{lesson.habit}</p>
-            <p>The bar counts consecutive confirmed weeks. Earn <b>Sapphire at 5</b>, Emerald at 10 and Diamond at 15.
-              Your best streak stays in history.</p>
-            {!upgraded ? <button className="tr-tour-try" type="button" onClick={() => setUpgraded(true)}>
-              <Flame size={16} />Complete week five
-            </button> : <p className="tr-tour-success"><Check size={16} />Sapphire unlocked</p>}
-          </>}
-          {step === 2 && <>
-            <p>A personal best is your own high. A firm individual record is the best result by <b>one person</b> in that group.
-              Firm records track the <b>whole team’s totals</b>.</p>
-            <p>{lesson.title} Find last week’s winners in Firm Trophies. Ties share the title.</p>
-          </>}
-          {step === 3 && <>
-            <p>Weekly results close Monday at noon Central. Choose <b>Claim</b> for one confirmed win or <b>Claim all</b>. A single firm claim
-              lights that trophy for everyone.</p>
-            <p>Open a trophy to see its history and replay a celebration. A colored trophy can have a new goal in progress.</p>
-            <p className="tr-tour-hint">Try a claim here without saving it. Choose <b>Replay tour</b> in the menu anytime.</p>
+        <div className="tr-walk-info">
+          <div className="tr-walk-label">
+            <Compass size={15} aria-hidden />
+            {current ? <>Trophy Room tour · {index + 1} of {stops.length}</> : "Guided walkthrough"}
+            {!current && choices.length > 1 ? <select aria-label="Tour role" value={track} onChange={e => {
+              const role = e.target.value as Track;
+              if (preview && !tracks.includes(role)) setPersonId(role);
+              tour.select(role);
+            }}>
+              {choices.map(role => <option key={role} value={role}>{tourLabels[role]}</option>)}
+            </select> : <span>{tour.firm ? "Firm" : tourLabels[track]}</span>}
+          </div>
+          <h2 tabIndex={-1} ref={heading} aria-describedby="tr-walk-tip">{!current ? "Trophy Room tour" :
+            claim ? "Try a practice claim" : item ? <>{current.label} <span>· {item.def.title}</span></> : current.label}</h2>
+          <p id="tr-walk-tip">{current ? instructions(current, track) :
+            <>Follow Laura around your shelves or pick a stop below. You can practice without changing any awards.</>}
+            {item && !claim && <>{" "}<button type="button" onClick={() => inspect(item.def.id)}>View trophy</button></>}
+          </p>
+        </div>
+        <div className="tr-walk-actions">
+          {!current && <button type="button" onClick={finish}>Skip tour</button>}
+          {current && <button type="button" onClick={() => go(stops[index - 1]?.id)}><ChevronLeft size={16} />Back</button>}
+          {next ? <button type="button" className="tr-gold" onClick={() => go(next.id)}>
+            {current ? "Next" : "Start tour"}<ChevronRight size={16} />
+          </button> : <>
+            {claim && <button type="button" className="tr-gold" onClick={() => practice(play())}>Try a claim</button>}
+            <button type="button" onClick={finish}>Finish tour</button>
           </>}
         </div>
       </div>
-      <footer>
-        <button type="button" className="tr-tour-skip" onClick={finish}>{step === 3 ? "Finish tour" : "Skip tour"}</button>
-        {step > 0 && <button type="button" className="tr-tour-prev" onClick={() => setStep(step - 1)}><ChevronLeft size={16} />Back</button>}
-        {step === 3 ?
-          <button className="tr-gold" type="button" onClick={() => setTheme(play())}><Trophy size={17} />Try a claim</button> :
-          <button className="tr-gold" type="button" onClick={() => setStep(step + 1)}>Next<ChevronRight size={16} /></button>}
-      </footer>
-    </Modal>
+      <nav aria-label="Tour stops">
+        {stops.map(({ id, label }, i) => {
+          const StepIcon = icons[id];
+          return <button type="button" key={id} aria-current={index === i ? "step" : undefined}
+            onClick={() => index === i ? revisit(n => n + 1) : go(id)} aria-label={"Step " + (i + 1) + " · " + label} title={label}>
+            <StepIcon size={15} aria-hidden /><span>{label}</span>
+          </button>;
+        })}
+      </nav>
+    </section>
   );
 }

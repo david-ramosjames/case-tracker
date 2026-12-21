@@ -8,7 +8,7 @@ import { trophyFixture } from "./fixtures";
 import { reviewCount } from "./reviews";
 import { currentAward, isLit, newInvitations, pendingWins, seasonVisit, shelfLit, TOUR_KEY, winKey } from "./showcase";
 import { compileProgress, type Frame } from "./snapshots";
-import { tourExamples, tourLabels, tourTracks, type Track } from "./tour";
+import { tourExamples, tourLabels, tourStops, tourTracks, type Track } from "./tour";
 import { collection, recordBook, type TrophyPerson, type Week } from "./wall";
 
 const currentWeek = "2026-12-14";
@@ -143,4 +143,37 @@ it("teaches a valid milestone and streak for every job, with a fallback for sign
   const signed = trophyFixture("intake").personal.filter(s => s.def.metric === "signed");
   assert.deepEqual(tourTracks({ person: { ...person, roles: [] }, personal: signed }), ["signer"]);
   assert.deepEqual(tourTracks({ person: { ...person, roles: [] }, personal: [] }), ["firm"]);
+});
+
+it("walks to the viewer’s actual cards across both rooms, even on an empty or reordered shelf", () => {
+  for (const id of ["paralegal", "attorney", "legal_assistant", "intake", "dual", "new"]) {
+    const wall = trophyFixture(id);
+    wall.personal.reverse();
+    for (const track of tourTracks(wall)) {
+      const steps = tourStops(wall, track);
+      assert.deepEqual(steps.map(s => s.id), ["milestones", "streaks", "personal", "firm", "winners", "claim"]);
+      for (const { item, firm } of steps) {
+        if (item) assert.ok((firm ? wall.firm : wall.personal).includes(item));
+      }
+      const { award, run } = tourExamples(track, currentWeek);
+      assert.equal(steps[0].item?.def.id, award.def.id);
+      assert.equal(steps[1].item?.def.id, run.def.id);
+      assert.equal(steps[2].item?.def.kind, "record");
+      assert.equal(steps[3].item?.def.kind, "record");
+      assert.ok(steps[3].firm && steps[4].firm);
+      assert.equal(steps.at(-1)?.item, steps[0].item);
+      assert.notEqual(steps.at(-1)?.item, award);
+    }
+  }
+});
+
+it("guides firm-only and signing-only staff without pointing at ineligible shelves", () => {
+  const wall = trophyFixture("intake");
+  const firm = tourStops({ ...wall, personal: [] }, "firm");
+  assert.ok(firm.every(step => step.firm));
+  assert.deepEqual(firm.map(step => step.id), ["milestones", "streaks", "firm", "individual", "winners", "claim"]);
+  assert.ok(!tourStops({ ...wall, individualRecords: [] }, "firm").some(step => step.id === "individual"));
+  const personal = wall.personal.filter(item => item.def.metric === "signed");
+  const steps = tourStops({ ...wall, personal }, "signer");
+  assert.ok(steps.filter(step => !step.firm).every(step => step.item?.def.metric === "signed"));
 });

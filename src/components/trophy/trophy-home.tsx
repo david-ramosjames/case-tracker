@@ -12,6 +12,7 @@ import type { TrophyWall } from "@/lib/trophy/wall";
 import { AwardReveal, StickerDetail, StickerTile } from "./sticker";
 import { TrophyBanner } from "./trophy-banner";
 import { TrophyGuide } from "./trophy-guide";
+import { TrophyTour } from "./trophy-tour";
 import { useShelfVisits } from "./laura";
 import { IndividualRecords } from "./individual-records";
 import { useRoom } from "./trophy-shell";
@@ -65,8 +66,8 @@ function rows(items: Sticker[], columns: number) {
 
 export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) {
   const items = firm ? wall.firm : wall.personal;
-  const { preview, sound, prepareReveal, playReveal, stopReveal } = useRoom();
-  const { pending, claimed, save, saving, error, retry } = useRevealClaims(wall, firm, preview);
+  const { preview, sound, prepareReveal, playReveal, stopReveal, tour } = useRoom();
+  const { pending, claimed, save, saving, error, retry } = useRevealClaims(wall, firm, preview, !!tour);
   const [detailId, open] = useState<string>();
   const [reveal, show] = useState<{ items: Sticker[]; theme: RevealStyle; replay?: number }>();
   const cabinet = useRef<HTMLDivElement>(null);
@@ -74,7 +75,7 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
   const [columns, setColumns] = useState(6);
   const [guiding, guide] = useState(false);
   const canGuide = !!items.length && (firm || wall.person.id === wall.viewerId);
-  useShelfVisits(cabinet, canGuide && !guiding && !detailId && !reveal && !landing, columns);
+  useShelfVisits(cabinet, canGuide && !tour && !guiding && !detailId && !reveal && !landing, columns);
   const detail = items.find(item => item.def.id === detailId);
   useEffect(() => {
     const node = cabinet.current;
@@ -125,7 +126,7 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
         <link rel="preload" as="image" href="/trophy/laura-applause.webp" media="(prefers-reduced-motion: no-preference)" fetchPriority="low" />
       </>}
       <TrophyBanner wall={wall} firm={firm} count={pending.length} saving={saving || !!landing?.next} onClaim={() => claim(pending)}
-        onGuide={canGuide ? () => {
+        onGuide={canGuide && !tour ? () => {
           sound("open");
           guide(true);
         } : undefined} />
@@ -154,6 +155,7 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
                 <div key={i} className="tr-shelf" style={{ gridTemplateColumns: "repeat(" + row.length + ", minmax(0, 1fr))" }}>
                   {row.map(item => <StickerTile key={item.def.id} item={item} claimed={claimed(item)}
                     onOpen={() => { if (!landing?.next) { setLanding(undefined); open(item.def.id); sound("open"); } }}
+                    onPractice={tour?.current?.id === "claim" && tour.current.item === item ? () => tour.practice(playReveal()) : undefined}
                     saving={saving || !!landing?.next} onClaim={pending.includes(item) ? () => claim([item]) : undefined} />)}
                 </div>)}
             </section>
@@ -166,7 +168,9 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
           timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short",
         })}</span>}
       </footer>
-      {guiding && <TrophyGuide firm={firm} items={items} pending={pending} cabinet={cabinet} columns={columns}
+      {tour && <TrophyTour tour={tour} cabinet={cabinet} columns={columns} play={playReveal} stop={stopReveal}
+        preview={preview} inspect={open} />}
+      {!tour && guiding && <TrophyGuide firm={firm} items={items} pending={pending} cabinet={cabinet} columns={columns}
         close={() => guide(false)} view={open} sound={sound} />}
       {detail && !reveal && <StickerDetail item={detail} close={() => open(undefined)} since={wall.historySince}
         replay={claimed(detail) ? () => replay(detail) : undefined}
