@@ -14,16 +14,49 @@
 /* Keep the working shelves visible and scrollable between the scoreboard
    and Laura's guide, including the last row of the room. */
 .tr-main:has(.tr-walk) { padding-bottom: max(285px, 48dvh); }
+/* Keep the guide bright from the welcome step onward. Restore controls
+   on keyboard focus and leave the open menu and dialogs untouched. */
+.tr-room:has(.tr-walk) :is(.tr-topbar, .tr-stats, .tr-review, .tr-mobile,
+  #tr-sidebar:not([data-open="true"]) .tr-sidebar-scroll):not(:focus-within) {
+  filter: grayscale(.42) brightness(.47);
+}
+.tr-room:has(.tr-walk) .tr-scene:not(:focus-within) {
+  opacity: .46;
+  filter: grayscale(.32);
+}
+.tr-room:has(.tr-walk) :is(.tr-section:not([data-touring]), .tr-footer, .tr-preview,
+  .tr-section[data-touring] .tr-shelf:not(:has([data-guided]))):not(:focus-within) {
+  opacity: .22;
+  filter: grayscale(.75);
+}
+.tr-section[data-touring] .tr-section-title > :is(i, span) { opacity: .5; }
+/* Clip the highlighted card's outer shadow to its shelf, including the
+   ledge. Laura and keyboard focus sit above it without blocking clicks. */
+.tr-section[data-touring] .tr-shelf:has([data-guided]) {
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+.tr-section[data-touring] .tr-piece[data-guided] { z-index: 1; }
+.tr-section[data-touring] .tr-walker, .tr-section[data-touring] .tr-piece:has(:focus-visible) { z-index: 2; }
+.tr-section[data-touring] .tr-shelf:has([data-guided]) .tr-piece:not([data-guided]):not(:focus-within) {
+  filter: grayscale(.85);
+}
 .tr-section[data-touring] .tr-section-title h2 { color: #ffe29b; text-shadow: 0 0 16px #ffce7c66; }
 .tr-section[data-touring] :is(.tr-winners, .tr-book-columns) {
   outline: 2px solid var(--gold);
   outline-offset: 4px;
   border-radius: 14px;
 }
+/* Fit the three-column record book above the guide on shorter desktops. */
+@container (min-width: 901px) {
+  .tr-book[data-touring] .tr-book-columns > section { padding-block: 12px; }
+  .tr-book[data-touring] .tr-book-columns h3 { padding-bottom: 7px; }
+  .tr-book[data-touring] .tr-book-columns dl > div { row-gap: 1px; padding-block: clamp(4px, 5dvh - 36px, 12px); }
+}
 .tr-section[data-touring] .tr-piece[data-guided] .tr-examine {
   outline: 2px solid #ffdf8a;
   outline-offset: 2px;
-  box-shadow: 0 0 20px #eb9d4866, inset 0 0 28px #ffd37040;
+  box-shadow: 0 0 24px #fcb94e75, inset 0 0 28px #ffd37040, 0 0 0 100vw #05091dd1;
 }
 .tr-section[data-touring] .tr-piece[data-guided] .tr-plaque {
   border-color: #f0c574ab;

@@ -23,7 +23,7 @@ type Lesson = {
 
 const signing: Lesson = {
   milestone: "signed", activity: "You get credit when your name is in the Intake field on a signed case.",
-  streak: "signed", habit: `Get credit for at least ${SIGNING_GOAL} signed cases every week. Only cases credited to you in Intake Manager count.`,
+  streak: "signed", habit: `Get credit for at least ${SIGNING_GOAL} signed cases each week in Intake Manager.`,
   record: "signed", title: "Each signed case counts once toward the firm’s monthly total.",
 };
 
@@ -47,7 +47,7 @@ export const lessons: Record<Track, Lesson> = {
   signer: signing,
   firm: {
     milestone: "signed", activity: "Every signed case counts once toward the firm’s monthly total.",
-    streak: "reviews", habit: "The firm keeps this streak going with at least one five-star review every week.",
+    streak: "reviews", habit: "The firm needs one five-star review each week.",
     record: "signed", title: "The board shows the top performers for the latest confirmed week.",
   },
 };

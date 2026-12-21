@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import { Award, ChevronLeft, ChevronRight, Compass, Crown, Flame, Landmark, Sparkles, Trophy, Users, X } from "lucide-react";
 import { ROLE_LABEL } from "@/lib/trophy/catalog";
 import { displayValue } from "@/lib/trophy/achievements";
+import { STREAK_TIERS, streakProgress } from "@/lib/trophy/showcase";
 import type { RevealStyle } from "@/lib/trophy/reveals";
 import { lessons, tourExamples, tourLabels, tourStops, tourTracks, type TourStop, type Track } from "@/lib/trophy/tour";
 import type { TrophyWall } from "@/lib/trophy/wall";
@@ -54,8 +55,14 @@ function instructions(step: TourStop, track: Track) {
       const [first, second] = step.item.def.thresholds ?? [];
       return <>{lesson.activity} Reach <b>{first}</b> to unlock it{second && <> and <b>{second}</b> to upgrade it</>}. The goal resets each month.</>;
     }
-    case "streaks":
-      return <>{lesson.habit} The bar counts consecutive weeks. Earn <b>Sapphire at 5</b>, Emerald at 10 and Diamond at 15.</>;
+    case "streaks": {
+      const { next } = streakProgress(step.item);
+      const tier = STREAK_TIERS.find(t => t.weeks === next);
+      return <>{lesson.habit} {step.item.pending || step.item.unavailable
+        ? "The bar counts confirmed weeks in a row."
+        : tier ? <>Reach <b>{next} weeks</b> in a row to earn <b>{tier.name}</b>.</>
+          : <>Your next milestone is <b>{next} weeks</b> in a row.</>}</>;
+    }
     case "personal": {
       const { history, roleHistory, def } = step.item;
       return history[0] && roleHistory[0]
