@@ -63,7 +63,9 @@ export function useSeasonalEntrance(eligible: boolean, preview: boolean, choice:
   return {
     checking: eligible && entrance === undefined,
     scene: eligible && entrance,
-    tour: eligible && entrance === null && tour,
+    // Only the viewer's own room requests a first visit. A manual replay
+    // also works while an admin is looking at a staff member's shelves.
+    tour: !entrance && tour,
     setTour,
     close,
     replay: () => setEntrance(choice === "auto" ? austinSeason(new Date()) : choice),

@@ -1,4 +1,7 @@
-export const SHELF_FLIGHT_MS = 770;
+// The trophy touches down as Laura jumps. Give her time to celebrate
+// before removing the scene or starting the next queued reveal.
+export const SHELF_FLIGHT_MS = 1540;
+export const SHELF_CHEER_MS = 1240;
 
 // Distances are in shelf-local pixels. The outstretched fingertip is 37%
 // of Laura's height from her center. Keep her on the roomier side of the cup.
@@ -13,6 +16,6 @@ export function shelfRoute(width: number, center: number, tile: number, ledge: n
     previous ?? end - facing * height * (celebration ? 1.1 : 2.35)));
   const distance = Math.abs(end - start);
   const steps = distance < height * .2 ? 0 : Math.max(1, Math.round(distance / (height * .49)));
-  const duration = Math.min(steps * 225, celebration ? 440 : 1340);
+  const duration = celebration ? Math.min(steps * 375, 820) : Math.min(steps * 225, 1340);
   return { height, facing, start, end, steps, duration };
 }

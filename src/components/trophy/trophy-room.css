@@ -57,16 +57,21 @@
   z-index: 5;
   display: flex;
   flex-direction: column;
-  gap: clamp(13px, 2.25vh, 30px);
   height: 100dvh;
-  overflow-y: auto;
-  padding: clamp(20px, 3.5vh, 45px) 15px 18px;
-  scrollbar-width: thin;
-  scrollbar-color: #65517b transparent;
   background: radial-gradient(ellipse at 50% 5%, #29355a99, transparent 53%),
     linear-gradient(175deg, #141933, #0a1024 60%, #111931);
   border-right: 1px solid var(--line);
   box-shadow: 5px 0 25px #04061650, inset -5px 0 0 #050b1a3d;
+}
+.tr-sidebar-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: clamp(13px, 2.25vh, 30px);
+  overflow-y: auto;
+  padding: clamp(20px, 3.5vh, 45px) 15px 12px;
+  scrollbar-width: thin;
+  scrollbar-color: #65517b transparent;
 }
 .tr-brand { width: clamp(109px, 16.2vh, 145px); height: auto; margin: 0 auto; }
 .tr-filigree { display: flex; align-items: center; justify-content: center; gap: 9px; color: var(--gold); font-size: 14px; line-height: 1; }
@@ -1016,9 +1021,9 @@
   100% { transform: translateY(-240px) rotate(220deg); opacity: 0; }
 }
 
-/* Keep the soundtrack controls in reach on short desktop displays. */
-@media (min-width: 961px) and (max-height: 850px) {
-  #tr-sidebar { gap: clamp(8px, 1.25vh, 11px); padding-block: 15px 10px; }
+/* Keep the soundtrack controls in reach on shorter displays. */
+@media (max-height: 850px) {
+  .tr-sidebar-scroll { gap: clamp(8px, 1.25vh, 11px); padding-block: 15px 8px; }
   #tr-sidebar button, #tr-sidebar nav button { padding-block: 7px; }
   #tr-sidebar .tr-values button { padding-block: 6px; }
   .tr-brand { width: clamp(90px, 13vh, 110px); }

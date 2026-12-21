@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
 import { Award, Check, ChevronLeft, ChevronRight, Compass, Crown, Flame, Plus, Sparkles, Trophy } from "lucide-react";
 import { METRICS, ROLE_LABEL } from "@/lib/trophy/catalog";
 import { figure, streakTier } from "@/lib/trophy/showcase";
@@ -12,8 +13,8 @@ import { AwardReveal, Figurine, Meter, Modal } from "./sticker";
 const chapters = [
   { label: "Milestones", heading: "Earn a milestone", icon: Award },
   { label: "Streaks", heading: "Keep your streak alive", icon: Flame },
-  { label: "Records & titles", heading: "See how records work", icon: Crown },
-  { label: "Claiming", heading: "Make it yours", icon: Sparkles },
+  { label: "Records & titles", heading: "Compare records and titles", icon: Crown },
+  { label: "Claiming", heading: "Practice claiming a trophy", icon: Sparkles },
 ];
 
 export function TrophyTour({ wall, preview, play, stop, close }: {
@@ -23,19 +24,17 @@ export function TrophyTour({ wall, preview, play, stop, close }: {
   const options = preview ? Object.keys(ROLE_LABEL) as Track[] : tracks;
   const [choice, select] = useState<Track>(tracks[0]);
   const track = options.includes(choice) ? choice : tracks[0];
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState<number | null>(null);
+  const start = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [reached, setReached] = useState(false);
   const [upgraded, setUpgraded] = useState(false);
   const [theme, setTheme] = useState<RevealStyle>();
   const { target, award, run, lesson } = tourExamples(track, wall.currentWeek);
-  const { label, heading, icon: Icon } = chapters[step];
-  const streak = step === 1;
-  const sample = streak ? run : award;
-  const progress = streak ? (upgraded ? 5 : 4) : step || reached ? target : target - 1;
-  const goal = streak ? 5 : target;
-  const ready = progress >= goal;
-  const next = () => setStep(step + 1);
   useEffect(() => stop, [stop]);
+  useEffect(() => {
+    if (!theme) (step === null ? start.current : headingRef.current)?.focus({ preventScroll: true });
+  }, [step, theme]);
 
   function finish() {
     stop();
@@ -46,19 +45,59 @@ export function TrophyTour({ wall, preview, play, stop, close }: {
     preview={{ practice: true, shuffle: () => setTheme(play()), unavailable: false,
       back: () => { stop(); setTheme(undefined); } }} />;
 
+  const header = (
+    <header>
+      <h2 id="tr-title"><Compass aria-hidden size={26} />Trophy Room tour</h2>
+      {options.length > 1 ? <select aria-label="Tour role" value={track} onChange={e => {
+        select(e.target.value as Track);
+        setReached(false);
+        setUpgraded(false);
+        if (step !== null) setStep(0);
+      }}>
+        {options.map(role => <option key={role} value={role}>{tourLabels[role]}</option>)}
+      </select> : <span>{tourLabels[track]}</span>}
+    </header>
+  );
+
+  if (step === null) return (
+    <Modal tour close={finish}>
+      {header}
+      <div className="tr-tour-body tr-tour-intro">
+        <div className="tr-tour-host" aria-hidden>
+          <div>
+            <Image className="tr-laura" src="/trophy/laura.webp" width={900} height={900} alt="" unoptimized />
+            <Figurine index={figure(award)} />
+          </div>
+        </div>
+        <div>
+          <p>Choose <b>Start tour</b> or jump to a step below. Practice won’t change your scores or trophies.</p>
+          <ol>
+            {chapters.map(({ heading, icon: Icon }, index) => (
+              <li key={heading}>
+                <button type="button" onClick={() => setStep(index)}>
+                  <Icon size={18} aria-hidden />{heading}<ChevronRight size={16} aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
+      <footer>
+        <button type="button" className="tr-tour-skip" onClick={finish}>Skip tour</button>
+        <button type="button" ref={start} className="tr-gold" onClick={() => setStep(0)}>Start tour<ChevronRight size={17} /></button>
+      </footer>
+    </Modal>
+  );
+
+  const { label, heading, icon: Icon } = chapters[step];
+  const streak = step === 1;
+  const sample = streak ? run : award;
+  const progress = streak ? (upgraded ? 5 : 4) : step || reached ? target : target - 1;
+  const goal = streak ? 5 : target;
+  const ready = progress >= goal;
   return (
     <Modal tour close={finish}>
-      <header>
-        <span className="tr-label"><Compass size={17} />Room tour</span>
-        {options.length > 1 ? <select aria-label="Tour role" value={track} onChange={e => {
-          select(e.target.value as Track);
-          setReached(false);
-          setUpgraded(false);
-          setStep(0);
-        }}>
-          {options.map(role => <option key={role} value={role}>{tourLabels[role]}</option>)}
-        </select> : <span>{tourLabels[track]}</span>}
-      </header>
+      {header}
       <nav aria-label="Tour steps">
         {chapters.map((c, index) =>
           <button type="button" key={c.label} aria-current={step === index ? "step" : undefined}
@@ -66,7 +105,7 @@ export function TrophyTour({ wall, preview, play, stop, close }: {
             <span>{index + 1}</span>{c.label}
           </button>)}
       </nav>
-      <div className="tr-tour-body" aria-live="polite">
+      <div key={step} className="tr-tour-body" aria-live="polite">
         <div className="tr-tour-stage" data-ready={ready || streak}>
           <span className="tr-tour-tag">Practice</span>
           {step === 2 ? <>
@@ -87,8 +126,8 @@ export function TrophyTour({ wall, preview, play, stop, close }: {
           </>}
         </div>
         <div className="tr-tour-text">
-          <span className="tr-label"><Icon size={16} aria-hidden />{label} · {step + 1} of 4</span>
-          <h2 id="tr-title">{heading}</h2>
+          <span className="tr-label"><Icon size={16} aria-hidden />Step {step + 1} of {chapters.length} · {label}</span>
+          <h3 ref={headingRef} tabIndex={-1}>{heading}</h3>
           {step === 0 && <>
             <p>{lesson.activity}</p>
             <p>Reach <b>{target}</b> this month to unlock this trophy. Reach <b>{award.def.thresholds![1]}</b> to upgrade it.
@@ -114,7 +153,7 @@ export function TrophyTour({ wall, preview, play, stop, close }: {
             <p>Weekly results close Monday at noon Central. Choose <b>Claim</b> for one confirmed win or <b>Claim all</b>. A single firm claim
               lights that trophy for everyone.</p>
             <p>Open a trophy to see its history and replay a celebration. A colored trophy can have a new goal in progress.</p>
-            <p className="tr-tour-hint">Try the reveal here. Your awards stay unchanged.</p>
+            <p className="tr-tour-hint">Try a claim here without saving it. Choose <b>Replay tour</b> in the menu anytime.</p>
           </>}
         </div>
       </div>
@@ -123,7 +162,7 @@ export function TrophyTour({ wall, preview, play, stop, close }: {
         {step > 0 && <button type="button" className="tr-tour-prev" onClick={() => setStep(step - 1)}><ChevronLeft size={16} />Back</button>}
         {step === 3 ?
           <button className="tr-gold" type="button" onClick={() => setTheme(play())}><Trophy size={17} />Try a claim</button> :
-          <button className="tr-gold" type="button" onClick={next}>Next<ChevronRight size={16} /></button>}
+          <button className="tr-gold" type="button" onClick={() => setStep(step + 1)}>Next<ChevronRight size={16} /></button>}
       </footer>
     </Modal>
   );

@@ -4,7 +4,7 @@ import Image from "next/image";
 import { createContext, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
 import {
   DoorOpen, Gavel, Goal, Handshake, Heart, Landmark, LogOut, Megaphone, Menu, Music2, Settings2,
-  Compass, Trophy, Volume2, VolumeX, X,
+  Compass, RotateCcw, Trophy, Volume2, VolumeX, X,
 } from "lucide-react";
 import { TrophyWallProvider, useTrophyWall } from "./trophy-wall-context";
 import { TROPHY_NAV } from "@/lib/trophy/catalog";
@@ -63,6 +63,7 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
   const { view, navigate, wall } = useTrophyWall();
   const [season, setSeason] = useState<SeasonChoice>("auto");
   const ownRoom = view !== "admin" && !!wall && wall.person.id === wall.viewerId;
+  const canTour = view !== "admin" && !!wall;
   const entrance = useSeasonalEntrance(ownRoom, preview, season);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -103,64 +104,68 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
         <aside id="tr-sidebar" data-open={mobileOpen} onKeyDown={e => {
           if (e.key === "Escape") setMobileOpen(false);
         }}>
-          <Image src="/trophy/ramos-james.webp" alt="Ramos James Law" width={144} height={116}
-            unoptimized className="tr-brand" priority />
-          <span className="tr-filigree" aria-hidden>✦</span>
-          <nav aria-label="Trophy room">
-            {TROPHY_NAV.filter(item => !item.adminOnly || canManageTrophyAwards(sessionUser.role)).map(item => {
-              const Icon = icons[item.id];
-              return (
-                <button type="button" key={item.id} aria-current={view === item.id ? "page" : undefined}
-                  onClick={() => {
-                    setMobileOpen(false);
-                    stopReveal();
-                    sound("navigate");
-                    navigate(item.id);
-                    window.scrollTo(0, 0);
-                  }}>
-                  <Icon size={19} aria-hidden />{item.label}
-                </button>
-              );
-            })}
-          </nav>
-          <Principles />
-          <div className="tr-controls">
-            {ownRoom && <button type="button" className="tr-reenter" disabled={entrance.checking}
-              onClick={() => { setMobileOpen(false); stopReveal(); entrance.setTour(true); }}>
-              <Compass size={17} aria-hidden />Room tour
-            </button>}
-            {ownRoom && <button type="button" className="tr-reenter" disabled={entrance.checking}
-              onClick={() => { setMobileOpen(false); stopReveal(); entrance.replay(); }}>
-              <DoorOpen size={17} aria-hidden />Replay entrance
-            </button>}
-            <button type="button" role="switch" aria-checked={effects} onClick={toggleEffects}
-              title="Clicks and award fanfares">
-              {effects ? <Volume2 size={16} /> : <VolumeX size={16} />} Sound effects<i />
-            </button>
-            <button type="button" role="switch" aria-checked={music} onClick={toggleMusic}
-              title="Starlight in the Library">
-              <Music2 size={16} /> Background music<i />
-            </button>
-            {music && <div className="tr-music-level">
-              <span role="status">{musicState === "loading" ? "Loading music…" : "Starlight in the Library"}</span>
-              <label>
-                <input type="range" min={1} max={100} value={volume} aria-label="Background music volume"
-                  aria-valuetext={volume + "%"} onChange={e => changeVolume(e.target.valueAsNumber)} />
-                <span>{volume}%</span>
-              </label>
-            </div>}
-            {musicState === "error" && <p role="alert">Music couldn’t load. Switch it on to retry.</p>}
-            {unavailable && <p role="status">Audio is unavailable in this browser.</p>}
-            {preview ? <p>Preview · Sample data</p> : <form action="/auth/signout" method="post">
-              <button type="submit"><LogOut size={16} />Sign out</button>
-            </form>}
+          <div className="tr-sidebar-scroll">
+            <Image src="/trophy/ramos-james.webp" alt="Ramos James Law" width={144} height={116}
+              unoptimized className="tr-brand" priority />
+            <span className="tr-filigree" aria-hidden>✦</span>
+            <nav aria-label="Trophy room">
+              {TROPHY_NAV.filter(item => !item.adminOnly || canManageTrophyAwards(sessionUser.role)).map(item => {
+                const Icon = icons[item.id];
+                return (
+                  <button type="button" key={item.id} aria-current={view === item.id ? "page" : undefined}
+                    onClick={() => {
+                      setMobileOpen(false);
+                      stopReveal();
+                      sound("navigate");
+                      navigate(item.id);
+                      window.scrollTo(0, 0);
+                    }}>
+                    <Icon size={19} aria-hidden />{item.label}
+                  </button>
+                );
+              })}
+            </nav>
+            <Principles />
+            <div className="tr-controls">
+              {ownRoom && <button type="button" className="tr-reenter" disabled={entrance.checking}
+                onClick={() => { setMobileOpen(false); stopReveal(); entrance.replay(); }}>
+                <DoorOpen size={17} aria-hidden />Replay entrance
+              </button>}
+              <button type="button" role="switch" aria-checked={effects} onClick={toggleEffects}
+                title="Clicks and award fanfares">
+                {effects ? <Volume2 size={16} /> : <VolumeX size={16} />} Sound effects<i />
+              </button>
+              <button type="button" role="switch" aria-checked={music} onClick={toggleMusic}
+                title="Starlight in the Library">
+                <Music2 size={16} /> Background music<i />
+              </button>
+              {music && <div className="tr-music-level">
+                <span role="status">{musicState === "loading" ? "Loading music…" : "Starlight in the Library"}</span>
+                <label>
+                  <input type="range" min={1} max={100} value={volume} aria-label="Background music volume"
+                    aria-valuetext={volume + "%"} onChange={e => changeVolume(e.target.valueAsNumber)} />
+                  <span>{volume}%</span>
+                </label>
+              </div>}
+              {musicState === "error" && <p role="alert">Music couldn’t load. Switch it on to retry.</p>}
+              {unavailable && <p role="status">Audio is unavailable in this browser.</p>}
+              {preview ? <p>Preview · Sample data</p> : <form action="/auth/signout" method="post">
+                <button type="submit"><LogOut size={16} />Sign out</button>
+              </form>}
+            </div>
           </div>
+          {canTour && <div className="tr-tour-dock">
+            <button type="button" disabled={entrance.checking} aria-haspopup="dialog"
+              onClick={() => { setMobileOpen(false); stopReveal(); entrance.setTour(true); }}>
+              <Compass size={19} aria-hidden />Replay tour<RotateCcw size={15} aria-hidden />
+            </button>
+          </div>}
         </aside>
         {mobileOpen && <button aria-label="Dismiss menu" type="button" className="tr-shade" onClick={() => setMobileOpen(false)} />}
         <main className="tr-main" aria-busy={entrance.checking}>{children}</main>
         {wall && entrance.scene && !testing && <SeasonalEntrance season={entrance.scene} wall={wall}
           hushMusic={hushMusic} close={entrance.close} />}
-        {wall && entrance.tour && !testing && <TrophyTour key={wall.person.id} wall={wall} preview={preview}
+        {canTour && entrance.tour && !testing && <TrophyTour key={wall.person.id} wall={wall} preview={preview}
           play={playReveal} stop={stopReveal} close={() => entrance.setTour(false)} />}
         {canPreview && testing && <RevealPreview play={playReveal} stop={stopReveal} unavailable={unavailable}
           close={() => { stopReveal(); setTesting(false); }} />}

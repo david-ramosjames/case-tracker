@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { shelfRoute } from "./shelf-route";
+import { SHELF_CHEER_MS, SHELF_FLIGHT_MS, shelfRoute } from "./shelf-route";
 
 it("keeps Laura on the ledge with her fingertip over the chosen cup on narrow and full shelves", () => {
   for (const width of [264, 344, 680, 840, 1160, 1640]) {
@@ -33,8 +33,11 @@ it("continues from the last position, including a switch of direction or a resiz
   assert.equal(shelfRoute(1200, 100, 200, 160, 136, left.end).steps, 0);
 });
 
-it("arrives in time to crouch before the trophy touches down", () => {
+it("leaves time to point before touchdown and cheer afterward, without slowing regular shelf visits", () => {
   const route = shelfRoute(1100, 550, 220, 140, 120, undefined, true);
   assert.ok(route.steps > 0);
-  assert.ok(route.duration <= 445);
+  assert.ok(route.duration > 440 && route.duration < SHELF_FLIGHT_MS - 570);
+  assert.equal(SHELF_FLIGHT_MS + SHELF_CHEER_MS, 2780);
+  const visit = shelfRoute(1100, 550, 220, 140, 120, route.start);
+  assert.equal(visit.duration, visit.steps * 225);
 });

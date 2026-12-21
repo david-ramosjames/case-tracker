@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, type RefObject } from "react";
-import { SHELF_FLIGHT_MS, shelfRoute } from "@/lib/trophy/shelf-route";
+import { SHELF_CHEER_MS, SHELF_FLIGHT_MS, shelfRoute } from "@/lib/trophy/shelf-route";
 import "./laura.css";
 
 // A single transparent 4 × 4 atlas. The first eight frames cover both
@@ -61,16 +61,16 @@ export function visitShelf(piece: HTMLElement, action: "point" | "cheer", previo
   if (celebrating) {
     // Stage the crouch, lift and landing around the trophy's actual flight.
     const liftOff = SHELF_FLIGHT_MS - duration;
-    const jumpLength = 345;
-    const sequence = liftOff + jumpLength + 190;
+    const jumpLength = 540;
+    const sequence = liftOff + SHELF_CHEER_MS;
     const cue = (index: number, ms: number) => pose(index, (liftOff + ms) / sequence);
-    play(body, [pose(ready, 0), cue(crouch, -160), cue(cheer, -40), cue(jump, 0),
-      cue(crouch, jumpLength), cue(cheer, jumpLength + 95), pose(cheer, 1)], sequence, duration);
+    play(body, [pose(ready, 0), cue(point, -570), cue(crouch, -260), cue(cheer, -70), cue(jump, 0),
+      cue(crouch, jumpLength), cue(cheer, jumpLength + 145), pose(cheer, 1)], sequence, duration);
     play(body, [{ translate: "0 0", easing: "ease-out" }, { translate: "0 -16%", offset: .46, easing: "ease-in" },
       { translate: "0 0" }], jumpLength, SHELF_FLIGHT_MS);
     actor.style.opacity = "0";
-    play(actor, [{ opacity: 0 }, { opacity: 1, offset: .1 }, { opacity: 1, offset: .89 },
-      { opacity: 0 }], SHELF_FLIGHT_MS + 610);
+    play(actor, [{ opacity: 0 }, { opacity: 1, offset: .08 }, { opacity: 1, offset: .91 },
+      { opacity: 0 }], SHELF_FLIGHT_MS + SHELF_CHEER_MS);
   } else {
     play(body, [pose(idle, 0), pose(ready, .32), pose(point, 1)], 205, duration);
     actor.style.setProperty("--reach", duration + 205 + "ms");

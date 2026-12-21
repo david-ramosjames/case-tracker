@@ -1,3 +1,16 @@
+.tr-tour-dock { padding: 4px 15px max(12px, env(safe-area-inset-bottom)); }
+#tr-sidebar .tr-tour-dock button {
+  color: var(--lit);
+  background: linear-gradient(110deg, #463754, #222845);
+  box-shadow: inset 0 0 0 1px #ffce7c91;
+  font-size: 15px;
+  font-weight: 800;
+  padding-block: 11px;
+}
+#tr-sidebar .tr-tour-dock button:hover { background: #51415e; }
+.tr-tour-dock svg { color: var(--gold); }
+.tr-tour-dock svg:last-child { margin-left: auto; }
+
 .tr-tour {
   margin: auto;
   width: min(800px, 94vw);
@@ -8,14 +21,21 @@
   box-shadow: 0 30px 100px #010415cc, inset 0 0 0 4px #11182e;
   font-size: 15px;
 }
-.tr-tour > div { padding: 23px 28px; }
+.tr-tour > div {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(94dvh - 2px);
+  padding: 23px 28px;
+}
 .tr-tour header, .tr-tour footer, .tr-tour .tr-label, .tr-tour-text button,
 .tr-tour footer button, .tr-tour-text .tr-tour-success {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.tr-tour header { padding-right: 40px; justify-content: space-between; min-height: 32px; }
+.tr-tour header { padding-right: 40px; justify-content: space-between; flex-wrap: wrap; }
+.tr-tour header h2 { display: flex; align-items: center; gap: 11px; margin: 0; }
+.tr-tour header h2 svg { color: var(--gold); }
 .tr-tour header > :last-child { font-weight: 800; font-size: 14px; }
 .tr-tour header select {
   padding: 5px 7px;
@@ -39,7 +59,50 @@
 }
 .tr-tour nav button span { margin-right: 7px; color: #95a5c7; }
 .tr-tour nav [aria-current], .tr-tour nav [aria-current] span { color: var(--gold); border-color: var(--gold); }
-.tr-tour-body { display: grid; grid-template-columns: 39% 1fr; gap: 30px; align-items: center; }
+.tr-tour-body {
+  display: grid;
+  grid-template-columns: 39% 1fr;
+  gap: 30px;
+  align-items: center;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #746681 transparent;
+}
+.tr-tour-body button:focus-visible { outline-offset: -2px; }
+.tr-tour-intro { margin-top: 20px; }
+.tr-tour-host {
+  display: grid;
+  align-items: end;
+  align-self: stretch;
+  border-radius: 15px;
+  border: 1px solid #dcb97776;
+  background:
+    radial-gradient(ellipse at 64% 46%, #ffc16c55, #13112a85 62%, #070d21e6),
+    url("/trophy/entrance.webp") center / cover;
+  overflow: hidden;
+}
+.tr-tour-host > div { position: relative; aspect-ratio: 1; width: 96%; margin: 10px auto 0; }
+.tr-tour-host .tr-figure {
+  position: absolute;
+  width: 34%;
+  left: 66%;
+  bottom: 43%;
+  filter: drop-shadow(0 0 12px #ffcf69aa);
+}
+.tr-tour-intro p { color: #e0e5f5; }
+.tr-tour-intro ol { margin-top: 13px; }
+.tr-tour-intro li + li { border-top: 1px solid var(--line); }
+.tr-tour-intro button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 11px 4px;
+  font-weight: 800;
+}
+.tr-tour-intro button svg, .tr-tour-intro button:hover { color: var(--gold); }
+.tr-tour-intro button svg:last-child { margin-left: auto; }
 .tr-tour-stage {
   display: flex;
   flex-direction: column;
@@ -87,7 +150,12 @@
 .tr-tour-stage dl div { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; font-size: 14px; }
 .tr-tour-stage dl div + div { border-top: 1px solid var(--line); }
 .tr-tour-crown, .tr-tour-stage dd { color: var(--gold); font-size: 20px; font-weight: 800; }
-.tr-tour-text h2 { margin: 9px 0 14px; font-size: clamp(27px, 3vw, 36px); }
+.tr-tour-text h3 {
+  color: var(--lit);
+  font: clamp(27px, 3vw, 36px)/1.13 var(--serif);
+  margin: 9px 0 14px;
+  outline: none;
+}
 .tr-tour-text p { color: #e0e5f5; line-height: 1.5; margin-top: 11px; }
 .tr-tour-text b { color: var(--lit); }
 .tr-tour-text .tr-tour-hint { font-size: 13px; color: var(--soft); }
@@ -112,10 +180,16 @@
   .tr-tour > div { padding: 14px 17px; }
   .tr-tour, .tr-tour footer button { font-size: 14px; }
   .tr-tour .tr-close { top: 12px; right: 10px; }
+  .tr-tour header h2 { font-size: 24px; gap: 7px; }
+  .tr-tour header h2 svg { width: 21px; }
+  .tr-tour-intro { margin-top: 12px; }
+  .tr-tour-host > div { width: min(155px, 22dvh); }
+  .tr-tour-intro ol { margin-top: 7px; }
+  .tr-tour-intro button { gap: 8px; padding-block: 10px; }
   .tr-tour nav { margin: 12px 0; gap: 4px; }
   .tr-tour nav button { font-size: 11px; }
   .tr-tour nav button span { display: none; }
-  .tr-tour-body { grid-template-columns: 1fr; gap: 15px; }
+  .tr-tour-body { grid-template-columns: 1fr; grid-auto-rows: max-content; gap: 15px; }
   .tr-tour-stage { min-height: 165px; padding: 8px 12px 12px; }
   .tr-tour-stage .tr-figure { width: 93px; }
   .tr-tour-stage strong { margin-top: 2px; font-size: 15px; }
@@ -124,9 +198,19 @@
   .tr-tour-stage dl { margin-top: 6px; padding-block: 0; }
   .tr-tour-stage dl div { padding-block: 5px; }
   .tr-tour-crown { width: 24px; }
-  .tr-tour-text p, .tr-tour-text h2 { margin: 6px 0; }
+  .tr-tour-text p, .tr-tour-text h3 { margin: 6px 0; }
   .tr-tour-text .tr-tour-try, .tr-tour-text .tr-tour-success { margin-top: 10px; }
   .tr-tour footer { gap: 9px; margin-top: 14px; padding-top: 12px; }
   .tr-tour .tr-gold { padding: 9px 12px; }
   .tr-tour footer button { gap: 3px; }
+}
+@media (max-width: 670px) and (max-height: 640px) {
+  .tr-tour-host > div { width: 16dvh; margin-top: 4px; }
+  .tr-tour-body { gap: 8px; }
+  .tr-tour nav { margin: 6px 0; }
+  .tr-tour-stage { min-height: 126px; }
+  .tr-tour-stage .tr-figure { width: 60px; }
+}
+@media (max-height: 420px) {
+  .tr-tour > div { max-height: none; }
 }

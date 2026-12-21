@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { Sticker } from "@/lib/trophy/achievements";
 import { figure, streakTier } from "@/lib/trophy/showcase";
-import { SHELF_FLIGHT_MS } from "@/lib/trophy/shelf-route";
+import { SHELF_CHEER_MS, SHELF_FLIGHT_MS } from "@/lib/trophy/shelf-route";
 import { Figurine } from "./sticker";
 import { visitShelf } from "./laura";
 
@@ -119,7 +119,7 @@ export function ShelfLanding({ scene, done, chime }: {
       for (const [j, spark] of Array.from(flight.children).slice(1).entries()) {
         const x = (j % 2 ? 1 : -1) * (18 + j * 8);
         play(spark, [{ opacity: 0 }, { opacity: 1, offset: .2 },
-          { opacity: 0, transform: `translate(${x}px, ${28 + j * 6}px) scale(.2)` }], 320, delay + j * 55);
+          { opacity: 0, transform: `translate(${x}px, ${28 + j * 6}px) scale(.2)` }], 640, delay + j * 120);
       }
       const width = Math.max(68, rect.width);
       Object.assign(ripple.style, { left: end.x - width / 2 + "px", top: rect.bottom - 15 + "px", width: width + "px", height: "22px" });
@@ -127,23 +127,23 @@ export function ShelfLanding({ scene, done, chime }: {
         { opacity: .97, transform: "scale(.2)" },
         { opacity: .75, transform: "scale(1.28,1)", offset: .34 },
         { opacity: 0, transform: "scale(3.3,2.2)" },
-      ], 530, impact);
+      ], 1060, impact);
       play(target, [
         { transform: "scale(1.1,.86)", filter: "brightness(1.8) drop-shadow(0 0 14px #ffca62)" },
         { transform: "scale(.96,1.08)", offset: .36 },
         { transform: "scale(1)" },
-      ], 410, impact);
+      ], 820, impact);
       for (const neighbor of [piece.previousElementSibling, piece.nextElementSibling]) {
         const art = neighbor?.querySelector<HTMLElement>(".tr-niche .tr-figure");
         if (!art || lit.has(art) || inView.some(t => t.target === art)) continue;
         lit.add(art);
         const filter = getComputedStyle(art).filter;
         play(art, [{ filter }, { filter: filter + " brightness(1.48) drop-shadow(0 0 12px #ffbf4d)", offset: .35 }, { filter }],
-          485, impact + 110);
+          970, impact + 220);
       }
     }
 
-    const last = window.setTimeout(finish, duration + stagger * (inView.length - 1) + 620);
+    const last = window.setTimeout(finish, duration + stagger * (inView.length - 1) + SHELF_CHEER_MS);
     const onScroll = () => { if (Math.abs(window.scrollY - startScroll) > 2) finish(); };
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", finish);
