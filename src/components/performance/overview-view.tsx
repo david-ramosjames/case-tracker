@@ -193,6 +193,21 @@ export function OverviewView({
           <ExpectedThisQuarterTable rows={expectedThisQuarter} currentQuarterLabel={quarterLabel} />
         </CardContent>
       </Card>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-5 py-4 shadow-soft">
+        <div>
+          <p className="font-semibold text-navy-950">Current month signed cases</p>
+          <p className="text-sm text-muted-foreground">
+            CSV of the {signed.signedMtd} signed cases counted on this page, through today.
+          </p>
+        </div>
+        <a
+          href="/api/performance/signed-cases"
+          className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-navy-800"
+        >
+          Download CSV
+        </a>
+      </div>
     </div>
   );
 }

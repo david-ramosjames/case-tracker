@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  buildSignedMonthCsv,
   collectExpectedDisbursementThisQuarter,
   collectSettledUndisbursed,
+  listSignedCasesCountedInMonth,
   pendingSignedCases,
 } from "./overview-data";
 import { type CaseDisbursement, type CaseRecord } from "@/lib/types";
@@ -361,5 +363,86 @@ describe("pendingSignedCases", () => {
       ],
     );
     assert.equal(pending.length, 1);
+  });
+});
+
+describe("listSignedCasesCountedInMonth", () => {
+  function signedRecord(partial: {
+    id: string;
+    caseNumber: string;
+    clientName: string;
+    dateSigned: string;
+    stage?: CaseRecord["tracker"]["caseStage"];
+    attorneyName?: string;
+    fromSignature?: boolean;
+  }): CaseRecord {
+    return {
+      shared: {
+        id: partial.id,
+        caseNumber: partial.caseNumber,
+        clientName: partial.clientName,
+        dateSigned: partial.dateSigned,
+        dateSignedFromSignature: partial.fromSignature ?? true,
+        createdAt: `${partial.dateSigned}T00:00:00.000Z`,
+      },
+      attorney: { name: partial.attorneyName ?? "Kody Garza" },
+      tracker: { caseStage: partial.stage ?? "Onboarding", clientPhone: null, quoContacts: [] },
+    } as unknown as CaseRecord;
+  }
+
+  it("lists the same cases and unmatched leads that the overview counts", () => {
+    const rows = listSignedCasesCountedInMonth(
+      [
+        signedRecord({
+          id: "case-1830",
+          caseNumber: "1830",
+          clientName: "Adrian Castellon",
+          dateSigned: "2026-12-02",
+        }),
+        signedRecord({
+          id: "case-old",
+          caseNumber: "1700",
+          clientName: "Prior Month",
+          dateSigned: "2026-11-20",
+        }),
+        signedRecord({
+          id: "case-referred",
+          caseNumber: "1837",
+          clientName: "Maria Carmela Gonzalez Madragon",
+          dateSigned: "2026-12-07",
+          stage: "Referred",
+        }),
+      ],
+      [
+        {
+          id: "lead-1830",
+          name: "Adrian Castellon ANF Alexia Castellon",
+          phone: "8309682218",
+          caseId: null,
+          caseNumber: null,
+          signedOn: "2026-12-01",
+        },
+        {
+          id: "lead-open",
+          name: "Dayan Boijseauneau",
+          phone: "7373099610",
+          caseId: null,
+          caseNumber: null,
+          signedOn: "2026-12-12",
+        },
+      ],
+      2026,
+      12,
+      "2026-12-20",
+    );
+
+    assert.deepEqual(
+      rows.map((row) => [row.kind, row.caseNumber, row.name, row.signedOn]),
+      [
+        ["Case", "1830", "Adrian Castellon", "2026-12-01"],
+        ["Signed, no case yet", "", "Dayan Boijseauneau", "2026-12-12"],
+      ],
+    );
+    assert.match(buildSignedMonthCsv(rows), /Adrian Castellon/);
   });
 });

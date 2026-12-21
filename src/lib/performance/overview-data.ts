@@ -10,6 +10,7 @@ import {
 } from "@/lib/performance/pacing";
 import { sortOutstandingByAge, withDaysOutstanding } from "@/lib/performance/outstanding";
 import { chicagoDateParts, chicagoTodayYmd } from "@/lib/performance/weeks";
+import { escapeCsvCell } from "@/lib/csv/case-export";
 import { type CaseDisbursement, type CaseRecord } from "@/lib/types";
 
 function expectedAttorneyFees(record: CaseRecord): number {
@@ -280,21 +281,84 @@ export function pendingSignedCases(
     .map((lead) => ({ id: lead.id, name: lead.name, signedOn: lead.signedOn }));
 }
 
-function intakeSigningDateForCase(
+function intakeSigningMatchForCase(
   target: SignedCaseMatchTarget,
   leads: IntakeSignedLead[],
-): string | null {
-  let best: { day: string; gap: number } | null = null;
+): { day: string; name: string } | null {
+  let best: { day: string; gap: number; name: string } | null = null;
   for (const lead of leads) {
     if (!leadMatchesCase(lead, target) && !(lead.caseId === target.id)) continue;
     const gap = daysBetween(target.dateSigned.slice(0, 10), lead.signedOn);
     const distance = gap == null ? 99 : Math.abs(gap);
     if (distance > 21) continue;
     if (!best || distance < best.gap || (distance === best.gap && lead.signedOn < best.day)) {
-      best = { day: lead.signedOn, gap: distance };
+      best = { day: lead.signedOn, gap: distance, name: lead.name };
     }
   }
-  return best?.day ?? null;
+  return best ? { day: best.day, name: best.name } : null;
+}
+
+export type SignedMonthExportRow = {
+  kind: "Case" | "Signed, no case yet";
+  caseNumber: string;
+  name: string;
+  signedOn: string;
+  caseDate: string;
+  stage: string;
+  intakeName: string;
+};
+
+/**
+ * Cases and unmatched signed leads that make up the overview month-to-date count.
+ * Intake signing date is used when a signed lead matches the case.
+ */
+export function listSignedCasesCountedInMonth(
+  records: CaseRecord[],
+  leads: IntakeSignedLead[],
+  year: number,
+  month1to12: number,
+  throughYmd: string,
+): SignedMonthExportRow[] {
+  const start = `${year}-${String(month1to12).padStart(2, "0")}-01`;
+  const targets = signedCaseTargets(records);
+  const byId = new Map(targets.map((target) => [target.id, target]));
+  const rows: SignedMonthExportRow[] = [];
+  for (const record of records) {
+    if (!countsTowardSignedCaseMetrics(record)) continue;
+    if (!record.shared.dateSignedFromSignature) continue;
+    const target = byId.get(record.shared.id);
+    const matched = target ? intakeSigningMatchForCase(target, leads) : null;
+    const signedOn = matched?.day ?? record.shared.dateSigned.slice(0, 10);
+    if (signedOn < start || signedOn > throughYmd) continue;
+    const [signedYear, signedMonth] = signedOn.split("-").map(Number);
+    if (signedYear !== year || signedMonth !== month1to12) continue;
+    rows.push({
+      kind: "Case",
+      caseNumber: record.shared.caseNumber,
+      name: record.shared.clientName,
+      signedOn,
+      caseDate: record.shared.dateSigned.slice(0, 10),
+      stage: record.tracker.caseStage,
+      intakeName: matched?.name ?? "",
+    });
+  }
+  for (const pending of pendingSignedCases(intakeSignedInMonth(leads, year, month1to12, throughYmd), targets)) {
+    rows.push({
+      kind: "Signed, no case yet",
+      caseNumber: "",
+      name: pending.name,
+      signedOn: pending.signedOn,
+      caseDate: "",
+      stage: "",
+      intakeName: pending.name,
+    });
+  }
+  return rows.sort(
+    (a, b) =>
+      a.signedOn.localeCompare(b.signedOn) ||
+      a.caseNumber.localeCompare(b.caseNumber, undefined, { numeric: true }) ||
+      a.name.localeCompare(b.name),
+  );
 }
 
 /**
@@ -308,22 +372,30 @@ export function countSignedCasesBySigningDate(
   month1to12: number,
   throughYmd: string,
 ): number {
-  const start = `${year}-${String(month1to12).padStart(2, "0")}-01`;
-  const targets = signedCaseTargets(records);
-  const byId = new Map(targets.map((target) => [target.id, target]));
-  let count = 0;
-  for (const record of records) {
-    if (!countsTowardSignedCaseMetrics(record)) continue;
-    if (!record.shared.dateSignedFromSignature) continue;
-    const target = byId.get(record.shared.id);
-    const signedOn =
-      (target ? intakeSigningDateForCase(target, leads) : null) ??
-      record.shared.dateSigned.slice(0, 10);
-    if (signedOn < start || signedOn > throughYmd) continue;
-    const [signedYear, signedMonth] = signedOn.split("-").map(Number);
-    if (signedYear === year && signedMonth === month1to12) count += 1;
-  }
-  return count;
+  return listSignedCasesCountedInMonth(records, leads, year, month1to12, throughYmd).filter(
+    (row) => row.kind === "Case",
+  ).length;
+}
+
+export function buildSignedMonthCsv(rows: SignedMonthExportRow[]): string {
+  const header = [
+    "Kind",
+    "Case number",
+    "Client",
+    "Counted date",
+    "Case date",
+    "Stage",
+    "Intake name",
+  ];
+  const lines = [
+    header.map((cell) => escapeCsvCell(cell)).join(","),
+    ...rows.map((row) =>
+      [row.kind, row.caseNumber, row.name, row.signedOn, row.caseDate, row.stage, row.intakeName]
+        .map((cell) => escapeCsvCell(cell))
+        .join(","),
+    ),
+  ];
+  return `\uFEFF${lines.join("\r\n")}\r\n`;
 }
 
 /** Signed Intake Manager leads. Case number is not required. */
