@@ -4,7 +4,7 @@ import { definitionsFor } from "./catalog";
 import { isMonday, trophyClock } from "./clock";
 import { signedCredits } from "./intake-facts";
 import { wallFromProgress } from "./load-wall";
-import { completedDays, phoneWeek, type DailyReport } from "./quo-facts";
+import { completedDays, missingPhoneResults, phoneWeek, recoverPhoneResults, type DailyReport } from "./quo-facts";
 import { advanceFrame, compileProgress, correctFrame, eventRows, type Frame } from "./snapshots";
 import { trophyPeopleFromUsers } from "./staff";
 import { trophyFixture } from "./fixtures";
@@ -298,6 +298,44 @@ describe("Quo Reporting final daily figures", () => {
     assert.deepEqual(read(days).rows.get("1"), { calls: 21, texts: 49 });
     days.get(prior)!.staff[0].onDuty = true;
     assert.deepEqual(read(days).rows.get("1"), { calls: 21, texts: 49, coverage: 0 });
+  });
+
+  it("repairs only absent phone results with the verified roster, retaining the saved week and actual duty", () => {
+    const days = reports();
+    const frame = sample(prior);
+    frame.stage = "final";
+    const assistant = { ...people[0] };
+    const intake = { ...people[1], roles: [] };
+    frame.staff = {
+      "1": { person: assistant, week: frame.staff.one.week, care: frame.staff.one.care },
+      "2": { person: intake, week: frame.staff.two.week },
+    };
+    for (const day of days.values()) {
+      day.staff.push({ ...row, name: "Staff B", answered: 12, messages: 1, onDuty: false, availableMissed: 0 });
+    }
+    const original = structuredClone(frame);
+    const restored = recoverPhoneResults(frame, contacts, days)!;
+    assert.deepEqual(frame, original);
+    assert.equal(missingPhoneResults(restored), false);
+    assert.equal(recoverPhoneResults(restored, contacts, days), undefined);
+    assert.deepEqual(restored.staff["1"].week.values, { ...frame.staff["1"].week.values, calls: 21, texts: 49, coverage: 0 });
+    assert.deepEqual(restored.staff["2"].person.roles, ["intake"]);
+    assert.equal(restored.staff["2"].week.offDuty, true);
+    assert.equal(restored.staff["2"].week.values.coverage, undefined);
+    assert.deepEqual(restored.staff["1"].care, original.staff["1"].care);
+    assert.deepEqual(restored.firm, original.firm);
+    assert.deepEqual(restored.spotlight, original.spotlight);
+    const titles = compileProgress([restored, sample(current)], clock("14:00")).firm.winners[0].rows;
+    assert.equal(titles.find(r => r.key === "calls")?.holderId, "2");
+    assert.equal(titles.find(r => r.key === "texts")?.holderId, "1");
+    assert.equal(recoverPhoneResults({ ...frame, stage: "review" }, contacts, days), undefined);
+    days.get(prior)!.availability_complete = false;
+    assert.equal(recoverPhoneResults(frame, contacts, days), undefined);
+    days.get(prior)!.availability_complete = true;
+    days.get(prior)!.staff[0].name = "Unknown";
+    assert.equal(recoverPhoneResults(frame, contacts, days), undefined);
+    days.delete(prior);
+    assert.equal(recoverPhoneResults(frame, contacts, days), undefined);
   });
 
   it("honors the displayed missed count when a shared seat loses its duty flag during the merge", () => {

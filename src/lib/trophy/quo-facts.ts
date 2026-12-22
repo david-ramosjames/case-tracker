@@ -1,4 +1,6 @@
 import { supportsPhones } from "./catalog";
+import { shiftWeekStart } from "./compute";
+import type { Frame } from "./snapshots";
 import { uniqueContact, type StaffContact } from "./staff";
 import type { TrophyPerson } from "./wall";
 
@@ -124,4 +126,41 @@ export function phoneWeek(
     }
   }
   return { rows: totals, missingDays, missingCoverage, invalidDays };
+}
+
+// A bad identity pauses the whole ranking. Repair that gap without replacing
+// earlier phone results, making live queries for scores, or inferring service.
+export function missingPhoneResults(frame: Frame) {
+  return frame.stage === "final" && Object.values(frame.staff).every(({ week }) =>
+    week.values.calls == null && week.values.texts == null && week.values.coverage == null && !week.offDuty);
+}
+
+export function recoverPhoneResults(frame: Frame, directory: StaffContact[], reports: ReadonlyMap<string, DailyReport>) {
+  if (!missingPhoneResults(frame)) return;
+  const intake = new Set(directory.filter(contact => contact.intakeAccess).map(contact => contact.id));
+  const next = structuredClone(frame);
+  const people = Object.values(next.staff).map(({ person }) => {
+    if (!supportsPhones(person.roles) && intake.has(person.id)) {
+      return { ...person, roles: [...person.roles, "intake" as const] };
+    }
+    return person;
+  });
+  const phone = phoneWeek(directory, people, reports, frame.start, shiftWeekStart(frame.start, 1));
+  if (phone.invalidDays.length || phone.missingDays.length || phone.missingCoverage.length) return;
+  let restored = false;
+  for (const person of people) {
+    const stats = phone.rows.get(person.id);
+    if (!stats) continue;
+    const seat = next.staff[person.id];
+    if (stats.calls != null && stats.texts != null) {
+      // Include newly confirmed Intake members only when they were on this week's report.
+      seat.person = person;
+      seat.week.values.calls = stats.calls;
+      seat.week.values.texts = stats.texts;
+      if (stats.coverage != null) seat.week.values.coverage = stats.coverage;
+      restored = true;
+    }
+    if (stats.offDuty && supportsPhones(seat.person.roles)) seat.week.offDuty = true;
+  }
+  return restored ? next : undefined;
 }

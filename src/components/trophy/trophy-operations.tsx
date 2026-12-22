@@ -11,8 +11,8 @@ type Entry = { id: string; name: string; fields: { key: Correction["metric"]; va
 const field = "mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 text-sm font-medium";
 const button = "rounded-xl bg-indigo-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-40";
 
-export function TrophyOperations({ week, results, directory, missed }: {
-  week: string; results: Entry[]; directory: Contact[]; missed: boolean;
+export function TrophyOperations({ week, results, directory, missed, phones }: {
+  week: string; results: Entry[]; directory: Contact[]; missed: boolean; phones: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -67,6 +67,16 @@ export function TrophyOperations({ week, results, directory, missed }: {
           </label>)}
         </fieldset>
       </details>
+      {phones && <details className="border-t pt-3">
+        <summary className="cursor-pointer font-extrabold">Recover phone awards</summary>
+        <p className="my-2 text-slate-600">Check Intake eligibility above first. Use all seven final Quo reports
+          to restore last week’s calls, texts and coverage. Other weekly results stay frozen.</p>
+        <button className={button} disabled={busy} onClick={() => {
+          if (window.confirm("Recover missing phone results for last week using the confirmed Intake roster and save an audit record?")) {
+            void submit({ action: "phones", reason: "Recovered missing phone awards from seven final Quo reports with verified staff matches and Intake eligibility." });
+          }
+        }}>Recover phone results</button>
+      </details>}
       {(results.length > 0 || missed) && <details className="border-t pt-3">
         <summary className="cursor-pointer font-extrabold">{missed ? "Recover a missed close" : "Correct a finalized result"}</summary>
         <p className="my-2 text-slate-600">{missed

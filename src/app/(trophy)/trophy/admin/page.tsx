@@ -6,6 +6,7 @@ import { formatWeekRangeLabel, shiftWeekStart, weekStartMondayCt } from "@/lib/p
 import { hasContactRole } from "@/lib/contacts/roles";
 import { isMonday, trophyClock } from "@/lib/trophy/clock";
 import { readFrame } from "@/lib/trophy/publish";
+import { missingPhoneResults } from "@/lib/trophy/quo-facts";
 import { allowedCorrections } from "@/lib/trophy/snapshots";
 import { TrophyOperations } from "@/components/trophy/trophy-operations";
 import { canControlTrophySlack, canManageTrophyAwards } from "@/lib/trophy/access";
@@ -60,6 +61,7 @@ export default async function TrophyAdminPage({
       weekLabel={formatWeekRangeLabel(weekStart)}
       people={trophyPeopleFromUsers(staff)}
       operations={<TrophyOperations week={weekStart} results={results}
+        phones={weekStart === clock.prior && clock.publish && !!frame && missingPhoneResults(frame)}
         missed={weekStart < current && (!frame || frame.stage === "review" || frame.stage === "current") &&
           (weekStart < clock.prior || clock.publish)}
         directory={staff.map((p) => ({ id: p.id, name: p.name, enabled: !!p.intakeAccess, fixed: hasContactRole(p, "intake") }))} />}

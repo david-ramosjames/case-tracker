@@ -44,6 +44,9 @@ export async function POST(request: Request) {
     if (body.action === "recover") {
       return NextResponse.json(await publishTrophies({ kind: "recover", actor, week, reason }));
     }
+    if (body.action === "phones") {
+      return NextResponse.json(await publishTrophies({ kind: "phones", actor, week, reason }));
+    }
     if (body.action !== "correct") return bad("Unknown action.");
     const frame = await readFrame(week);
     const owner = String(body.owner ?? "");
@@ -57,7 +60,8 @@ export async function POST(request: Request) {
     const change = { week, owner, metric, reason, value: metric === "overall" ? value / 100 : value };
     return NextResponse.json(await publishTrophies({ kind: "correct", change, actor }));
   } catch (error) {
-    const message = error instanceof Error && error.message === "Only a missed close can be recovered."
+    const message = error instanceof Error && ["Only a missed close can be recovered.",
+      "Check the seven Quo reports, staff matches and existing phone results.", "Select last week's final results."].includes(error.message)
       ? error.message : "Could not publish the change. Check the Trophy Room data sources and try again.";
     return NextResponse.json({ error: message }, { status: 503 });
   }

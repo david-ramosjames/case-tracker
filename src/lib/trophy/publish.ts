@@ -3,15 +3,18 @@ import { HISTORY_START } from "./catalog";
 import { trophyClock } from "./clock";
 import { collectFrames } from "./collect";
 import { pages } from "./paging";
-import { listFiveStarReviewsSince, listSpotlightsSince, trophyDb } from "./repository";
+import { recoverPhoneResults } from "./quo-facts";
+import { dailyQuoReports, listFiveStarReviewsSince, listSpotlightsSince, trophyDb } from "./repository";
 import { reviewCount } from "./reviews";
 import { publicationNotices } from "./slack";
 import { deliverTrophyPosts, liveSlackGeneration } from "./slack-delivery";
 import { compileProgress, correctFrame, eventRows, type Correction, type Frame } from "./snapshots";
+import { trophyStaff } from "./staff";
 
 type Action =
   | { kind: "refresh" }
   | { kind: "recover"; week: string; actor: string; reason: string }
+  | { kind: "phones"; week: string; actor: string; reason: string }
   | { kind: "correct"; change: Correction; actor: string }
   | { kind: "recognition"; actor: string; reason: string };
 
@@ -78,6 +81,13 @@ async function publish(action: Action, now: Date) {
     const target = frames.get(action.change.week);
     if (!target) throw new Error("Snapshot missing.");
     changes = [correctFrame(target, action.change)];
+  } else if (action.kind === "phones") {
+    const saved = frames.get(action.week);
+    if (!saved || action.week !== clock.prior || !clock.publish) throw new Error("Select last week's final results.");
+    const [staff, reports] = await Promise.all([trophyStaff(), dailyQuoReports(action.week, clock.current)]);
+    const repaired = reports && recoverPhoneResults(saved, staff, reports);
+    if (!repaired) throw new Error("Check the seven Quo reports, staff matches and existing phone results.");
+    changes = [repaired];
   } else if (action.kind === "recognition") {
     if (!stored.length) return { initialized: false };
     changes = await updateRecognition(stored);
