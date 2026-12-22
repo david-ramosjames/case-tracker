@@ -23,6 +23,17 @@ it("shows only the viewer’s own milestones and separates the firm's weekly rev
   }
 });
 
+it("describes the selected staff member’s results without inviting a visiting admin to claim", () => {
+  const { personal, person } = trophyFixture("paralegal");
+  const picks = guidePicks(personal, []);
+  const close = guideLine("close", picks.close[0], false, false, person.name);
+  assert.ok(close.startsWith(person.name + " is at 4 of 5"));
+  const win = guideLine("win", picks.win[0], false, false, person.name);
+  assert.ok(win.includes(person.name));
+  assert.doesNotMatch(win, /claim|you/i);
+  assert.match(guideLine("win", picks.win[0], false, true), /yours to claim/);
+});
+
 it("prioritizes at-risk streaks and separates weeks from activities", () => {
   const { personal } = trophyFixture("intake");
   const streak = guidePicks(personal, []).streak[0];

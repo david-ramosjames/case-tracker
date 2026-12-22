@@ -74,8 +74,10 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
   const [landing, setLanding] = useState<Landing>();
   const [columns, setColumns] = useState(6);
   const [guiding, guide] = useState(false);
-  const canGuide = !!items.length && (firm || wall.person.id === wall.viewerId);
-  useShelfVisits(cabinet, canGuide && !tour && !guiding && !detailId && !reveal && !landing, columns);
+  // Laura is available from every banner. Keep automatic shelf visits
+  // limited to the viewer’s own collection and the shared firm room.
+  const autoVisits = !!items.length && (firm || wall.person.id === wall.viewerId);
+  useShelfVisits(cabinet, autoVisits && !tour && !guiding && !detailId && !reveal && !landing, columns);
   const detail = items.find(item => item.def.id === detailId);
   useEffect(() => {
     const node = cabinet.current;
@@ -121,12 +123,12 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
 
   return (
     <>
-      {canGuide && <>
+      {autoVisits && <>
         <link rel="preload" as="image" href="/trophy/laura-shelf.webp" media="(prefers-reduced-motion: no-preference)" fetchPriority="low" />
         <link rel="preload" as="image" href="/trophy/laura-applause.webp" media="(prefers-reduced-motion: no-preference)" fetchPriority="low" />
       </>}
       <TrophyBanner wall={wall} firm={firm} count={pending.length} saving={saving || !!landing?.next} onClaim={() => claim(pending)}
-        onGuide={canGuide && !tour ? () => {
+        onGuide={!tour ? () => {
           sound("open");
           guide(true);
         } : undefined} />

@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import type { Sticker } from "@/lib/trophy/achievements";
 import { guideLine, guidePicks, type Topic } from "@/lib/trophy/guide";
 import { visitShelf } from "./laura";
+import { useTrophyWall } from "./trophy-wall-context";
 import "./trophy-guide.css";
 
 function Laura() {
@@ -85,6 +86,9 @@ export function TrophyGuide({ firm, items, pending, cabinet, columns, view, clos
 }) {
   const panel = useRef<HTMLElement>(null);
   const position = useRef<number | undefined>(undefined);
+  const { wall, navigate } = useTrophyWall();
+  const visiting = !firm && wall && wall.person.id !== wall.viewerId ? wall.person.name : undefined;
+  const emptyRoom = !firm && items.length === 0;
   const picks = guidePicks(items, pending);
   const [choice, setChoice] = useState<{ topic: Topic; id: string }>();
   const group = choice && picks[choice.topic];
@@ -141,10 +145,11 @@ export function TrophyGuide({ firm, items, pending, cabinet, columns, view, clos
         <div aria-live="polite" aria-atomic="true">
           {selected && choice ? <>
             <h2>{selected.def.title}</h2>
-            <p>{guideLine(choice.topic, selected, firm, pending.includes(selected))}</p>
+            <p>{guideLine(choice.topic, selected, firm, pending.includes(selected), visiting)}</p>
           </> : <>
             <h2>{noPicks ? "Welcome to the Trophy Room!" : "What should we look at together?"}</h2>
-            <p>{noPicks ? "Open a trophy to see how to earn it." : "Pick a question and I’ll walk you to a trophy. Tap my star for a surprise."}</p>
+            <p>{emptyRoom ? "There are no individual trophies here yet. Let’s see what the firm has earned together."
+              : noPicks ? "Open a trophy to see how to earn it." : "Pick a question and I’ll walk you to a trophy. Tap my star for a surprise."}</p>
           </>}
         </div>
         <div className="tr-guide-actions">
@@ -156,7 +161,8 @@ export function TrophyGuide({ firm, items, pending, cabinet, columns, view, clos
           </> : options.map(({ id: topic, label, icon: Icon }) => (
             <button type="button" key={topic} onClick={() => choose(topic, picks[topic][0])}><Icon />{label}</button>
           ))}
-          {noPicks && <button onClick={finish} type="button">Explore shelves<ChevronRight /></button>}
+          {emptyRoom ? <button type="button" onClick={() => { close(); navigate("team"); }}>View Firm Trophies<ChevronRight /></button>
+            : noPicks && <button onClick={finish} type="button">Explore shelves<ChevronRight /></button>}
         </div>
       </div>
     </section>

@@ -21,8 +21,8 @@ export function guidePicks(items: Sticker[], pending: Sticker[]) {
   return { close, streak, win: [...pending, ...past] };
 }
 
-export function guideLine(topic: Topic, item: Sticker, firm: boolean, ready: boolean) {
-  const who = firm ? "We’re" : "You’re";
+export function guideLine(topic: Topic, item: Sticker, firm: boolean, ready: boolean, visiting?: string) {
+  const who = firm ? "We’re" : visiting ? visiting + " is" : "You’re";
   const { def, current, target, remaining } = item;
   if (topic === "close") {
     return who + " at " + current + " of " + target + " this " + def.period + ". " +
@@ -30,7 +30,7 @@ export function guideLine(topic: Topic, item: Sticker, firm: boolean, ready: boo
   }
   if (topic === "streak") {
     const { run, next } = streakProgress(item);
-    if (!run) return "Let’s start a streak. " + item.criteria;
+    if (!run) return visiting ? visiting + " has no active streak yet. " + progressLabel(item) + "." : "Let’s start a streak. " + item.criteria;
     const gem = def.period === "week" && STREAK_TIERS.find(tier => tier.weeks === next);
     const count = run + " " + def.period + (run === 1 ? "" : "s") + " in a row!";
     const goal = gem ? " " + gem.name + " at " + next + " weeks." : "";
@@ -38,6 +38,7 @@ export function guideLine(topic: Topic, item: Sticker, firm: boolean, ready: boo
   }
   const win = revealWin(item)!;
   const date = periodLabel(win.start, def.period);
+  if (visiting) return visiting + " earned this trophy. " + date + ".";
   if (ready) return date + ". " + (firm ? "One claim lights this up for the whole firm!" : "This one’s yours to claim!");
   return date + ". " + (firm ? "Look what we did together!" : "Look how far you’ve come!");
 }
