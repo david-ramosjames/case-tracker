@@ -36,8 +36,8 @@ const directory = [
 ];
 
 describe("Monday staff meeting", () => {
-  it("uses noon Central all year, including the week after a clock change", () => {
-    for (const [date, utc] of [["2026-03-09", 17], ["2026-11-02", 18]] as const) {
+  it("uses 1 PM Central all year, including the week after a clock change", () => {
+    for (const [date, utc] of [["2026-03-09", 18], ["2026-11-02", 19]] as const) {
       const cutoff = Date.parse(date + "T" + utc + ":00:00Z");
       assert.ok(trophyClock(new Date(cutoff - 1)).reviewing);
       assert.ok(trophyClock(new Date(cutoff)).seal);
@@ -50,44 +50,63 @@ describe("Monday staff meeting", () => {
     assert.equal(isMonday("2026-02-30"), false);
     assert.equal(clock("07:59").captureService, false);
     assert.equal(clock("08:00").captureService, true);
-    assert.equal(clock("12:00").captureService, false);
+    assert.equal(clock("13:00").captureService, false);
   });
 
-  it("holds service at the morning check and accepts production corrections through noon", () => {
+  it("keeps Monday open through lunch and only seals during the 1 PM minute Central", () => {
+    for (const at of ["08:00", "12:00", "12:05", "12:55"]) {
+      assert.ok(clock(at).scheduled && clock(at).reviewing);
+      assert.ok(!clock(at).seal && !clock(at).publish);
+    }
+    assert.equal(clock("07:55").scheduled, false);
+    assert.equal(clock("12:59").reviewing, true);
+    assert.equal(clock("13:00").scheduled, true);
+    assert.equal(clock("13:01").seal, false);
+    assert.equal(clock("13:04").publish, false);
+    for (const at of ["13:05", "13:10"]) {
+      assert.ok(clock(at).scheduled && clock(at).publish && !clock(at).seal);
+    }
+    assert.equal(clock("13:15").scheduled, false);
+    assert.equal(clock("20:30").scheduled, true);
+    const tuesday = trophyClock(new Date("2026-12-15T13:00:00-06:00"));
+    assert.ok(tuesday.scheduled && !tuesday.seal && !tuesday.reviewing);
+  });
+
+  it("holds service at the morning check and accepts production corrections until 1 PM", () => {
     const first = advanceFrame(undefined, sample(prior, .9, 2, 2), clock("07:50"));
     assert.equal(first.staff.one.care, undefined);
     const review = advanceFrame(first, sample(prior, .9, 3, 1), clock("08:00"));
     assert.equal(review.stage, "review");
-    const later = advanceFrame(review, sample(prior, 1.15, 4), clock("11:55"));
+    const later = advanceFrame(review, sample(prior, 1.15, 4), clock("12:55"));
     assert.equal(later.staff.one.care?.responses, 1);
-    const sealed = advanceFrame(later, sample(prior, 1.2, 5), clock("12:00"));
+    const sealed = advanceFrame(later, sample(prior, 1.2, 5), clock("13:00"));
     assert.equal(sealed.stage, "sealed");
     assert.equal(sealed.staff.one.week.values.contact, 1);
-    const held = advanceFrame(sealed, sample(prior, 3, 30), clock("12:04"));
+    const held = advanceFrame(sealed, sample(prior, 3, 30), clock("13:04"));
     assert.deepEqual(held, sealed);
-    const final = advanceFrame(held, sample(prior, 3, 30), clock("12:05"));
+    const final = advanceFrame(held, sample(prior, 3, 30), clock("13:05"));
     assert.equal(final.stage, "final");
     assert.equal(final.staff.one.week.values.overall, 1.2);
     assert.equal(final.firm.values.settlement, 5);
     assert.deepEqual(advanceFrame(final, sample(prior, 9), clock("17:00")), final);
-    assert.equal(advanceFrame(review, sample(prior), clock("12:06")).stage, "review");
+    assert.equal(advanceFrame(review, sample(prior), clock("13:06")).stage, "review");
   });
 
   it("separates the new week, withholds every title and award, and keeps personal notes private", () => {
-    const sealed = advanceFrame(undefined, sample(prior, 1.2, 20), clock("12:00"));
+    const sealed = advanceFrame(undefined, sample(prior, 1.2, 20), clock("13:00"));
     const live = sample(current, .25, 25);
-    const before = compileProgress([sealed, live], clock("12:04"));
+    const before = compileProgress([sealed, live], clock("13:04"));
     const account = before.personal.get("one")!;
     assert.equal(before.firm.winners.length, 0);
     assert.equal(eventRows("one", account.personal).length, 0);
     assert.equal(eventRows("firm", before.firm.firm).length, 0);
     assert.equal(account.score, .25);
     assert.equal(account.lastWeekScore, 1.2);
-    assert.equal(wallFromProgress(before.firm, account, person, [person], "", time("12:04")).lastWeekScore, 1.2);
+    assert.equal(wallFromProgress(before.firm, account, person, [person], "", time("13:04")).lastWeekScore, 1.2);
     assert.equal(account.pending?.overall, 1.2);
-    assert.equal(wallFromProgress(before.firm, account, person, [person], "", time("12:04")).review?.stage, "publishing");
-    const final = advanceFrame(sealed, sample(prior), clock("12:05"));
-    const result = compileProgress([final, live], clock("12:05"));
+    assert.equal(wallFromProgress(before.firm, account, person, [person], "", time("13:04")).review?.stage, "publishing");
+    const final = advanceFrame(sealed, sample(prior), clock("13:05"));
+    const result = compileProgress([final, live], clock("13:05"));
     assert.equal(result.firm.winners[0].rows[0].holder, "A");
     assert.equal(result.firm.winners[0].spotlight.note, undefined);
     assert.ok(JSON.stringify(result.personal.get("one")).includes("Private note"));
@@ -96,7 +115,7 @@ describe("Monday staff meeting", () => {
     assert.equal(awards.filter((e) => e.achievement === "paralegal-run-overall").length, 1);
     assert.equal(result.firm.firm.find((s) => s.def.metric === "settlement" && s.def.kind === "record")?.history[0].value, 20);
     assert.equal(result.personal.get("one")?.pending, undefined);
-    assert.equal(wallFromProgress(result.firm, result.personal.get("one"), person, [person], "", time("12:06")).lastWeekScore, 1.2);
+    assert.equal(wallFromProgress(result.firm, result.personal.get("one"), person, [person], "", time("13:06")).lastWeekScore, 1.2);
   });
 
   it("recomputes affected titles on an explicit correction and preserves the prior snapshot", () => {
@@ -105,7 +124,7 @@ describe("Monday staff meeting", () => {
     const corrected = correctFrame(saved, change);
     assert.equal(saved.staff.one.week.values.overall, 1.2);
     assert.throws(() => correctFrame(sample(prior), change));
-    const result = compileProgress([corrected, sample(current)], clock("13:00"));
+    const result = compileProgress([corrected, sample(current)], clock("14:00"));
     assert.equal(result.firm.winners[0].rows[0].holder, "B");
     assert.equal(result.personal.get("one")?.lastWeekScore, 1);
     assert.equal(result.personal.get("one")?.personal.find((s) => s.def.id === "paralegal-run-overall")?.run, 0);
@@ -149,7 +168,7 @@ describe("Overlapping duties", () => {
     currentWeek.staff.one.week.values.signed = 4;
     const before = sample("2026-11-30");
     before.stage = "final";
-    const row = compileProgress([before, priorWeek, currentWeek], clock("13:00")).personal.get("one")!;
+    const row = compileProgress([before, priorWeek, currentWeek], clock("14:00")).personal.get("one")!;
     const signing = row.personal.filter((s) => s.def.metric === "signed" && s.def.kind === "streak");
     assert.equal(signing.length, 1);
     assert.equal(signing[0].target, 5);
@@ -174,7 +193,7 @@ describe("Overlapping duties", () => {
     past.staff.one.week.values.calls = 7;
     past.staff.two.person.roles = ["intake", "legal_assistant"];
     past.staff.two.week.values.calls = 7;
-    const room = compileProgress([past, sample(current)], clock("13:00"));
+    const room = compileProgress([past, sample(current)], clock("14:00"));
     assert.deepEqual(room.firm.winners[0].rows.find((r) => r.key === "calls")?.holderIds, ["one", "two"]);
   });
 });
@@ -236,9 +255,9 @@ describe("Quo Reporting final daily figures", () => {
     fresh.staff = Object.fromEntries(people.map((p) => [p.id, {
       person: p, week: { start: prior, values: { ...phone.rows.get(p.id) } },
     }]));
-    const sealed = advanceFrame(undefined, fresh, clock("12:00"));
-    const published = advanceFrame(sealed, sample(prior), clock("12:05"));
-    const room = compileProgress([published, sample(current)], clock("12:05"));
+    const sealed = advanceFrame(undefined, fresh, clock("13:00"));
+    const published = advanceFrame(sealed, sample(prior), clock("13:05"));
+    const room = compileProgress([published, sample(current)], clock("13:05"));
     const titles = room.firm.winners[0].rows.filter((r) => ["calls", "texts"].includes(r.key));
     assert.deepEqual(titles.map((r) => r.status), ["pending", "pending"]);
   });

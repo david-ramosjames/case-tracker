@@ -65,26 +65,27 @@ if (win.slot.window === 'prior_day' && firmCtx().id === firmStore.DEFAULT_FIRM_I
 ```
 
 - Keep every daily report, including weekends and empty reports. If a weekend send is skipped, that day remains missing. A resend replaces the whole day. Exclude midday and afternoon updates, prior-week comparisons, raw events and client details.
-- Each reported person must match a unique staff name or linked Slack ID. A verified link for a short display name carries across the same reporting week. Conflicting links, unknown names and duplicate staff rows pause phone results for that week. Check **Admin Awards → Refresh results** before noon Monday. Missing availability alone leaves calls and messages usable.
+- Each reported person must match a unique staff name or linked Slack ID. A verified link for a short display name carries across the same reporting week. Conflicting links, unknown names and duplicate staff rows pause phone results for that week. Check **Admin Awards → Refresh results** before 1 PM Central on Monday. Missing availability alone leaves calls and messages usable.
 - The first complete week needs seven daily reports. For earlier weeks, use verified final figures only. A later import cannot change sealed or published awards without an audited correction.
 
-## Scheduler change outside this branch
+## Trophy Room schedule
 
-Use the existing authenticated GET route `/api/cron/trophy-quo-facts` with the Case Tracker cron bearer secret. The two evening entries in shared `vercel.json` alone cannot run the meeting cycle. Schedule these two UTC expressions in the deployment scheduler. The handler checks America/Chicago and filters unused slots across daylight saving changes.
+The production deployment registers these UTC schedules in `vercel.json` for `/api/cron/trophy-quo-facts`. Vercel uses the existing Case Tracker `CRON_SECRET`. The handler checks America/Chicago and ignores unused slots across daylight saving changes. No separate scheduler is needed.
 
 | Cron | Purpose |
 | --- | --- |
-| `0 * * * *` | Refresh current progress each hour, including Monday 8 AM and noon |
-| `5-55/5 13-18 * * 1` | Refresh during the meeting, publish at 12:05 PM and retry at 12:10 PM |
+| `0 * * * *` | Refresh current progress hourly, including Monday's 8 AM service check and 1 PM close |
+| `5-55/5 13-19 * * 1` | Refresh every five minutes during Monday review, publish at 1:05 PM and check again at 1:10 PM |
+| `30 1 * * *` and `30 2 * * *` | Keep the daily 8:30 PM Central refresh |
 
-The existing evening calls remain compatible. A forced refresh bypasses the schedule filter only. It cannot move the cutoff or replace a finalized snapshot.
+A forced refresh bypasses the schedule filter only. It cannot move the cutoff or replace a finalized snapshot.
 
 ## Monday review
 
-- Case Tracker assigns work to its reporting week. The new week starts Monday at midnight Central. Last week's scores and production remain provisional until noon.
+- Case Tracker assigns work to its reporting week. The new week starts Monday at midnight Central. Trophy Room scores and production for last week remain provisional until Monday at 1 PM Central. Case Tracker's automatic backdating of undated confirmations still ends at noon. For last week's completions entered after noon, supply the actual completion date.
 - The first morning check from 8 AM freezes client contact, negative sentiment and responses due separately from performance. Verify the daily Needs Response report runs first. Missed checks cannot be reconstructed from the live queue. The client service strip continues to show the latest refresh.
 - Sum **Answered** and **Sent messages** across the final daily reports. For call coverage, evaluate **Available missed** by day. A reported miss confirms availability even if a merged seat lost its duty flag. Zero counts only on an assigned day. Five misses pass and six fail. A missing report leaves phone awards pending.
-- At noon the job seals the prior week's inputs. At 12:05 it publishes that saved data, even if the original sources have changed. A missed noon capture stays pending. A manager can recover the week with a reason under Admin Awards.
+- At 1 PM Central the job seals the prior week's inputs. At 1:05 PM it publishes that saved data, even if the original sources have changed. A missed 1 PM capture stays pending. A manager can recover the week with a reason under Admin Awards.
 - Review corrections with **Admin Awards → Correct a finalized result**. Choose the actual week, person or firm, metric and corrected number. Enter performance as a percentage. A production correction does not overwrite a separately scored percentage or the firm's independent totals. Correct each affected result if needed. The before and after snapshots, actor ID and reason are saved in `trophy_corrections`.
 
 ## Trophy reveals

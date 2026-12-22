@@ -51,7 +51,7 @@ export function TrophyOperations({ week, results, directory, missed }: {
     <section className={panel + " space-y-4 text-sm"}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 className={heading}>Weekly results</h2>
-          <p className="mt-1 text-slate-600">Review through Monday noon Central. Awards publish at 12:05 PM.</p></div>
+          <p className="mt-1 text-slate-600">Review closes Monday at 1 PM Central. Awards publish at 1:05 PM.</p></div>
         <button className={button} disabled={busy} onClick={() => submit({ action: "refresh" })}>Refresh results</button>
       </div>
       {(message || busy) && <p role="status" className="rounded-xl bg-indigo-50 p-3">{busy ? "Updating results…" : message}</p>}

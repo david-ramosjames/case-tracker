@@ -119,6 +119,14 @@
     {
       "path": "/api/cron/trophy-quo-facts",
       "schedule": "30 2 * * *"
+    },
+    {
+      "path": "/api/cron/trophy-quo-facts",
+      "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron/trophy-quo-facts",
+      "schedule": "5-55/5 13-19 * * 1"
     }
   ],
   "functions": {

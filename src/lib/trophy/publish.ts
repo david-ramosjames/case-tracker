@@ -23,7 +23,7 @@ export async function readFrame(start: string): Promise<Frame | undefined> {
 }
 
 // Keep administrative updates from being accepted and then silently skipped between
-// the noon snapshot and its publication. A moved review affects both reporting weeks.
+// the 1 PM snapshot and its publication. A moved review affects both reporting weeks.
 export async function recognitionLocked(week?: string, reviewId?: string) {
   const db = trophyDb();
   const affected = new Set(week ? [week] : []);
@@ -82,7 +82,7 @@ async function publish(action: Action, now: Date) {
     if (!stored.length) return { initialized: false };
     changes = await updateRecognition(stored);
   } else if (action.kind === "refresh" && clock.publish && frames.get(clock.prior)?.stage === "sealed") {
-    // Publication is independent of live systems. The sealed noon batch includes the new week.
+    // Publication is independent of live systems. The sealed 1 PM batch includes the new week.
     changes = [{ ...frames.get(clock.prior)!, stage: "final" }];
   } else {
     if (action.kind === "recover") {

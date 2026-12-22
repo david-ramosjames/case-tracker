@@ -6,7 +6,7 @@ import { publishTrophies } from "@/lib/trophy/publish";
 export const maxDuration = 800;
 export const dynamic = "force-dynamic";
 
-// Retain the existing Trophy Room route. No shared scheduling or performance edits.
+// Both the normal refresh and the Monday review use this Trophy Room route.
 export async function GET(request: Request) {
   const secret = getCronSecret();
   if (!secret || request.headers.get("authorization") !== "Bearer " + secret) {
