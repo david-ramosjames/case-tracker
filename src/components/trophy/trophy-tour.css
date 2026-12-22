@@ -209,3 +209,22 @@
   .tr-walk { width: 43%; left: auto; right: 8px; max-height: 90dvh; }
   .tr-main:has(.tr-walk) #shelves, .tr-main:has(.tr-walk) #winners { width: 54%; }
 }
+@media (max-width: 740px) {
+  .tr-walk-close { width: 40px; height: 40px; }
+  .tr-walk nav button, .tr-walk-actions button { min-height: 40px; }
+  .tr-walk nav { gap: 1px; }
+  .tr-walk nav button { min-width: 0; }
+  .tr-walk-actions { flex-wrap: wrap; }
+  .tr-walk-label { padding-right: 29px; }
+  .tr-main:has(.tr-walk) .tr-stats { position: static; }
+  .tr-section[data-touring] .tr-piece[data-guided]:has(.tr-claim) .tr-examine { box-shadow: none; outline: none; }
+  .tr-section[data-touring] .tr-piece[data-guided]:has(.tr-claim) {
+    border-radius: 12px;
+    outline: 2px solid #ffdf8a;
+    box-shadow: 0 0 0 100vw #05091dd1;
+  }
+}
+@media (max-width: 740px) and (max-height: 700px) {
+  .tr-main:has(.tr-walk) .tr-shelf:has(.tr-claim) .tr-history-link,
+  .tr-main:has(.tr-walk) .tr-shelf:has(.tr-claim) .tr-tiers { display: none; }
+}

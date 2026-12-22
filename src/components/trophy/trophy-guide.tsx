@@ -32,10 +32,14 @@ export function GuideInvitation({ start }: { start: () => void }) {
 function leadToShelf(dialog: HTMLElement, tile: HTMLElement, position: RefObject<number | undefined>) {
   const target = tile.querySelector<HTMLElement>(".tr-examine")!;
   const star = dialog.querySelector<HTMLElement>(".tr-guide-art i")!;
-  const pinned = tile.closest("main")?.querySelector<HTMLElement>(".tr-stats");
-  const top = pinned ? parseFloat(getComputedStyle(pinned).top) + pinned.offsetHeight : 0;
-  const available = dialog.getBoundingClientRect().top - top;
+  const pinned = tile.closest(".tr-room")!.querySelectorAll<HTMLElement>(".tr-mobile, .tr-topbar, .tr-stats");
+  const top = Math.max(...Array.from(pinned, el => {
+    const style = getComputedStyle(el);
+    return style.position === "sticky" ? (parseFloat(style.top) || 0) + el.offsetHeight : 0;
+  }));
   const rect = target.getBoundingClientRect();
+  const guide = dialog.getBoundingClientRect();
+  const available = (guide.left >= rect.right ? window.innerHeight : guide.top) - top;
   window.scrollBy({ top: rect.top - top - Math.max(8, (available - rect.height) / 2), behavior: "instant" });
   tile.dataset.guided = "true";
   const laura = visitShelf(tile, "point", position.current);

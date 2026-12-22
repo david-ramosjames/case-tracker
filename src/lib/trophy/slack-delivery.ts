@@ -1,0 +1,96 @@
+import { getConfiguredSiteOrigin } from "@/lib/auth/redirect-url";
+import { getSlackBotToken, isSlackEnabled } from "@/lib/slack/config";
+import { postSlackMessage } from "@/lib/slack/client";
+import { trophyDb } from "./repository";
+import { winKey } from "./showcase";
+import { noticeGroups, TROPHY_CHANNEL, trophyPost, type Notice } from "./slack";
+import type { Progress } from "./snapshots";
+import { trophyStaff, uniqueContact } from "./staff";
+
+export type SlackSettings = { enabled: boolean; generation: string };
+
+export async function readSlackSettings(): Promise<SlackSettings | null> {
+  const { data, error } = await trophyDb().from("trophy_slack_settings")
+    .select("enabled,generation").eq("singleton", true).single();
+  return error ? null : data;
+}
+
+// Never post from a local session or a preview connected to the same database.
+export async function liveSlackGeneration() {
+  if (process.env.VERCEL_ENV !== "production" || !isSlackEnabled()) return;
+  const settings = await readSlackSettings().catch(() => null);
+  return settings?.enabled ? settings.generation : undefined;
+}
+
+// Run only on explicit enablement and before dispatch. Never join a channel
+// or fall back to a different destination when the bot lacks access.
+export async function checkTrophyChannel() {
+  const response = await fetch("https://slack.com/api/conversations.info?channel=" + TROPHY_CHANNEL, {
+    headers: { Authorization: "Bearer " + getSlackBotToken() }, cache: "no-store", signal: AbortSignal.timeout(6000),
+  });
+  const { ok, channel } = await response.json();
+  return response.ok && ok && channel?.id === TROPHY_CHANNEL && channel.is_member &&
+    !channel.is_archived && !channel.is_ext_shared;
+}
+
+export async function deliverTrophyPosts(room: Progress, generation: string, revision: string) {
+  if (await liveSlackGeneration() !== generation) return;
+  const db = trophyDb();
+  const { data, error } = await db.from("trophy_slack_outbox").select("id,owner_key,win_key,attempts")
+    .eq("generation", generation).eq("state", "pending").order("created_at");
+  if (error) throw error;
+  if (!data?.length) return;
+  if (!await checkTrophyChannel()) throw new Error("Trophy channel unavailable");
+  const staff = await trophyStaff();
+  const origin = getConfiguredSiteOrigin() || "https://rjl-case-tracker.vercel.app";
+  for (const [owner, notices] of noticeGroups(data as Notice[])) {
+    // A newer publication will process pending rows against its own awards.
+    const head = await db.from("trophy_progress").select("revision").eq("owner_key", "firm").single();
+    if (head.data?.revision !== revision || await liveSlackGeneration() !== generation) return;
+    const firm = owner === "firm";
+    const person = room.personal.get(owner);
+    const items = firm ? room.firm.firm : person?.personal ?? [];
+    const claimable = new Map(items.map(item => [winKey(item), item]));
+    const usable = notices.filter(n => claimable.has(n.win_key));
+    const stale = notices.filter(n => !claimable.has(n.win_key));
+    if (stale.length) await db.from("trophy_slack_outbox").update({ state: "skipped" })
+      .eq("state", "pending").in("id", stale.map(n => n.id));
+    if (!usable.length) continue;
+    const slackId = staff.find(p => p.id === owner)?.slackUserId?.trim().toUpperCase();
+    if (!firm && (!person || !slackId || uniqueContact(staff, "slackUserId", slackId) !== owner)) {
+      console.warn("Trophy Slack delivery waiting for a unique staff Slack ID.");
+      continue;
+    }
+    // Only the invocation that reserved a row may send it. Never automatically
+    // resend an ambiguous network outcome. The first request may have succeeded.
+    const reserved = await db.from("trophy_slack_outbox").update({ state: "sending" })
+      .eq("state", "pending").in("id", usable.map(n => n.id)).select("id");
+    if (reserved.error) throw reserved.error;
+    const ids = reserved.data.map(row => row.id as string);
+    if (!ids.length) continue;
+    const batch = usable.filter(n => ids.includes(n.id));
+    const attempts = Math.max(...batch.map(n => n.attempts)) + 1;
+    const payload = trophyPost(origin, batch.map(n => ({ id: n.id, item: claimable.get(n.win_key)! })),
+      firm ? undefined : { person: person!.person, slackId: slackId! });
+    if (await liveSlackGeneration() !== generation) return;
+    let state = "failed";
+    let ts: string | null = null;
+    try {
+      if (payload) {
+        const result = await postSlackMessage(payload);
+        ts = result?.ts ?? null;
+        state = ts ? "sent" : "uncertain";
+      }
+    } catch (error) {
+      const rejected = error instanceof Error && /^(ratelimited|channel_not_found|not_in_channel|invalid_auth|missing_scope) /.test(error.message);
+      state = rejected ? (attempts < 3 ? "pending" : "failed") : "uncertain";
+    }
+    const saved = await db.from("trophy_slack_outbox").update({ state, slack_ts: ts, attempts })
+      .in("id", ids).eq("state", "sending");
+    if (saved.error) throw saved.error;
+    if (state !== "sent") {
+      console.warn("Trophy Slack delivery paused", state);
+      return;
+    }
+  }
+}

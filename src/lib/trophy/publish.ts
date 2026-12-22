@@ -1,9 +1,12 @@
+import { after } from "next/server";
 import { HISTORY_START } from "./catalog";
 import { trophyClock } from "./clock";
 import { collectFrames } from "./collect";
 import { pages } from "./paging";
 import { listFiveStarReviewsSince, listSpotlightsSince, trophyDb } from "./repository";
 import { reviewCount } from "./reviews";
+import { publicationNotices } from "./slack";
+import { deliverTrophyPosts, liveSlackGeneration } from "./slack-delivery";
 import { compileProgress, correctFrame, eventRows, type Correction, type Frame } from "./snapshots";
 
 type Action =
@@ -106,12 +109,23 @@ async function publish(action: Action, now: Date) {
       .order("owner_key").order("achievement").order("period_start").range(from, to));
     events.push(...archive);
   }
-  const { error } = await db.rpc("trophy_publish", {
+  const args = {
     p_expected: head?.revision ?? null, p_frames: changes, p_progress: progress, p_events: events,
     p_actor: action.kind === "refresh" ? null : action.actor,
     p_reason: action.kind === "refresh" ? null : action.kind === "correct" ? action.change.reason : action.reason,
-  });
+  };
+  const generation = head?.revision && await liveSlackGeneration();
+  const { data: revision, error } = generation
+    ? await db.rpc("trophy_publish_with_slack", {
+      ...args, p_generation: generation,
+      p_notifications: publicationNotices(room, clock, action.kind === "recognition"),
+    })
+    : await db.rpc("trophy_publish", args);
   if (error) throw error;
+  if (generation) after(async () => {
+    try { await deliverTrophyPosts(room, generation, revision); }
+    catch { console.error("Trophy Slack delivery unavailable. Check the bot and channel access."); }
+  });
   return { updatedWeeks: changes.length, previousWeek: frames.get(clock.prior)?.stage ?? "missing", diagnostics };
 }
 

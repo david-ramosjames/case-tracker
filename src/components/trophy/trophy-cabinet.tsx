@@ -5,7 +5,7 @@ import { TrophyHome } from "./trophy-home";
 import { useRoom } from "./trophy-shell";
 
 export function TrophyCabinet() {
-  const { wall, error, refresh, view } = useTrophyWall();
+  const { wall, error, refresh, view, award } = useTrophyWall();
   const { tour } = useRoom();
   if (view === "admin") return null;
   if (error) return (
@@ -16,5 +16,6 @@ export function TrophyCabinet() {
   );
   if (!wall) return <p role="status" className="tr-notice font-bold">Loading trophies…</p>;
   const firm = tour?.firm ?? view === "team";
-  return <TrophyHome key={[firm, wall.viewerId, wall.person.id].join("/")} wall={wall} firm={firm} />;
+  return <TrophyHome key={[firm, wall.viewerId, wall.person.id, award].join("/")} wall={wall} firm={firm}
+    award={tour ? undefined : award} />;
 }

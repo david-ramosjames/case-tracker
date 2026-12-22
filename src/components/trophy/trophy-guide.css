@@ -149,6 +149,14 @@
   .tr-guide-actions button { font-size: 11px; }
   .tr-guide-actions svg { display: none; }
 }
+@media (max-width: 520px) {
+  .tr-talk { height: 64%; right: 3%; background: radial-gradient(ellipse, #211d40cf, #120d2299 52%, transparent 74%); }
+  .tr-talk > span:last-child { bottom: 6%; left: 0; font-size: 12px; padding: 6px 11px; }
+  .tr-guide-actions button { min-height: 44px; font-size: 12px; }
+  .tr-guide-actions > button:only-child { flex: 0 0 100%; }
+  .tr-guide-close { padding: 13px; }
+  .tr-guide-copy p { font-size: 13px; }
+}
 @media (max-height: 520px) {
   .tr-guide { bottom: 4px; padding-block: 9px; }
   .tr-guide-lucky { width: 84px; margin-block: 0; }
@@ -156,4 +164,15 @@
   .tr-guide-copy p { font-size: 12px; }
   .tr-guide-actions { margin-top: 5px; }
   .tr-guide-actions button { padding-block: 6px; }
+}
+@media (max-width: 740px) and (max-height: 725px) {
+  .tr-main:has(.tr-guide) .tr-stats { position: static; }
+}
+@media (min-width: 620px) and (max-height: 500px) {
+  .tr-main:has(.tr-guide) #shelves { width: 54%; }
+  .tr-main:has(.tr-guide) .tr-shelf { --ledge: 96px; }
+  .tr-main:has(.tr-guide) .tr-plaque { padding-block: 6px; gap: 2px; }
+  .tr-guide { left: auto; width: 44%; right: 6px; max-height: calc(100dvh - 64px); overflow: auto; display: block; }
+  .tr-guide-lucky { float: left; margin: 0 8px 4px 0; }
+  .tr-guide-actions { clear: both; }
 }

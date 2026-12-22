@@ -23,7 +23,8 @@ async function submit(endpoint: string, body: object, method = "POST") {
   return result;
 }
 
-export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveStars, operations }: {
+export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveStars, operations, slack }: {
+  slack?: React.ReactNode;
   operations: React.ReactNode;
   weekStart: string; weekLabel: string; people: TrophyPerson[];
   spotlight: TrophySpotlight | null; fiveStars: TrophyFiveStarReview[];
@@ -93,6 +94,7 @@ export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveS
           <button className="disabled:opacity-40" disabled={weekStart >= current} onClick={() => changeWeek(shiftWeekStart(weekStart, 1))}>Newer →</button>
         </div>
       </header>
+      {slack}
       {message && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">{message}</p>}
       <section className={panel}>
         <h2 className={heading + " flex items-center gap-2"}><Figurine index="spotlight" />Bud Light Spotlight</h2>

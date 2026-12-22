@@ -61,11 +61,11 @@ function Principles() {
 export function TrophyShellChrome({ preview = false, sessionUser, children }: {
   preview?: boolean; sessionUser: SessionUser; children: ReactNode;
 }) {
-  const { view, navigate, wall } = useTrophyWall();
+  const { view, navigate, wall, award } = useTrophyWall();
   const [season, setSeason] = useState<SeasonChoice>("auto");
   const ownRoom = view !== "admin" && !!wall && wall.person.id === wall.viewerId;
   const canTour = view !== "admin" && !!wall;
-  const entrance = useSeasonalEntrance(ownRoom, preview, season);
+  const entrance = useSeasonalEntrance(ownRoom && !award, preview, season);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [testing, setTesting] = useState(false);
   const tour = useTrophyTour(canTour && entrance.tour && !testing ? wall : null, view === "team", () => entrance.setTour(false));

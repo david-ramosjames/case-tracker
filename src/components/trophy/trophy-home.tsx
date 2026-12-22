@@ -64,11 +64,15 @@ function rows(items: Sticker[], columns: number) {
   ));
 }
 
-export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) {
+export function TrophyHome({ wall, firm, award }: { wall: TrophyWall; firm: boolean; award?: string }) {
   const items = firm ? wall.firm : wall.personal;
   const { preview, sound, prepareReveal, playReveal, stopReveal, tour } = useRoom();
   const { pending, claimed, save, saving, error, retry } = useRevealClaims(wall, firm, preview, !!tour);
-  const [detailId, open] = useState<string>();
+  // A Slack link opens the exact award once. Claiming still takes a tap
+  // and the server's existing ownership and eligibility checks.
+  const linked = award && (firm || wall.person.id === wall.viewerId)
+    ? items.find(item => winKey(item) === award) : undefined;
+  const [detailId, open] = useState(linked?.def.id);
   const [reveal, show] = useState<{ items: Sticker[]; theme: RevealStyle; replay?: number }>();
   const cabinet = useRef<HTMLDivElement>(null);
   const [landing, setLanding] = useState<Landing>();
@@ -136,6 +140,7 @@ export function TrophyHome({ wall, firm }: { wall: TrophyWall; firm: boolean }) 
         <button type="button" className="underline" onClick={retry}>Retry sync</button>
       </p>}
       <WeeklyReview wall={wall} firm={firm} />
+      {award && !linked && <p className="tr-notice" role="status">This award has changed. Check the latest trophies below.</p>}
       {firm && <WeeklyWinnersPanel key={wall.winners[0]?.weekStart} weeks={wall.winners} reviewing={!!wall.review} />}
       <div ref={cabinet} id="shelves" tabIndex={-1}>
         {!items.length && <p className="tr-notice">No eligible role is linked to this account. You can still view Firm Trophies.</p>}

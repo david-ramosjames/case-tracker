@@ -8,7 +8,9 @@ import { isMonday, trophyClock } from "@/lib/trophy/clock";
 import { readFrame } from "@/lib/trophy/publish";
 import { allowedCorrections } from "@/lib/trophy/snapshots";
 import { TrophyOperations } from "@/components/trophy/trophy-operations";
-import { canManageTrophyAwards } from "@/lib/trophy/access";
+import { canControlTrophySlack, canManageTrophyAwards } from "@/lib/trophy/access";
+import { readSlackSettings } from "@/lib/trophy/slack-delivery";
+import { TrophySlackSetting } from "@/components/trophy/trophy-slack-setting";
 import { FIRST_REPORTING_WEEK } from "@/lib/trophy/catalog";
 import {
   defaultAwardWeekStart,
@@ -33,11 +35,13 @@ export default async function TrophyAdminPage({
   // Keep admin focused on recent closed weeks.
   if (weekStart > current) redirect(`/trophy/admin?week=${shiftWeekStart(current, -1)}`);
 
-  const [staff, spotlight, fiveStars, frame] = await Promise.all([
+  const controls = canControlTrophySlack(sessionUser) && process.env.VERCEL_ENV === "production";
+  const [staff, spotlight, fiveStars, frame, slack] = await Promise.all([
     trophyStaff(),
     getSpotlightForWeek(weekStart).catch(() => null),
     listFiveStarReviewsSince(weekStart, weekStart).catch(() => []),
     readFrame(weekStart).catch(() => undefined),
+    controls ? readSlackSettings().catch(() => null) : null,
   ]);
 
   const clock = trophyClock();
@@ -51,6 +55,7 @@ export default async function TrophyAdminPage({
   return (
     <TrophyAdminView
       key={weekStart}
+      slack={controls && <TrophySlackSetting initial={slack} />}
       weekStart={weekStart}
       weekLabel={formatWeekRangeLabel(weekStart)}
       people={trophyPeopleFromUsers(staff)}

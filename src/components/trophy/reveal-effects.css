@@ -263,7 +263,7 @@
   .tr-result .tr-gold { margin-top: 12px; }
 }
 @media (max-width: 740px) and (max-height: 675px) {
-  .tr-presenter { width: min(82%, 250px); }
+  .tr-presenter { width: min(82%, 250px, 32dvh); }
   .tr-presenter figcaption { inset-inline: -4%; bottom: -8px; }
   .tr-result { padding: 21px 10px 12px; }
   .tr-result .tr-principle { font-size: 12px; margin-bottom: 0; }

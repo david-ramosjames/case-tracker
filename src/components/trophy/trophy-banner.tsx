@@ -103,14 +103,14 @@ export function TrophyBanner({ wall, firm, count, onClaim, saving, onGuide }: {
       </header>
       {items.length > 0 && <div className="tr-stats" ref={stats}>
         <div><Trophy /><div>
-          <span className="tr-label">All-time collection</span>
+          <span className="tr-label"><span className="tr-stat-prefix">All-time </span>Collection</span>
           <div className="tr-collection-total"><b>{earned}<small> / {items.length}</small></b><Meter value={earned} max={items.length} /></div>
         </div></div>
         {streaks > 0 && <div><Flame /><div>
-          <span className="tr-label">Active streaks</span><b>{active}<small> / {streaks}</small></b>
+          <span className="tr-label"><span className="tr-stat-prefix">Active </span>Streaks</span><b>{active}<small> / {streaks}</small></b>
         </div></div>}
         {(firm || scoreRole) && <div className="tr-performance"><Target /><div>
-          <span className="tr-label">{firm ? "Quarterly fee goal" : "Last week’s performance"}</span>
+          <span className="tr-label">{firm ? <><span className="tr-stat-prefix">Quarterly </span>Fee goal</> : <>Last week<span className="tr-stat-prefix">’s performance</span></>}</span>
           {firm ? <b>{goal && value != null ? formatPct(value / goal) : "Pending"}
             <small title="Case Tracker’s projection for the end of the quarter">
               {projectedRatio != null ? "Pacing at " + formatPct(projectedRatio) : "Pace pending"}

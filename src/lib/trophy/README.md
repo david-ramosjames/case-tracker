@@ -8,7 +8,19 @@ The feature uses the existing Case Tracker accounts, staff directory, targets an
 2. Provide the existing Case Tracker Supabase service credentials and `CRON_SECRET`. Confirm the service can read the Intake Manager `leads` table in that project. Set `TROPHY_TEST_PHONE_TAILS` to the comma-separated test handset suffixes from Intake Manager (last ten digits each). The query also excludes test leads and non-work caller classes.
 3. Apply `supabase/sql/100_trophy_quo_daily_reports.sql` once, then connect [Quo Reporting](#quo-reporting-handoff). No extra Quo environment variables or copies of Router settings are needed in Case Tracker. Keep existing settings for other features.
 4. Anyone named in the **Intake** field on a signed case gets individual credit. All handlers need five qualifying cases in a reporting week for the signing streak. Screening alone earns no signing credit. The saved handler is matched by contact ID or unique name. Use **Admin Awards → Intake eligibility** to show dedicated Intake staff their shelves before their first signing. Shared roles and login access are unchanged.
-5. Use **Refresh results** to initialize or refresh. The first import reads history. Avoid changing a Spotlight or review during the five-minute publication window. The admin form will ask you to retry a change affecting the sealed week. It labels imported snapshots and uses only verified prior service or phone data. Missing history remains unknown. No message or award notification is sent externally.
+5. Use **Refresh results** to initialize or refresh. The first import reads history. Avoid changing a Spotlight or review during the five-minute publication window. The admin form will ask you to retry a change affecting the sealed week. It labels imported snapshots and uses only verified prior service or phone data. Missing history remains unknown. Slack announcements start off.
+
+## Slack announcements
+
+Apply `supabase/sql/106_trophy_slack.sql` after the history migration. It installs an off-by-default switch and a service-only queue. It does not enable Slack or send earlier wins. Case Tracker already provides the bot token, site URL and contact Slack IDs. The app uses the existing bot in `#team-meeting` (`C07PFCV64F3`). It must have permission to read channel info and post, and must already be a channel member.
+
+Only `david@ramosjames.com` can change **Admin Awards → Slack announcements** in production. Wait for approval before enabling. Switching off stops new deliveries and invalidates queued messages. A post already submitted to Slack cannot be recalled by this switch. Local and preview deployments cannot enable or send.
+
+Publication queues new claimable wins and upgrades in the same transaction as the award ledger. An employee gets one mention per batch, with an image and link for each award. The firm gets one untagged post. Claims, replays, provisional results, and ordinary weeks between streak milestones do not generate posts. The links pass through sign-in and never claim automatically.
+
+If a post is missing, verify the week was finalized and the contact has a unique Slack ID. Check `trophy_slack_outbox` for the current settings generation. Pending items are checked at the next publication. Skipped awards were superseded. For a failed, uncertain or long-running sending entry, check the channel first. Delivery may have succeeded before the response was lost. The worker avoids automatically resending ambiguous results. A successful post stores its Slack timestamp.
+
+The public PNGs under `public/trophy/slack` contain only the room’s figurines and jewels. When adding new artwork, include its matching Slack image and run `src/lib/trophy/slack.test.ts`. See Slack’s [posting API](https://docs.slack.dev/reference/methods/chat.postMessage/), [mentions](https://docs.slack.dev/messaging/formatting-message-text/) and [image elements](https://docs.slack.dev/reference/block-kit/block-elements/image-element/).
 
 ## Quo Reporting handoff
 

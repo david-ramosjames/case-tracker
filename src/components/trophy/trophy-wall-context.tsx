@@ -10,6 +10,7 @@ type Room = {
   error?: string;
   view: TrophyViewId;
   initialFilter?: Filter;
+  award?: string;
   navigate: (next: TrophyViewId) => void;
   setPersonId: (id: string) => void;
   refresh: () => void;
@@ -89,7 +90,7 @@ export function TrophyWallProvider({ children }: { children: ReactNode }) {
 
   return (
     <TrophyWallContext.Provider value={{
-      wall, view, initialFilter, error,
+      wall, view, initialFilter, error, award: params.get("award") ?? undefined,
       navigate: (next) => router.push(href(next, person)),
       setPersonId: (id) => router.replace(href("home", id)),
       refresh: () => setRevision((n) => n + 1),
