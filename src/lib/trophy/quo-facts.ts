@@ -32,8 +32,18 @@ export function completedDays(week: string, today: string) {
   return days;
 }
 
-// A shared seat can display just a nickname. Its Slack link may only be present on
-// assigned days, so reuse a verified, consistent link for that label within this week.
+// Quo can report a short label with no Slack ID for the entire week. Require
+// an exact, unique directory display name backed by a unique Slack account.
+// Do not infer identity from the first word of a person's full name.
+function displayContact(staff: StaffContact[], label: string) {
+  const id = uniqueContact(staff, "slackDisplayName", label);
+  if (!id) return;
+  const account = staff.find(p => p.id === id)?.slackUserId;
+  if (uniqueContact(staff, "slackUserId", account) === id) return id;
+}
+
+// A shared seat's Slack link may only be present on assigned days. Reuse a
+// verified, consistent link for that label within this week.
 function staffLinks(staff: StaffContact[], days: (DailyReport | undefined)[]) {
   const links = new Map<string, string | null>();
   for (const day of days) {
@@ -41,12 +51,13 @@ function staffLinks(staff: StaffContact[], days: (DailyReport | undefined)[]) {
     for (const row of day.staff) {
       if (!row || typeof row.name !== "string" || !row.name.trim()) continue;
       if (row.slackUserId != null && typeof row.slackUserId !== "string") continue;
-      const named = uniqueContact(staff, "name", row.name);
+      const named = uniqueContact(staff, "name", row.name) ?? displayContact(staff, row.name);
       const linked = uniqueContact(staff, "slackUserId", row.slackUserId);
       const match = linked ?? named;
       if (!match) continue;
       const previous = links.get(row.name);
-      const conflict = (linked && named && linked !== named) || (previous !== undefined && previous !== match);
+      const conflict = (row.slackUserId?.trim() && !linked) || (linked && named && linked !== named) ||
+        (previous !== undefined && previous !== match);
       links.set(row.name, conflict ? null : match);
     }
   }

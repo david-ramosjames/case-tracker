@@ -236,6 +236,28 @@ describe("Quo Reporting final daily figures", () => {
     assert.equal(read(days).rows.size, 0);
   });
 
+  it("matches a unique Slack display name when the report has no account ID all week", () => {
+    const days = reports();
+    for (const day of days.values()) day.staff[0].name = "Short label";
+    const staff = contacts.map((p, i) => ({ ...p, slackDisplayName: i === 0 ? " SHORT  LABEL " : null }));
+    const compute = () => phoneWeek(staff, people, days, prior, current);
+    assert.deepEqual(compute().rows.get("1"), { calls: 21, texts: 49, coverage: 0 });
+    staff[1].slackDisplayName = "Short label";
+    assert.equal(compute().rows.size, 0);
+    staff[1].slackDisplayName = null;
+    staff[0].slackUserId = "";
+    assert.equal(compute().rows.size, 0);
+    staff[0].slackUserId = "S2";
+    assert.equal(compute().rows.size, 0);
+    staff[0].slackUserId = "S1";
+    days.get(prior)!.staff[0].slackUserId = "S2";
+    assert.equal(compute().rows.size, 0);
+    days.get(prior)!.staff[0].slackUserId = "unverified";
+    assert.equal(compute().rows.size, 0);
+    for (const day of days.values()) day.staff[0].name = "Staff";
+    assert.equal(compute().rows.size, 0);
+  });
+
   it("uses completed Chicago calendar days including both daylight saving weekends", () => {
     assert.equal(completedDays("2026-03-02", "2026-03-09").at(-1), "2026-03-08");
     assert.equal(completedDays("2026-10-26", "2026-11-02").at(-1), "2026-11-01");

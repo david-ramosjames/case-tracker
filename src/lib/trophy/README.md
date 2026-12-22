@@ -65,7 +65,7 @@ if (win.slot.window === 'prior_day' && firmCtx().id === firmStore.DEFAULT_FIRM_I
 ```
 
 - Keep every daily report, including weekends and empty reports. If a weekend send is skipped, that day remains missing. A resend replaces the whole day. Exclude midday and afternoon updates, prior-week comparisons, raw events and client details.
-- Each reported person must match a unique staff name or linked Slack ID. A verified link for a short display name carries across the same reporting week. Conflicting links, unknown names and duplicate staff rows pause phone results for that week. Check **Admin Awards → Refresh results** before 1 PM Central on Monday. Missing availability alone leaves calls and messages usable.
+- Match each report label to a unique staff name or linked Slack ID. A short label without an ID can also match an exact, unique Slack display name backed by a unique Slack account in the directory. A verified link carries across the same reporting week. Conflicting links, unknown names and duplicate staff rows pause phone results for that week. Check **Admin Awards → Refresh results** before 1 PM Central on Monday. Missing availability alone leaves calls and messages usable.
 - The first complete week needs seven daily reports. For earlier weeks, use verified final figures only. A later import cannot change sealed or published awards without an audited correction.
 
 ## Trophy Room schedule

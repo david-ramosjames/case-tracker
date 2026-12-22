@@ -6,7 +6,7 @@ import type { TrophyPerson } from "./wall";
 
 export type StaffContact = {
   id: string; name: string; email: string; role: string; roles?: string[] | null; active?: boolean;
-  slackUserId?: string | null; intakeAccess?: boolean;
+  slackUserId?: string | null; slackDisplayName?: string | null; intakeAccess?: boolean;
 };
 
 export function trophyPeopleFromUsers(users: StaffContact[], signers = new Set<string>()): TrophyPerson[] {
@@ -25,7 +25,7 @@ export function trophyPeopleFromUsers(users: StaffContact[], signers = new Set<s
 export async function trophyStaff() {
   const admin = trophyDb();
   const [contacts, seats] = await Promise.all([
-    pages((from, to) => admin.from("contacts").select("id,name,email,role,roles,listed,slack_user_id")
+    pages((from, to) => admin.from("contacts").select("id,name,email,role,roles,listed,slack_user_id,slack_display_name")
       .order("id").range(from, to)),
     admin.from("trophy_intake_members").select("contact_id"),
   ]);
@@ -36,11 +36,11 @@ export async function trophyStaff() {
     if (!row.listed && !["paralegal","attorney","legal_assistant","paralegal_manager","intake"]
       .some((role) => hasContactRole(row, role))) return [];
     return [{ id: row.id, name: row.name.trim(), role: row.role, roles: row.roles, email: row.email ?? "",
-      slackUserId: row.slack_user_id, intakeAccess: members.has(row.id) }];
+      slackUserId: row.slack_user_id, slackDisplayName: row.slack_display_name, intakeAccess: members.has(row.id) }];
   }).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function uniqueContact(staff: StaffContact[], key: "email" | "name" | "slackUserId", value?: string | null) {
+export function uniqueContact(staff: StaffContact[], key: "email" | "name" | "slackUserId" | "slackDisplayName", value?: string | null) {
   const clean = (v?: string | null) => v?.trim().replace(/\s+/g, " ").toLowerCase();
   const wanted = clean(value);
   if (!wanted) return;
