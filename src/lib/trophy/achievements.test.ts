@@ -18,8 +18,9 @@ function weeks(values: (number | undefined)[]): Fact[] {
 }
 
 describe("one sticker per achievement", () => {
-  it("keeps legacy destinations discoverable from two employee views", () => {
-    assert.deepEqual(TROPHY_NAV.filter((item) => !item.adminOnly).map((item) => item.id), ["home", "team"]);
+  it("keeps legacy destinations and makes the points guide available to all employees", () => {
+    assert.deepEqual(TROPHY_NAV.filter((item) => !item.adminOnly).map((item) => item.id), ["home", "team", "points"]);
+    assert.deepEqual(trophyDestination("/trophy/points"), { view: "points" });
     assert.deepEqual(trophyDestination("/trophy/champions"), { view: "team", anchor: "winners" });
     assert.equal(trophyDestination("/trophy/streaks").filter, "streak");
     assert.equal(trophyDestination("/trophy/records").filter, "record");

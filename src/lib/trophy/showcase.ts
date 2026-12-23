@@ -56,7 +56,10 @@ const figures: Record<Metric, Figure> = {
 };
 
 export function figure(item: Sticker) {
-  const { def } = item;
+  return figureForDefinition(item.def);
+}
+
+export function figureForDefinition(def: Sticker["def"]) {
   if (def.kind === "champion") return def.metric === "overall" ? 13 : figures[def.metric];
   if (def.rule === "perfect") return def.period === "month" ? 7 : 13;
   if (def.metric === "overall") return def.kind === "streak" ? 12 : 0;

@@ -4,10 +4,10 @@ import Image from "next/image";
 import { createContext, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
 import {
   DoorOpen, Gavel, Goal, Handshake, Heart, Landmark, LogOut, Megaphone, Menu, Music2, Settings2,
-  Compass, RotateCcw, Trophy, Volume2, VolumeX, X,
+  Coins, Compass, RotateCcw, Trophy, Volume2, VolumeX, X,
 } from "lucide-react";
 import { TrophyWallProvider, useTrophyWall } from "./trophy-wall-context";
-import { TROPHY_NAV } from "@/lib/trophy/catalog";
+import { hasTrophyShelves, TROPHY_NAV } from "@/lib/trophy/catalog";
 import { VALUES, type Season, type Value } from "@/lib/trophy/showcase";
 import { canManageTrophyAwards, canPreviewTrophyReveals } from "@/lib/trophy/access";
 import type { SessionUser } from "@/lib/auth/types";
@@ -22,7 +22,7 @@ import "./shelf-effects.css";
 import { useTrophyTour } from "./trophy-tour";
 import "./trophy-tour.css";
 
-const icons = { home: Trophy, team: Landmark, admin: Settings2 };
+const icons = { home: Trophy, team: Landmark, points: Coins, admin: Settings2 };
 const valueIcons = { Integrity: Gavel, Compassion: Heart, Trust: Handshake, Advocacy: Megaphone, Results: Goal };
 type SeasonChoice = Season | "auto";
 const RoomContext = createContext<{
@@ -63,8 +63,8 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
 }) {
   const { view, navigate, wall, award } = useTrophyWall();
   const [season, setSeason] = useState<SeasonChoice>("auto");
-  const ownRoom = view !== "admin" && !!wall && wall.person.id === wall.viewerId;
-  const canTour = view !== "admin" && !!wall;
+  const canTour = hasTrophyShelves(view) && !!wall;
+  const ownRoom = canTour && wall.person.id === wall.viewerId;
   const entrance = useSeasonalEntrance(ownRoom && !award, preview, season);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [testing, setTesting] = useState(false);

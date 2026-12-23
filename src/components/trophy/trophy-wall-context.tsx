@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { TrophyWall } from "@/lib/trophy/wall";
-import { trophyDestination, type Filter, type TrophyViewId } from "@/lib/trophy/catalog";
+import { hasTrophyShelves, trophyDestination, type Filter, type TrophyViewId } from "@/lib/trophy/catalog";
 
 type Room = {
   wall: TrophyWall | null;
@@ -27,10 +27,10 @@ export function TrophyWallProvider({ children }: { children: ReactNode }) {
   const [wall, setWall] = useState<TrophyWall | null>(null);
   const [error, setError] = useState<string>();
   const [revision, setRevision] = useState(0);
-  const admin = view === "admin";
+  const needsWall = hasTrophyShelves(view);
 
   useEffect(() => {
-    if (admin) return;
+    if (!needsWall) return;
     const controller = new AbortController();
     setWall(null);
     setError(undefined);
@@ -44,10 +44,10 @@ export function TrophyWallProvider({ children }: { children: ReactNode }) {
       })
       .catch((e) => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
-  }, [person, admin, revision]);
+  }, [person, needsWall, revision]);
 
   useEffect(() => {
-    if (!wall || admin) return;
+    if (!wall || !needsWall) return;
     // Keep a meeting tab up to date without interrupting a trophy reveal.
     const query = person ? "?person=" + encodeURIComponent(person) : "";
     const controller = new AbortController();
@@ -76,14 +76,14 @@ export function TrophyWallProvider({ children }: { children: ReactNode }) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", poll);
     };
-  }, [admin, wall, person]);
+  }, [needsWall, wall, person]);
 
   const ready = !!wall;
   useEffect(() => {
-    if (!ready || admin) return;
+    if (!ready || !needsWall) return;
     const id = initialFilter && initialFilter !== "all" ? "tr-" + initialFilter : anchor ?? window.location.hash.slice(1);
     if (id) document.getElementById(id)?.scrollIntoView({ block: "start" });
-  }, [ready, anchor, initialFilter, path, admin]);
+  }, [ready, anchor, initialFilter, path, needsWall]);
 
   const href = (next: TrophyViewId, id: string | null) =>
     (next === "home" ? "/trophy" : "/trophy/" + next) + (id ? "?person=" + encodeURIComponent(id) : "");

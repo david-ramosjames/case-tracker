@@ -6,6 +6,7 @@ import { trophyFixture } from "@/lib/trophy/fixtures";
 import type { TrophyViewId } from "@/lib/trophy/catalog";
 import { TrophyWallContext } from "./trophy-wall-context";
 import { TrophyCabinet } from "./trophy-cabinet";
+import { TrophyPoints } from "./trophy-points";
 import { TrophyShellChrome } from "./trophy-shell";
 
 const trophyFont = Nunito({ subsets: ["latin"], weight: ["500", "600", "700", "800"] });
@@ -19,11 +20,13 @@ export function TrophyPreview() {
     <div className={trophyFont.className}>
       <TrophyWallContext.Provider value={{ wall, view, navigate, setPersonId, refresh: () => {} }}>
         <TrophyShellChrome preview sessionUser={{ name: "Sample data", email: "", id, role: null, avatarInitials: "" }}>
-          <label className="tr-preview flex items-center gap-2 text-xs font-bold text-slate-300">
-            <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
-            Preview Monday review
-          </label>
-          <TrophyCabinet />
+          {view === "points" ? <TrophyPoints /> : <>
+            <label className="tr-preview flex items-center gap-2 text-xs font-bold text-slate-300">
+              <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
+              Preview Monday review
+            </label>
+            <TrophyCabinet />
+          </>}
         </TrophyShellChrome>
       </TrophyWallContext.Provider>
     </div>
