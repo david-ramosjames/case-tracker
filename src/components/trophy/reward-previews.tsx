@@ -6,7 +6,7 @@ const rewards = [
   { name: "A day off", art: "day" },
   { name: "Gift card", art: "gift" },
   { name: "Three-day vacation", art: "island" },
-  { name: "Cookie treat", art: "cookies" },
+  { name: "Sweet treat", art: "cookies" },
   { name: "Ramos James Law swag", art: "swag" },
 ] as const;
 
