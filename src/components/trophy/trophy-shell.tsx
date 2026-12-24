@@ -4,7 +4,7 @@ import Image from "next/image";
 import { createContext, Suspense, useContext, useEffect, useState, type ReactNode } from "react";
 import {
   DoorOpen, Gavel, Goal, Handshake, Heart, Landmark, LogOut, Megaphone, Menu, Music2, Settings2,
-  Coins, Compass, RotateCcw, Trophy, Volume2, VolumeX, X,
+  Coins, Compass, RotateCcw, ShoppingBag, Trophy, Volume2, VolumeX, Wallet, X,
 } from "lucide-react";
 import { TrophyWallProvider, useTrophyWall } from "./trophy-wall-context";
 import { hasTrophyShelves, TROPHY_NAV } from "@/lib/trophy/catalog";
@@ -21,8 +21,10 @@ import "./seasonal-entrance.css";
 import "./shelf-effects.css";
 import { useTrophyTour } from "./trophy-tour";
 import "./trophy-tour.css";
+import { PointCounter, TrophyAccount, useAccount } from "./trophy-account";
+import "./trophy-bank.css";
 
-const icons = { home: Trophy, team: Landmark, points: Coins, admin: Settings2 };
+const icons = { home: Trophy, team: Landmark, bank: Wallet, store: ShoppingBag, points: Coins, admin: Settings2 };
 const valueIcons = { Integrity: Gavel, Compassion: Heart, Trust: Handshake, Advocacy: Megaphone, Results: Goal };
 type SeasonChoice = Season | "auto";
 const RoomContext = createContext<{
@@ -62,6 +64,7 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
   preview?: boolean; sessionUser: SessionUser; children: ReactNode;
 }) {
   const { view, navigate, wall, award } = useTrophyWall();
+  const { balance } = useAccount();
   const [season, setSeason] = useState<SeasonChoice>("auto");
   const canTour = hasTrophyShelves(view) && !!wall;
   const ownRoom = canTour && wall.person.id === wall.viewerId;
@@ -92,7 +95,7 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
             aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}>
             {mobileOpen ? <X /> : <Menu />}
           </button>
-          <span>{currentView === "admin" ? "Admin Awards" : currentView === "team" ? "Firm Trophies" : "Trophy Room"}</span>
+          <span>{currentView === "home" ? "Trophy Room" : TROPHY_NAV.find(item => item.id === currentView)?.label}</span>
           <div className="tr-mobile-audio">
             <button type="button" aria-label="Sound effects" title="Clicks and award fanfares"
               aria-pressed={effects} onClick={toggleEffects}>
@@ -125,6 +128,7 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
                       window.scrollTo(0, 0);
                     }}>
                     <Icon size={19} aria-hidden />{item.label}
+                    {item.id === "bank" && balance != null && <span className="tb-nav-points" aria-hidden><PointCounter value={balance} /></span>}
                   </button>
                 );
               })}
@@ -184,7 +188,7 @@ export function TrophyShell({ sessionUser, children }: { sessionUser: SessionUse
   return (
     <Suspense fallback={<div className="min-h-screen bg-[#080d21]" />}>
       <TrophyWallProvider key={sessionUser.id + "/" + sessionUser.role}>
-        <TrophyShellChrome sessionUser={sessionUser}>{children}</TrophyShellChrome>
+        <TrophyAccount><TrophyShellChrome sessionUser={sessionUser}>{children}</TrophyShellChrome></TrophyAccount>
       </TrophyWallProvider>
     </Suspense>
   );

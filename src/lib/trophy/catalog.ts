@@ -8,10 +8,12 @@ export const HISTORY_START = "2026-01-01";
 export const FIRST_REPORTING_WEEK = "2026-01-05";
 export const SIGNING_GOAL = 5;
 
-export type TrophyViewId = "home" | "team" | "points" | "admin";
+export type TrophyViewId = "home" | "team" | "bank" | "store" | "points" | "admin";
 export const TROPHY_NAV: Array<{ id: TrophyViewId; label: string; adminOnly?: boolean }> = [
   { id: "home", label: "My Trophies" },
   { id: "team", label: "Firm Trophies" },
+  { id: "bank", label: "My Points" },
+  { id: "store", label: "Points Store" },
   { id: "points", label: "How points work" },
   { id: "admin", label: "Admin Awards", adminOnly: true },
 ];
@@ -39,6 +41,8 @@ export function hasTrophyShelves(view: TrophyViewId) {
 // Existing bookmarks render the shared collection in place.
 export function trophyDestination(path: string): { view: TrophyViewId; filter?: Filter; anchor?: string } {
   switch (path) {
+    case "/trophy/bank": return { view: "bank" };
+    case "/trophy/store": return { view: "store" };
     case "/trophy/admin": return { view: "admin" };
     case "/trophy/points": return { view: "points" };
     case "/trophy/team": return { view: "team" };

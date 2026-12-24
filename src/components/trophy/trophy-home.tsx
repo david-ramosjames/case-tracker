@@ -11,6 +11,8 @@ import { isLit, shelves, winKey } from "@/lib/trophy/showcase";
 import type { TrophyWall } from "@/lib/trophy/wall";
 import { AwardReveal, StickerDetail, StickerTile } from "./sticker";
 import { TrophyBanner } from "./trophy-banner";
+import { revealPoints } from "@/lib/trophy/bank";
+import { useAccount } from "./trophy-account";
 import { TrophyGuide } from "./trophy-guide";
 import { TrophyTour } from "./trophy-tour";
 import { useShelfVisits } from "./laura";
@@ -67,6 +69,7 @@ function rows(items: Sticker[], columns: number) {
 export function TrophyHome({ wall, firm, award }: { wall: TrophyWall; firm: boolean; award?: string }) {
   const items = firm ? wall.firm : wall.personal;
   const { preview, sound, prepareReveal, playReveal, stopReveal, tour } = useRoom();
+  const { bank } = useAccount();
   const { pending, claimed, save, saving, error, retry } = useRevealClaims(wall, firm, preview, !!tour);
   // A Slack link opens the exact award once. Claiming still takes a tap
   // and the server's existing ownership and eligibility checks.
@@ -183,6 +186,8 @@ export function TrophyHome({ wall, firm, award }: { wall: TrophyWall; firm: bool
         replay={claimed(detail) ? () => replay(detail) : undefined}
         saving={saving} error={error} claim={pending.includes(detail) ? () => claim([detail]) : undefined} />}
       {reveal && <AwardReveal key={winKey(reveal.items[0]) + "/" + (reveal.replay ?? 0)} items={reveal.items} theme={reveal.theme}
+        points={!firm && !reveal.replay && wall.person.id === wall.viewerId && bank
+          ? revealPoints(reveal.items, bank.credits) : 0}
         close={() => { if (reveal.replay) { stopReveal(); show(undefined); } else place(); }}
         place={() => place()} firm={firm} saving={saving} error={error}
         replay={reveal.replay ? () => replay(reveal.items[0]) : undefined}

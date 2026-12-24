@@ -101,7 +101,7 @@ export function groupWeeks(weeks: Fact[], period: Period, perfect: boolean, curr
   });
 }
 
-function weeklyFacts(def: Definition, weeks: Week[], current: string): Fact[] {
+export function weeklyFacts(def: Definition, weeks: Week[], current: string): Fact[] {
   return weeks.map((week) => {
     const source = def.roles.length === 1 && def.roles[0] === "attorney" && week.attorney ? week.attorney : week.values;
     return {

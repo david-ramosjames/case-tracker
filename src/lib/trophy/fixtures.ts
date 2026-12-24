@@ -1,6 +1,8 @@
 import { shiftWeekStart, type WeekMetricBag } from "./compute";
 import { buildTrophyWall, type TrophyPerson, type Week } from "./wall";
 import { buildWeeklyWinners } from "./weekly-winners";
+import type { Bank } from "./bank";
+import { pointCredits } from "./point-credits";
 
 // Only imported by the non-production /trophy-preview route. All demo roles
 // use the same reporting periods, coworkers, rules and shared office results.
@@ -106,4 +108,13 @@ export function trophyFixture(id: string, review = false) {
       sentiment: person.roles.some((r) => r === "attorney" || r === "paralegal") ? 0 : undefined },
   };
   return wall;
+}
+
+export function sampleBank(wall: ReturnType<typeof trophyFixture>): Bank {
+  const firstWeek = shiftWeekStart(currentWeek, -8);
+  const weeks = sampleWeeks(wall.person);
+  if (wall.review) weeks.at(-2)!.provisional = true;
+  const credits = pointCredits(wall.person.id, wall.personal, weeks, currentWeek, firstWeek)
+    .map(row => ({ key: row.win_key, week: row.week_start, points: row.points }));
+  return { firstWeek, currentWeek, credits, items: [], purchases: [], linked: true, manage: false, canBuy: false };
 }

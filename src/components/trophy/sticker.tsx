@@ -1,8 +1,11 @@
 "use client";
 
-import { Check, ChevronRight, Flame, History as HistoryIcon, LockKeyhole, RotateCcw, Shuffle, Sparkles, X } from "lucide-react";
+import { Check, ChevronRight, Coins, Flame, History as HistoryIcon, LockKeyhole, RotateCcw, Shuffle, Sparkles, X } from "lucide-react";
 import Image from "next/image";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { fmt, plaquePoints } from "@/lib/trophy/bank";
+import { pointLevels } from "@/lib/trophy/points-guide";
+import { PointCounter } from "./trophy-account";
 import { presenterLine, REVEALS, type RevealStyle } from "@/lib/trophy/reveals";
 import { CATEGORIES, METRICS, ROLE_LABEL } from "@/lib/trophy/catalog";
 import { displayValue, periodLabel, type Sticker, type Win } from "@/lib/trophy/achievements";
@@ -135,6 +138,7 @@ export function StickerTile({ item, onOpen, onClaim, onPractice, saving, claimed
     streak && !item.pending && !item.unavailable ? "Current streak · " + streakLength(item) : valueLabel(item);
   const tiers = def.thresholds ?? [];
   const roleHigh = item.roleHistory[0];
+  const points = plaquePoints(item);
   return (
     <div className="tr-piece" data-locked={!lit} data-award-id={def.id} data-tier={tier?.name}>
       <button type="button" className="tr-examine" onClick={onOpen}>
@@ -152,6 +156,7 @@ export function StickerTile({ item, onOpen, onClaim, onPractice, saving, claimed
         </span>
         <span className="tr-plaque">
           <strong>{def.title}</strong>
+          {points && <span className="tb-point-tag"><Coins size={13} aria-hidden />{points}</span>}
           <b>{progress}</b>
           {streak ? <>
             <StreakMeter item={item} />
@@ -266,6 +271,14 @@ export function StickerDetail({ item, close, since, claim, replay, saving, error
           Claimed · {periodLabel(revealWin(item)!.start, def.period)}
         </p>}
         <p>{item.criteria.replace("Upgrade this sticker", "Upgrade this trophy")}</p>
+        {plaquePoints(item) && <div className="tb-detail-prices">
+          {pointLevels(def).map(level => <div key={level.rule}>
+            <span>{level.rule}</span><b><Coins size={14} aria-hidden />{fmt(level.points)} pts</b>
+          </div>)}
+          <small>{def.kind === "record" ? "Your first result sets a baseline." :
+            def.thresholds && def.thresholds.length > 1 ? "Upgrades pay the difference." :
+            "Points post when results are confirmed."} Past trophies and replays earn no points.</small>
+        </div>}
         {claim && <button disabled={saving} className="tr-gold" onClick={claim}><Sparkles size={16} />{saving ? "Saving…" : "Claim · " + periodLabel(revealWin(item)!.start, def.period)}</button>}
         {claim && def.roles.includes("firm") && <p className="mt-2 text-xs">Claim once for the firm. Everyone can replay it.</p>}
         {replay && <button type="button" className="tr-gold" onClick={replay}>
@@ -319,7 +332,8 @@ const revealTitles = {
   award: "Trophy claimed", streak: "Streak unlocked", record: "Record set", champion: "Weekly title claimed",
 };
 
-export function AwardReveal({ items, close, next, firm, theme, preview, replay, place, saving, error }: {
+export function AwardReveal({ items, close, next, firm, theme, preview, replay, place, saving, error, points }: {
+  points?: number;
   items: Sticker[]; close: () => void; next?: () => void; firm: boolean;
   theme: RevealStyle; saving?: boolean; error?: string;
   replay?: () => void;
@@ -360,6 +374,9 @@ export function AwardReveal({ items, close, next, firm, theme, preview, replay, 
         <div className="tr-result">
           {preview && <p className="tr-sample-tag">{preview.practice ? "Practice only · No trophy saved" : "Preview · " + REVEALS[theme]}</p>}
           <p className="tr-label">{firm && "Firm · "}{label}</p>
+          {!!points && !replay && !preview && !firm && <div className="tb-earned" role="status">
+            <Coins size={22} aria-hidden /><b>+<PointCounter value={points} delay={300} /> pts</b> earned
+          </div>}
           {batch ? <>
             <h2 id="tr-title">{items.length} trophies claimed</h2>
             <div className="tr-recap">{shelves(items).map(group => (

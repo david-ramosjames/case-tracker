@@ -24,7 +24,7 @@ const instructions = {
   streak: "Earn the same points each qualifying week. A missed goal resets that streak. You keep your points.",
   award: "For trophies with two targets, the higher value is the total for that period. You earn only the difference when you upgrade.",
   champion: "Each tied winner earns the full 500 points. Score and event winners must also clear the listed threshold.",
-  record: "Your first positive result sets a baseline. Beat it to earn points. Setting both records earns 2,500 total. Matching an existing high earns no points for that record.",
+  record: "Your first positive result sets a baseline. Beat it to earn points. Setting both records earns 1,500 total. Matching an existing high earns no points for that record.",
 };
 const format = (value: number) => value.toLocaleString("en-US");
 
@@ -113,7 +113,7 @@ function TrophyLookup() {
         </ul>
       </div>
       {kind === "streak" && (role === "all" || role === "paralegal" || role === "attorney") &&
-        <p className="tr-points-note">The proposed contact rule starts on day 31. Case Tracker currently flags day 30. Client checks use Monday’s results for staff with assigned clients.</p>}
+        <p className="tr-points-note">Client checks use Monday’s results for staff with assigned clients. Case Tracker flags day 30.</p>}
     </section>
   );
 }
@@ -122,9 +122,9 @@ export function TrophyPoints() {
   return (
     <article className="tr-points">
       <header>
-        <div className="tr-label"><Coins size={16} aria-hidden />Scoring proposal</div>
+        <div className="tr-label"><Coins size={16} aria-hidden />Points guide</div>
         <h1>How points work</h1>
-        <p>Only personal achievements earn points. Shared firm trophies celebrate the team.</p>
+        <p>Points go to your balance when new personal results are confirmed. Past trophies, replays and shared firm trophies earn no points.</p>
       </header>
       <div className="tr-points-tiers">
         {tiers.map(({ tier, label, art, example }) => (
@@ -149,11 +149,11 @@ export function TrophyPoints() {
           <section className="tr-points-examples">
             <h2><Sparkles size={21} aria-hidden />How awards add up</h2>
             <h3>10 signed cases in a week</h3>
-            <p>Earn 500 for meeting the five-case goal and 2,500 for Exceptional Signing Week. That’s <b>3,000 points</b>. Signing credit goes to the person in Intake Manager’s Intake field.</p>
+            <p>Earn 500 for meeting the five-case goal and 1,500 for Exceptional Signing Week. That’s <b>2,000 points</b>. Signing credit goes to the person in Intake Manager’s Intake field.</p>
             <h3>15 demands in a month</h3>
             <p>At 10 demands you earn 500. Reaching 15 adds another 500 for <b>1,000 points total</b>.</p>
             <h3>A new individual firm record</h3>
-            <p>Beat your group’s all-time high for <b>2,500 points</b>. That includes the 100 for a personal best.</p>
+            <p>Beat your group’s all-time high for <b>1,500 points</b>. That includes the 100 for a personal best.</p>
           </section>
         </aside>
       </div>

@@ -54,8 +54,8 @@ describe("How points work", () => {
     assert.deepEqual(prices("paralegal-month-reviews"), [2500, 5000]);
     assert.deepEqual(prices("paralegal-quarter-overall"), [2500]);
     assert.deepEqual(prices("legal_assistant-run-signed"), [500]);
-    assert.deepEqual(prices("legal_assistant-week-signed"), [2500]);
+    assert.deepEqual(prices("legal_assistant-week-signed"), [1500]);
     assert.deepEqual(prices("legal_assistant-month-signed"), [2500, 5000]);
-    assert.deepEqual(prices("attorney-best-settlement"), [100, 2500]);
+    assert.deepEqual(prices("attorney-best-settlement"), [100, 1500]);
   });
 });

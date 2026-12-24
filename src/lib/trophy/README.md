@@ -10,6 +10,14 @@ The feature uses the existing Case Tracker accounts, staff directory, targets an
 4. Anyone named in the **Intake** field on a signed case gets individual credit. All handlers need five qualifying cases in a reporting week for the signing streak. Screening alone earns no signing credit. The saved handler is matched by contact ID or unique name. Use **Admin Awards → Intake eligibility** to show dedicated Intake staff their shelves before their first signing. Shared roles and login access are unchanged.
 5. Use **Refresh results** to initialize or refresh. The first import reads history. Avoid changing a Spotlight or review during the five-minute publication window. The admin form will ask you to retry a change affecting the sealed week. It labels imported snapshots and uses only verified prior service or phone data. Missing history remains unknown. Slack announcements start off.
 
+## Personal points and the store
+
+Apply `supabase/sql/107_trophy_points.sql` once after 099 and 106. It sets the first eligible Chicago reporting week, saves the existing milestone levels and creates an empty catalog. Reapplying it preserves the original start. No new environment variables are required. Before the migration, publishing continues without points.
+
+The Monday publication saves verified points in the same transaction as personal trophy results. The first eligible week is the week of activation. Earlier reporting weeks, imported weeks, shared firm wins, replays and reveal clicks never earn credits. A monthly upgrade earns only the difference in the week the next threshold is met. Streaks earn a flat amount every qualifying week. A first positive record sets a baseline. A new group record includes the personal record points. Corrections recalculate the credits for affected results. They preserve purchase receipts. If a correction reduces the balance below zero, new purchases must wait until the balance covers the price.
+
+**My Points** shows the signed-in person's balance and weekly breakdown, even for admins browsing a colleague's trophies. **Points Store** starts empty. Admins can save a draft under **Manage rewards** and list it when the name and price are approved. Unlisting keeps earlier receipts. A purchase uses the current catalog price and a unique confirmation ID. Purchases are recorded in `trophy_purchases` for manual fulfillment. They send no Slack messages. The development sample room uses isolated sample credits and never writes purchases.
+
 ## Slack announcements
 
 Apply `supabase/sql/106_trophy_slack.sql` after the history migration. It installs an off-by-default switch and a service-only queue. It does not enable Slack or send earlier wins. Case Tracker already provides the bot token, site URL and contact Slack IDs. The app uses the existing bot in `#team-meeting` (`C07PFCV64F3`). It must have permission to read channel info and post, and must already be a channel member.
