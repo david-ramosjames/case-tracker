@@ -10,6 +10,7 @@ import { figureForDefinition } from "@/lib/trophy/showcase";
 import { Figurine, Modal } from "./sticker";
 import { useTrophyWall } from "./trophy-wall-context";
 import { PointCounter, useAccount } from "./trophy-account";
+import { RewardPreviews } from "./reward-previews";
 
 const day = (ymd: string) => new Date(ymd + "T12:00:00Z").toLocaleDateString("en-US", {
   month: "short", day: "numeric", timeZone: "UTC",
@@ -166,7 +167,7 @@ function Store({ bank, visit }: { bank: Bank; visit: (view: TrophyViewId) => voi
     </button>
     {message && <p role="status" className="tb-notice">{message}</p>}
     {!order && error && <p role="alert" className="tb-notice">{error}</p>}
-    {items.length ? <div className="tb-list">{items.map(item => (
+    {items.length > 0 && <div className="tb-list">{items.map(item => (
       <section className="tb-panel tb-offer" key={item.id}>
         <Gift size={36} aria-hidden /><h2>{item.name}</h2><p>{item.description}</p>
         <b><Coins size={17} aria-hidden />{fmt(item.price)} pts</b>
@@ -175,12 +176,8 @@ function Store({ bank, visit }: { bank: Bank; visit: (view: TrophyViewId) => voi
           {!bank.canBuy ? "Purchases unavailable" : item.price > balance ? fmt(item.price - balance) + " more pts needed" : "Redeem reward"}
         </button>
       </section>
-    ))}</div> : <section className="tb-panel tb-coming">
-      <GiftBox />
-      <h2>Rewards are on the way</h2>
-      <p>Keep earning points for your next reward. You’ll see what’s available here when the first items arrive.</p>
-      <button type="button" className="tb-link" onClick={() => visit("home")}>Explore My Trophies <ArrowRight size={16} /></button>
-    </section>}
+    ))}</div>}
+    <RewardPreviews listed={items} />
     <section className="tb-panel tb-activity">
       <h2><History size={22} aria-hidden />Purchase history</h2>
       {bank.purchases.length ? <ul>{bank.purchases.map(p => <li key={p.id}>
