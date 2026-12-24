@@ -32,6 +32,16 @@ describe("How points work", () => {
     }
   });
 
+  it("explains the designated assistant's disbursements without giving her an attorney record", () => {
+    const items = all("legal_assistant").filter(item => item.title === "Disbursements");
+    assert.equal(items.length, 3);
+    assert.ok(items.every(item => item.who === "Legal assistant assigned to disbursements"));
+    assert.deepEqual(items.map(item => item.levels.map(level => level.points)), [[100], [500, 1000], [100]]);
+    assert.match(items[0].levels[0].rule, /firm completes/i);
+    assert.ok(!all("intake").some(item => item.title === "Disbursements"));
+    assert.equal(all("attorney").filter(item => item.title === "Disbursements").length, 3);
+  });
+
   it("keeps streaks flat and uses the highest upgrade total per period", () => {
     for (const weeks of [1, 2, 5, 10, 15, 20, 52]) {
       assert.equal(streakTotal(1, weeks), 100 * weeks);

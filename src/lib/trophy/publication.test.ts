@@ -5,7 +5,7 @@ import { isMonday, trophyClock } from "./clock";
 import { signedCredits } from "./intake-facts";
 import { wallFromProgress } from "./load-wall";
 import { completedDays, missingPhoneResults, phoneWeek, recoverPhoneResults, type DailyReport } from "./quo-facts";
-import { advanceFrame, compileProgress, correctFrame, eventRows, type Frame } from "./snapshots";
+import { advanceFrame, allowedCorrections, compileProgress, correctFrame, eventRows, type Frame } from "./snapshots";
 import { trophyPeopleFromUsers } from "./staff";
 import { trophyFixture } from "./fixtures";
 import { collection, groupWeeks } from "./wall";
@@ -143,6 +143,68 @@ describe("Monday staff meeting", () => {
 });
 
 describe("Overlapping duties", () => {
+  it("gives the designated assistant the firm's disbursement total without changing attorney or firm awards", () => {
+    const now = trophyClock(new Date("2027-01-04T14:00:00-06:00"));
+    const weeks = ["2026-12-07", "2026-12-14", "2026-12-21", "2026-12-28", now.current];
+    const frames = weeks.map((start, i) => {
+      const frame = sample(start, 1, [4, 20, 5, 4.5, 3][i]);
+      frame.stage = start === now.current ? "current" : "final";
+      frame.staff.one = { person: { ...person, roles: ["legal_assistant"] },
+        week: { start, values: {}, handlesDisbursements: i >= 2 } };
+      frame.staff.two.person.roles = ["legal_assistant"];
+      frame.staff.lawyer = { person: { id: "lawyer", name: "C", roles: ["attorney"] },
+        week: { start, values: { disbursement: 2 } } };
+      return frame;
+    });
+    const room = compileProgress(frames, now);
+    const items = room.personal.get("one")!.personal.filter(s => s.def.metric === "disbursement");
+    assert.equal(items.length, 3);
+    assert.ok(items.every(s => s.criteria.includes("completed firm disbursement")));
+    const run = items.find(s => s.def.kind === "streak")!;
+    assert.equal(run.run, 2);
+    assert.equal(run.current, 3);
+    assert.equal(run.target, 1);
+    const monthly = items.find(s => s.def.kind === "award")!;
+    assert.equal(monthly.history[0].milestone, 5);
+    assert.equal(monthly.history[0].value, 9.5);
+    assert.equal(items.find(s => s.def.kind === "record")!.history[0].value, 5);
+    assert.ok(!room.personal.get("two")!.personal.some(s => s.def.metric === "disbursement"));
+    assert.equal(room.firm.individualRecords.find(r => r.metric === "disbursement")?.best?.holder, "C");
+    assert.ok(!allowedCorrections(frames[2], "one").includes("disbursement"));
+
+    const corrected = correctFrame(frames[3], { week: now.prior, owner: "firm", metric: "disbursement",
+      value: 5, reason: "Final party weight" });
+    const updated = compileProgress(frames.with(3, corrected), now);
+    const upgraded = updated.personal.get("one")!.personal.find(s => s.def.id === monthly.def.id)!;
+    assert.deepEqual(upgraded.history.map(win => win.milestone), [10]);
+    assert.equal(frames[3].staff.one.week.values.disbursement, undefined);
+    const unassigned = structuredClone(frames);
+    for (const frame of unassigned) delete frame.staff.one.week.handlesDisbursements;
+    const original = compileProgress(unassigned, now);
+    assert.deepEqual(room.firm, original.firm);
+    assert.deepEqual(room.personal.get("lawyer"), original.personal.get("lawyer"));
+    assert.deepEqual(room.personal.get("two"), original.personal.get("two"));
+  });
+
+  it("shows review totals without issuing early disbursement wins and preserves prior awards after reassignment", () => {
+    const now = trophyClock(new Date("2026-12-28T10:00:00-06:00"));
+    const frames = ["2026-12-07", "2026-12-14", now.prior, now.current].map(start => {
+      const frame = sample(start);
+      frame.stage = start === now.current ? "current" : start === now.prior ? "review" : "final";
+      frame.staff.one = { person: { ...person, roles: ["legal_assistant"] },
+        week: { start, values: {}, handlesDisbursements: start >= now.prior } };
+      return frame;
+    });
+    const row = compileProgress(frames, now).personal.get("one")!;
+    assert.equal(row.pending?.disbursement, 5);
+    assert.ok(row.personal.filter(s => s.def.metric === "disbursement").every(s => !s.history.length));
+    frames[2].stage = "final";
+    frames[3].staff.one.week.handlesDisbursements = false;
+    const retired = compileProgress(frames, now).personal.get("one")!.personal.filter(s => s.def.metric === "disbursement");
+    assert.equal(retired.length, 3);
+    assert.ok(retired.every(s => s.progress === "Previous role" && s.history.length === 1));
+  });
+
   it("keeps one signing streak, uses Intake's target for dual staff, and does not infer an Intake job", () => {
     const intake = definitionsFor(["intake"]);
     const legal = definitionsFor(["legal_assistant"]);

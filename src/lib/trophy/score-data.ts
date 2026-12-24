@@ -76,6 +76,9 @@ export function eligibilityFor(rows: PerformanceStaffDates[]) {
   return (id: string, week: string) => isEmployedDuringWeek({ id, active: true }, byId.get(id), week, weekEndFromStart(week));
 }
 
+// The firm rollup needs case_id to avoid counting a sheet closing again as a completed task.
+export const COMPLETION_FIELDS = "id,case_id,assignee_user_id,attorney_user_id,deliverable_type,completed_at,workflow_status,client_name_snapshot,identity_key,identity_label,document_label,hearing_type";
+
 export async function scoreData(people: TrophyPerson[], currentWeek: string, since = "0001-01-01") {
   const db = await createPerformanceClient();
   const [pairs, done, targets, dates] = await Promise.all([
@@ -83,7 +86,7 @@ export async function scoreData(people: TrophyPerson[], currentWeek: string, sin
       .gte("week_start", since).lte("week_start", currentWeek).order("id").range(from, to))
       .then((rows) => rows.map(rowToWeekPair)).catch(() => null),
     pages((from, to) => db.from("performance_deliverables")
-      .select("id,assignee_user_id,attorney_user_id,deliverable_type,completed_at,workflow_status,client_name_snapshot,identity_key,identity_label,document_label,hearing_type")
+      .select(COMPLETION_FIELDS)
       .eq("workflow_status", "done").gte("completed_at", since + "T00:00:00")
       .lte("completed_at", weekEndFromStart(currentWeek) + "T23:59:59.999999")
       .order("id").range(from, to)).then((rows) => rows.map(rowToDeliverable)).catch(() => null),

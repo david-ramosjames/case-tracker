@@ -1,6 +1,6 @@
 import { shiftWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
 import { evaluate, recordHistory, type Fact, type Sticker, type Win } from "./achievements";
-import { CATALOG, definitionsFor, supportsPhones, type Definition, type Metric, type Period, type Role } from "./catalog";
+import { CATALOG, definitionsFor, isAssistantDisbursement, supportsPhones, type Definition, type Metric, type Period, type Role } from "./catalog";
 import { type WeeklyWinnersWeek } from "./weekly-winners";
 
 export type TrophyPerson = { id: string; name: string; roles: Role[] };
@@ -11,6 +11,8 @@ export type Week = {
   goals?: Partial<Record<Metric, number>>;
   eligible?: boolean;
   attorney?: Partial<Record<Metric, number>>;
+  /** The designated legal assistant for this reporting week, independent of attorney scores. */
+  handlesDisbursements?: boolean;
   /** No assigned shifts is different from an unavailable report. */
   offDuty?: boolean;
   noClients?: boolean;
@@ -104,7 +106,8 @@ function weeklyFacts(def: Definition, weeks: Week[], current: string): Fact[] {
     const source = def.roles.length === 1 && def.roles[0] === "attorney" && week.attorney ? week.attorney : week.values;
     return {
       start: week.start, open: week.start === current || !!week.provisional,
-      eligible: (def.compareRole && week.roles && !canCompete(def, week, week.roles)) ||
+      eligible: (def.metric === "disbursement" && isAssistantDisbursement(def) !== !!week.handlesDisbursements) ||
+        (def.compareRole && week.roles && !canCompete(def, week, week.roles)) ||
         (def.metric === "coverage" && week.offDuty) ||
         ((def.metric === "contact" || def.metric === "sentiment") && week.noClients) ? false : week.eligible,
       value: source[def.metric],
@@ -165,10 +168,12 @@ export function recordBook(people: TrophyPerson[], peers: Map<string, Week[]>, c
 
 export function collection(input: CollectionInput): Sticker[] {
   const signer = input.weeks.some((w) => (w.values.signed ?? 0) > 0);
-  const available = definitionsFor(input.person?.roles ?? ["firm"], signer);
+  const duty = input.weeks.find(w => w.start === input.currentWeek)?.handlesDisbursements;
+  const available = definitionsFor(input.person?.roles ?? ["firm"], signer, duty);
   const activeIds = new Set(available.map((d) => d.id));
-  const previous = input.person ? definitionsFor([...new Set(input.weeks.flatMap((w) => w.roles ?? []))])
-    .filter((d) => !activeIds.has(d.id)) : [];
+  const previous = input.person ? definitionsFor(
+    [...new Set(input.weeks.flatMap((w) => w.roles ?? []))], false, input.weeks.some(w => w.handlesDisbursements),
+  ).filter((d) => !activeIds.has(d.id)) : [];
   return [...available, ...previous].map((def) => {
     if (def.kind === "champion" || def.rule === "manual") {
       return evaluate(def, titleFacts(def, input.person!.id, input.winners ?? []));
