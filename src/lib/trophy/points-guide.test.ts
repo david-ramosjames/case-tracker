@@ -32,6 +32,16 @@ describe("How points work", () => {
     }
   });
 
+  it("explains the designated assistant's disbursements without giving her an attorney record", () => {
+    const items = all("legal_assistant").filter(item => item.title === "Disbursements");
+    assert.equal(items.length, 3);
+    assert.ok(items.every(item => item.who === "Legal assistant assigned to disbursements"));
+    assert.deepEqual(items.map(item => item.levels.map(level => level.points)), [[100], [500, 1000], [100]]);
+    assert.match(items[0].levels[0].rule, /firm completes/i);
+    assert.ok(!all("intake").some(item => item.title === "Disbursements"));
+    assert.equal(all("attorney").filter(item => item.title === "Disbursements").length, 3);
+  });
+
   it("keeps streaks flat and uses the highest upgrade total per period", () => {
     for (const weeks of [1, 2, 5, 10, 15, 20, 52]) {
       assert.equal(streakTotal(1, weeks), 100 * weeks);
@@ -44,8 +54,8 @@ describe("How points work", () => {
     assert.deepEqual(prices("paralegal-month-reviews"), [2500, 5000]);
     assert.deepEqual(prices("paralegal-quarter-overall"), [2500]);
     assert.deepEqual(prices("legal_assistant-run-signed"), [500]);
-    assert.deepEqual(prices("legal_assistant-week-signed"), [2500]);
+    assert.deepEqual(prices("legal_assistant-week-signed"), [1500]);
     assert.deepEqual(prices("legal_assistant-month-signed"), [2500, 5000]);
-    assert.deepEqual(prices("attorney-best-settlement"), [100, 2500]);
+    assert.deepEqual(prices("attorney-best-settlement"), [100, 1500]);
   });
 });

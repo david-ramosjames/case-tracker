@@ -105,7 +105,11 @@ async function publish(action: Action, now: Date) {
     ({ changes, diagnostics } = await collectFrames(stored, clock, now, action.kind === "recover" ? action.week : undefined));
   }
   for (const frame of changes) frames.set(frame.start, frame);
-  const room = compileProgress([...frames.values()], clock);
+  // Older installations can still publish trophies before the points migration.
+  const program = await db.from("trophy_point_program").select("first_week").eq("singleton", true).maybeSingle();
+  if (program.error && !["42P01", "PGRST205"].includes(program.error.code)) throw program.error;
+  const firstWeek = program.data?.first_week as string | undefined;
+  const room = compileProgress([...frames.values()], clock, firstWeek);
   const progress = { firm: room.firm, ...Object.fromEntries(room.personal) };
   const events = [
     ...eventRows("firm", room.firm.firm),
@@ -125,12 +129,12 @@ async function publish(action: Action, now: Date) {
     p_reason: action.kind === "refresh" ? null : action.kind === "correct" ? action.change.reason : action.reason,
   };
   const generation = head?.revision && await liveSlackGeneration();
-  const { data: revision, error } = generation
-    ? await db.rpc("trophy_publish_with_slack", {
-      ...args, p_generation: generation,
-      p_notifications: publicationNotices(room, clock, action.kind === "recognition"),
-    })
-    : await db.rpc("trophy_publish", args);
+  const notifications = generation ? publicationNotices(room, clock, action.kind === "recognition") : [];
+  const delivery = { p_generation: generation ?? null, p_notifications: notifications };
+  const { data: revision, error } = firstWeek
+    ? await db.rpc("trophy_publish_points", { ...args, ...delivery, p_credits: room.credits })
+    : generation ? await db.rpc("trophy_publish_with_slack", { ...args, ...delivery })
+      : await db.rpc("trophy_publish", args);
   if (error) throw error;
   if (generation) after(async () => {
     try { await deliverTrophyPosts(room, generation, revision); }

@@ -1,4 +1,4 @@
-import { METRICS, ROLE_LABEL, type Definition, type Metric, type Period } from "./catalog";
+import { isAssistantDisbursement, METRICS, ROLE_LABEL, type Definition, type Metric, type Period } from "./catalog";
 import { formatPct, weekLabel } from "./compute";
 
 export type Fact = {
@@ -64,6 +64,14 @@ export function milestoneAfter(run: number) {
 
 function criteria(def: Definition) {
   const metric = METRICS[def.metric].toLowerCase();
+  if (isAssistantDisbursement(def)) {
+    const source = "As the designated legal assistant, you get credit for every completed firm disbursement.";
+    if (def.kind === "record") return source + " Beat your highest total for a completed week to set a personal record.";
+    const [target, upgrade] = def.thresholds!;
+    return source + (def.kind === "streak"
+      ? ` Keep your streak going with at least ${target} each week.`
+      : ` Earn this trophy at ${target} in a month and upgrade it at ${upgrade}.`);
+  }
   if (def.rule === "manual") return "Chosen by leadership for Bud Light Spotlight.";
   if (def.kind === "champion") {
     const role = def.roles[0];

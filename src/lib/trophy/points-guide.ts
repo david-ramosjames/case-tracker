@@ -1,8 +1,8 @@
-import { CATALOG, ROLE_LABEL, type Definition, type Kind, type Role } from "./catalog";
+import { CATALOG, isAssistantDisbursement, ROLE_LABEL, type Definition, type Kind, type Role } from "./catalog";
 import { figureForDefinition, type Figure } from "./showcase";
 
-// Presentation only. This guide never evaluates a person's results or grants awards.
-export const WEEKLY_POINTS = { 1: 100, 2: 500, 3: 2500 } as const;
+// Publication, trophy plaques and the guide share the same price schedule.
+export const WEEKLY_POINTS = { 1: 100, 2: 500, 3: 1500 } as const;
 export const PERIOD_WEIGHT = { week: 1, month: 5, quarter: 25 } as const;
 export type GuideRole = Role | "all";
 type Level = { rule: string; points: number };
@@ -20,6 +20,7 @@ export function streakTotal(tier: 1 | 2, weeks: number) {
 }
 
 function eligibleGroup(def: Definition) {
+  if (isAssistantDisbursement(def)) return "Legal assistant assigned to disbursements";
   if (def.metric === "signed") return "Credited signers";
   if (def.roles.length === 4) return "All roles";
   return def.roles.map(role => role === "firm" ? "Firm" : ROLE_LABEL[role]).join(" & ");
@@ -27,9 +28,10 @@ function eligibleGroup(def: Definition) {
 
 function weeklyGoal(def: Definition) {
   const target = def.thresholds?.[0];
+  if (isAssistantDisbursement(def)) return "The firm completes at least one disbursement.";
   switch (def.metric) {
     case "overall": return "Finish above 100% on the scorecard.";
-    case "contact": return "No assigned client over 30 days without contact at Monday’s check.";
+    case "contact": return "No assigned client at 30 or more days without contact at Monday’s check.";
     case "sentiment": return "No assigned client with negative sentiment at Monday’s check.";
     case "coverage": return "Miss no more than 5 calls while available on each assigned day.";
     case "reviews": return "Earn at least one five-star review.";
@@ -53,11 +55,13 @@ function titleRule(def: Definition) {
   }
 }
 
-function prices(def: Definition): Level[] {
-  if (def.kind === "record") return [
-    { rule: "New personal best", points: WEEKLY_POINTS[1] },
-    { rule: "New individual high in your group", points: WEEKLY_POINTS[3] },
-  ];
+export function pointLevels(def: Definition): Level[] {
+  if (def.roles.includes("firm")) return [];
+  if (def.kind === "record") {
+    const levels: Level[] = [{ rule: "New personal best", points: WEEKLY_POINTS[1] }];
+    if (def.compareRole) levels.push({ rule: "New individual high in your group", points: WEEKLY_POINTS[3] });
+    return levels;
+  }
   if (def.kind === "champion") return [{ rule: titleRule(def), points: WEEKLY_POINTS[2] }];
   const priority = ["reviews", "signed", "contact", "sentiment"].includes(def.metric);
   if (def.kind === "streak") return [{ rule: weeklyGoal(def), points: WEEKLY_POINTS[priority ? 2 : 1] }];
@@ -68,7 +72,8 @@ function prices(def: Definition): Level[] {
   }];
   const exceptional = def.metric === "signed" && def.period === "week";
   const base = WEEKLY_POINTS[exceptional ? 3 : priority ? 2 : 1] * PERIOD_WEIGHT[def.period];
-  const unit = exceptional ? " signed cases" : def.period === "week" ? " completed events" : "";
+  const unit = isAssistantDisbursement(def) ? " firm disbursements" :
+    exceptional ? " signed cases" : def.period === "week" ? " completed events" : "";
   return (def.thresholds ?? []).map((target, i) => ({
     rule: target + "+" + unit + " in a " + def.period,
     points: base * (i + 1),
@@ -84,8 +89,7 @@ export function pointExamples(kind: Kind, role: GuideRole): PointExample[] {
     title: def.metric === "lawsuit_filed" ? "Lawsuits filed" : def.title,
     who: eligibleGroup(def),
     icon: figureForDefinition(def),
-    levels: prices(def),
-    proposed: def.metric === "contact",
+    levels: pointLevels(def),
   }));
 
   // The completed-events title is a proposal only. Keep it out of the live award catalog.

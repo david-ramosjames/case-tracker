@@ -43,7 +43,8 @@ it("separates one person's best from an individual firm record and collective to
   const comparison = wall.individualRecords.find(r => r.id === demands.def.id)!;
   assert.deepEqual(comparison.best, demands.roleHistory[0]);
   assert.equal(comparison.best?.holder, "Leah Brooks");
-  const personalDefs = CATALOG.filter(d => d.kind === "record" && !d.roles.includes("firm"));
+  const personalDefs = CATALOG.filter(d => d.kind === "record" && !d.roles.includes("firm") &&
+    d.id !== "legal_assistant-best-disbursement");
   assert.deepEqual(wall.individualRecords.map(r => r.id), personalDefs.map(d => d.id));
   assert.ok(wall.firm.every(s => s.def.roles.includes("firm")));
   assert.deepEqual(wall.individualRecords, trophyFixture("intake").individualRecords);

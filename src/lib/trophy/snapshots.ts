@@ -4,6 +4,7 @@ import type { TrophyClock } from "./clock";
 import { shiftWeekStart, type WeekMetricBag } from "./compute";
 import { collection, recordBook, reportingStart, type ClientCare, type TrophyPerson, type TrophyWall, type Week } from "./wall";
 import { buildWeeklyWinners } from "./weekly-winners";
+import { pointCredits, type PointCredit } from "./point-credits";
 
 // Only trophy inputs and stable source references. No phones, client names, case files or emails.
 export type Frame = {
@@ -30,6 +31,7 @@ export type Correction = {
 export function allowedCorrections(frame: Frame, owner: string): Correction["metric"][] {
   const seat = Object.hasOwn(frame.staff, owner) ? frame.staff[owner] : undefined;
   if (owner !== "firm" && !seat) return [];
+  // The assistant's disbursements come from the firm total. Correct that total in one place.
   const metrics = definitionsFor(seat?.person.roles ?? ["firm"], !!seat?.week.values.signed)
     .map((d) => d.metric).filter((m) => !["reviews", "spotlight", "fees"].includes(m));
   // Firm signings and fees use calendar totals from Case Tracker, not a sum of weekly credits.
@@ -130,7 +132,8 @@ export type FirmProgress = Pick<TrophyWall, "firm" | "individualRecords" | "curr
 };
 export type Progress = { firm: FirmProgress; personal: Map<string, PersonalProgress> };
 
-export function compileProgress(source: Frame[], clock: TrophyClock): Progress {
+export function compileProgress(source: Frame[], clock: TrophyClock, firstPointsWeek?: string): Progress & { credits: PointCredit[] } {
+  const credits: PointCredit[] = [];
   const frames = source.filter(f => f.start >= HISTORY_START).sort((a, b) => a.start.localeCompare(b.start));
   const current = frames.find((f) => f.start === clock.current);
   if (!current) throw new Error("Missing open week.");
@@ -144,8 +147,11 @@ export function compileProgress(source: Frame[], clock: TrophyClock): Progress {
   for (const person of people) {
     weeksByPerson.set(person.id, frames.map((frame) => {
       const seat = frame.staff[person.id];
-      return { ...(seat?.week ?? { start: frame.start, eligible: false, values: {} }),
-        roles: seat?.person.roles, provisional: frame.stage !== "final" };
+      const week = seat?.week ?? { start: frame.start, eligible: false, values: {} };
+      // Use the same confirmed or provisional total even after an audited firm correction.
+      const values = week.handlesDisbursements
+        ? { ...week.values, disbursement: frame.firm.values.disbursement } : week.values;
+      return { ...week, values, roles: seat?.person.roles, provisional: frame.stage !== "final" };
     }));
   }
   const firmWeeks = frames.map((f) => ({ ...f.firm, provisional: f.stage !== "final" }));
@@ -162,16 +168,17 @@ export function compileProgress(source: Frame[], clock: TrophyClock): Progress {
   };
   for (const person of people) {
     const row = current.staff[person.id];
-    const previous = prior?.staff[person.id]?.week;
     const weeks = weeksByPerson.get(person.id)!;
+    const previous = weeks.find(week => week.start === clock.prior);
     const items = collection({ person, comparisons, weeks, currentWeek: clock.current, winners });
+    if (firstPointsWeek) credits.push(...pointCredits(person.id, items, weeks, clock.current, firstPointsWeek));
     personal.set(person.id, {
       person, personal: items, score: row?.week.eligible === false ? undefined : row?.week.values.overall,
       lastWeekScore: previous?.eligible === false ? undefined : previous?.values.overall,
-      care: row?.care, pending: pending?.staff[person.id]?.week.values, meetingCare: pending?.staff[person.id]?.care,
+      care: row?.care, pending: pending?.staff[person.id] ? previous?.values : undefined, meetingCare: pending?.staff[person.id]?.care,
     });
   }
-  return { firm, personal };
+  return { firm, personal, credits };
 }
 
 export function eventRows(owner: string, items: Sticker[]) {

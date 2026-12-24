@@ -8,10 +8,12 @@ export const HISTORY_START = "2026-01-01";
 export const FIRST_REPORTING_WEEK = "2026-01-05";
 export const SIGNING_GOAL = 5;
 
-export type TrophyViewId = "home" | "team" | "points" | "admin";
+export type TrophyViewId = "home" | "team" | "bank" | "store" | "points" | "admin";
 export const TROPHY_NAV: Array<{ id: TrophyViewId; label: string; adminOnly?: boolean }> = [
   { id: "home", label: "My Trophies" },
   { id: "team", label: "Firm Trophies" },
+  { id: "bank", label: "My Points" },
+  { id: "store", label: "Points Store" },
   { id: "points", label: "How points work" },
   { id: "admin", label: "Admin Awards", adminOnly: true },
 ];
@@ -39,6 +41,8 @@ export function hasTrophyShelves(view: TrophyViewId) {
 // Existing bookmarks render the shared collection in place.
 export function trophyDestination(path: string): { view: TrophyViewId; filter?: Filter; anchor?: string } {
   switch (path) {
+    case "/trophy/bank": return { view: "bank" };
+    case "/trophy/store": return { view: "store" };
     case "/trophy/admin": return { view: "admin" };
     case "/trophy/points": return { view: "points" };
     case "/trophy/team": return { view: "team" };
@@ -90,6 +94,7 @@ const service: Role[] = [...score, "legal_assistant", "intake"];
 const para: Role[] = ["paralegal"];
 const atty: Role[] = ["attorney"];
 const assistant: Role[] = ["legal_assistant", "intake"];
+const disbursementAssistant: Role[] = ["legal_assistant"];
 const firm: Scope[] = ["firm"];
 
 function streak(roles: Scope[], metric: Metric, target: number | "goal", title = String(METRICS[metric])): Definition {
@@ -168,6 +173,11 @@ export const CATALOG: Definition[] = [
   title("legal_assistant", "calls", "calls", "Calls champion"),
   title("legal_assistant", "texts", "texts", "Texts champion"),
 
+  // A designated assistant has a personal record, separate from the attorney competition.
+  streak(disbursementAssistant, "disbursement", 1),
+  record(disbursementAssistant, "disbursement"),
+  award(disbursementAssistant, "disbursement", [5, 10]),
+
   record(assistant, "signed", "intake"),
   award(assistant, "signed", [10], "Exceptional signing week", "week"),
   award(assistant, "signed", [20, 30]),
@@ -198,10 +208,14 @@ export function supportsPhones(roles: readonly string[]) {
   return roles.includes("intake") || roles.includes("legal_assistant");
 }
 
-export function definitionsFor(roles: Scope[], creditedSigner = false) {
+export function isAssistantDisbursement(def: Definition) {
+  return def.metric === "disbursement" && def.roles.includes("legal_assistant");
+}
+
+export function definitionsFor(roles: Scope[], creditedSigner = false, handlesDisbursements = false) {
   // Intake Manager credits the saved handler, independent of their login role.
   return CATALOG.filter((def) =>
-    def.roles.some((role) => roles.includes(role)) ||
+    (def.roles.some((role) => roles.includes(role)) && (!isAssistantDisbursement(def) || handlesDisbursements)) ||
     (creditedSigner && !roles.includes("firm") && def.metric === "signed" && !def.roles.includes("firm"))
   );
 }

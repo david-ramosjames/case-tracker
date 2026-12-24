@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PerformanceDeliverable, PerformanceTarget } from "@/lib/performance/types";
 import { countSignedInMonth } from "@/lib/performance/overview-data";
-import { configuredGoal, eligibilityFor, scoreWeeks } from "./score-data";
+import { rowToDeliverable } from "@/lib/performance/deliverables";
+import { computeFirmWeekActuals } from "@/lib/performance/team-rollup";
+import { COMPLETION_FIELDS, configuredGoal, eligibilityFor, scoreWeeks } from "./score-data";
 import { decodeReview, encodeReview, reviewCount } from "./reviews";
 import { pages } from "./paging";
 import { signedCredits } from "./intake-facts";
-import { trophyPeopleFromUsers } from "./staff";
+import { disbursementAssistantId, trophyPeopleFromUsers, type StaffContact } from "./staff";
 import type { CaseRecord } from "@/lib/types";
 
 const goal: PerformanceTarget = {
@@ -15,6 +17,35 @@ const goal: PerformanceTarget = {
 };
 
 describe("Trophy Room sources", () => {
+  it("matches the designated assistant by unique work email and legal assistant role only", () => {
+    const assistant = { id: "a", name: "Gomez", role: "legal_assistant", email: " Ana@RamosJames.com " };
+    const namesake = { ...assistant, id: "b", name: "Ana Gomez", email: "other@example.test" };
+    const find = (users: StaffContact[], start = "2026-12-21") =>
+      disbursementAssistantId(users, trophyPeopleFromUsers(users), start);
+    assert.equal(find([namesake, assistant]), "a");
+    assert.equal(find([assistant], "2026-12-14"), undefined);
+    assert.equal(find([assistant], "2027-01-04"), "a");
+    assert.equal(find([namesake]), undefined);
+    assert.equal(find([assistant, { ...assistant, id: "duplicate" }]), undefined);
+    assert.equal(find([{ ...assistant, role: "intake" }]), undefined);
+    assert.equal(find([{ ...assistant, active: false }]), undefined);
+    assert.equal(find([{ ...assistant, roles: ["legal_assistant", "attorney"] }]), undefined);
+  });
+
+  it("counts a weighted sheet disbursement once even when its task is also done", () => {
+    const record = { shared: { id: "covered", clientName: "Example" }, attorney: { name: "Attorney" }, tracker: { result: {},
+      disbursements: [{ disburseDate: "2026-12-22", weight: 0.5 }] } } as CaseRecord;
+    const selected = new Set(COMPLETION_FIELDS.split(","));
+    const task = (case_id: string) => {
+      const row = { id: case_id, case_id, deliverable_type: "disbursement", workflow_status: "done",
+        completed_at: "2026-12-22T18:00:00Z", client_name_snapshot: "Example" };
+      return rowToDeliverable(Object.fromEntries(Object.entries(row).filter(([key]) => selected.has(key))));
+    };
+    const results = computeFirmWeekActuals({ weekStart: "2026-12-21", records: [record],
+      deliverables: [task("covered"), task("task-only")] });
+    assert.equal(results.disbursement, 1.5);
+  });
+
   it("excludes weeks outside Case Tracker employment dates and keeps partial weeks", () => {
     const eligible = eligibilityFor([{
       contactId: "p", employmentStartDate: "2026-01-08", employmentEndDate: "2026-01-14", updatedAt: "",

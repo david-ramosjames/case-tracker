@@ -15,7 +15,7 @@ import { dailyQuoReports, listFiveStarReviewsSince, listHygieneSnapshotsSince, l
 import { reviewCount } from "./reviews";
 import { scoreData } from "./score-data";
 import { advanceFrame, type Frame } from "./snapshots";
-import { trophyPeopleFromUsers, trophyStaff } from "./staff";
+import { disbursementAssistantId, trophyPeopleFromUsers, trophyStaff } from "./staff";
 import { reportingStart, type Week } from "./wall";
 
 function fees(records: CaseRecord[], start: string, end: string) {
@@ -92,6 +92,7 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
     missingDays: [] as string[], missingCoverage: [] as string[], invalidPhoneDays: [] as string[],
   };
   for (const start of weeks) {
+    const disbursementAssistant = disbursementAssistantId(directory, people, start);
     const current = start === clock.current;
     const historic = start < clock.prior;
     const end = current ? clock.today : weekEndFromStart(start);
@@ -144,6 +145,7 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
       const leads = signings.credits.filter((c) => c.contact === id && c.week === start).map((c) => c.lead);
       const week: Week = {
         start, eligible: eligible(id, start),
+        ...(id === disbursementAssistant ? { handlesDisbursements: true } : {}),
         goals: { ...card?.targets, signed: SIGNING_GOAL },
         attorney: second && scoreValues(second),
         offDuty: activity?.offDuty, noClients: care?.assigned === 0,
