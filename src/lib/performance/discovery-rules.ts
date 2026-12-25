@@ -1,18 +1,37 @@
-/** Discovery Responses credit excludes disclosures and discovery requests. */
-const RESPONSE_WORK_RE =
-  /\b(respons(?:e|es)|rogs?|rfps?|interrogator(?:y|ies)|requests?\s+for\s+(?:production|admission)|ch\.?\s*18|chapter\s*18|affidavits?)\b/i;
+import type { StageSuggestion } from "@/lib/types";
+
+// Pulse uses IDs for initial disclosures. Bates ranges, attachments and the
+// generic "Discovery responses" category are not proof that answers were served.
+const DISCLOSURE = /\b(?:disclosures?|discls?|ids|(?:initial|required|amended|supp(?:lemental)?)\.?\s+disc)\b/i;
+const RESPONSE = /\b(?:resp(?:s|onses?)?|answers?|answered)\b/i;
+
+function hasResponseWork(text: string) {
+  const work = text
+    .replace(/\b(?:resp(?:s|onses?)?|answers?)\s+to\s+(?:(?:a|the|requests?|for|initial|supplemental|amended)\s+)*(?:disclosures?|ids)\b/gi, "")
+    .replace(/\b(?:awaiting|pending|waiting for|no|without|drafting|working on)\s+(?:a\s+)?(?:disc(?:overy)?\s+)?responses?\b/gi, "")
+    .replace(/\bresponses?\s+(?:are\s+)?(?:pending|due|from|not yet|still)\b/gi, "");
+  return RESPONSE.test(work);
+}
 
 export function isExcludedDiscoveryWork(text: string | null | undefined): boolean {
   const hay = (text ?? "").replace(/[’‘]/g, "'");
-  if (!hay.trim()) return false;
-  const describesResponses = RESPONSE_WORK_RE.test(hay);
-  if (/\bdiscovery\s+requests?\b/i.test(hay) && !/\brespons(?:e|es)\b/i.test(hay)) return true;
-  if (/\b(reqs?|requests?)\b/i.test(hay) && !/\b(resps?|responses?)\b/i.test(hay)) return true;
-  if (/\b(initial|amended|supplemental)\s+disclosures?\b/i.test(hay) && !describesResponses) {
-    return true;
+  if (DISCLOSURE.test(hay)) return !hasResponseWork(hay);
+  return /\b(?:reqs?|requests?)\b/i.test(hay) && !RESPONSE.test(hay);
+}
+
+// Use the actual excerpt for mixed messages. A recap may contain only an
+// unrelated snippet, with the disclosure identified in its reason or label.
+export function isExcludedDiscoverySignal(
+  signal: Pick<StageSuggestion, "metadata"> & { excerpt?: string | null },
+): boolean {
+  const m = signal.metadata;
+  if (m?.performance_deliverable !== "discovery_responses") return false;
+  const excerpt = signal.excerpt?.trim() || "";
+  const context = [m.pulse_label, m.reason].filter(v => typeof v === "string").join(" ");
+  if (DISCLOSURE.test(context) || DISCLOSURE.test(excerpt)) {
+    return !hasResponseWork(excerpt || String(m.reason ?? ""));
   }
-  if (/\bdisclosures?\b/i.test(hay) && !describesResponses) return true;
-  return false;
+  return isExcludedDiscoveryWork(excerpt || context);
 }
 
 export function isExcludedDiscoveryCredit(item: {
@@ -22,7 +41,8 @@ export function isExcludedDiscoveryCredit(item: {
   identityLabel?: string | null;
 }): boolean {
   if (item.deliverableType !== "discovery_responses") return false;
-  return isExcludedDiscoveryWork(
-    [item.notes, item.documentLabel, item.identityLabel].filter(Boolean).join(" "),
-  );
+  // A default title must not override a specific disclosure note.
+  const evidence = [item.notes, item.documentLabel, item.identityLabel]
+    .filter(value => value && !/^(?:doc:)?discovery[ _-]+responses?$/i.test(value.trim()));
+  return isExcludedDiscoveryWork(evidence.join(" "));
 }

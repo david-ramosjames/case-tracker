@@ -1,3 +1,4 @@
+import { isExcludedDiscoverySignal } from "@/lib/performance/discovery-rules";
 import { cleanCaseNumber } from "@/lib/csv/parse";
 import { creditPerformanceFromStageSuggestion } from "@/lib/performance/credit-from-suggestion";
 import { normalizePulseChannelRef } from "@/lib/slack/pulse";
@@ -218,6 +219,9 @@ export async function applyConfirmedStage(
       throw new Error("Refresh the case. Activity credits belong in Weekly goal progress.");
     if (isPulseStageRegression(record.tracker.caseStage, stage))
       throw new Error("The case has already advanced. Refresh before confirming.");
+  }
+  if (isExcludedDiscoverySignal(suggestion)) {
+    throw new Error("Disclosures and discovery requests do not count as discovery responses.");
   }
   const isDiscoveryCredit = suggestion.metadata?.performance_deliverable === "discovery_responses";
 

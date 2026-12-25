@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseDailyPulseMessage } from "@/lib/slack/pulse";
-import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
 import { detectPulseSignal, parsePulseStageLabel } from "@/lib/stage-triggers";
 
 describe("detectPulseSignal discovery", () => {
@@ -63,7 +62,7 @@ https://ramosjames.slack.com/archives/C123/p1
     assert.match(items[0]?.excerpt || items[0]?.reason || "", /ROGS/i);
   });
 
-  it("parses Litigation · Disclosure — completed as a discovery note, not Lit", () => {
+  it("does not fan out disclosure recaps as discovery prompts or stage changes", () => {
     const items = parseDailyPulseMessage(`Pulse — potential case status changes (disclosure catch-up)
 Completed / filed-sent-signed-served
 #angelcorona-3rd-1437 → Litigation · Disclosure — completed (high confidence) (e-served)
@@ -73,19 +72,17 @@ https://ramosjames.slack.com/archives/C123/p3
 "p's initial disclosures eserved"
 https://ramosjames.slack.com/archives/C123/p4
 `);
-    assert.equal(items.length, 2);
-    for (const item of items) {
-      assert.equal(item.pulseSignal, "discovery_responses");
-      assert.equal(item.suggestedStage, null);
-      assert.equal(
-        classifyStageSuggestionTiming({
-          excerpt: item.excerpt,
-          metadata: { pulse_label: item.pulseLabel, reason: item.reason },
-          confidence: item.confidence,
-        }),
-        "completed",
-      );
-    }
+    assert.deepEqual(items, []);
+  });
+
+  it("keeps actual responses alongside disclosures and skips generic labels on disclosure-only excerpts", () => {
+    const items = parseDailyPulseMessage(`Pulse — Potential case status changes
+#one-100 → Discovery responses — completed (High confidence)
+"Served P's IDs"
+#two-200 → Litigation · Disclosure — completed (High confidence)
+"Served initial disclosures and discovery responses"
+`);
+    assert.deepEqual(items.map(i => i.excerpt), ["Served initial disclosures and discovery responses"]);
   });
 
   it("still parses Demand completed lines for stage + performance", () => {

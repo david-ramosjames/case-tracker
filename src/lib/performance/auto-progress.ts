@@ -1,3 +1,4 @@
+import { isExcludedDiscoveryCredit } from "@/lib/performance/discovery-rules";
 import { getDocketFlowCaseUrl } from "@/lib/docketflow/links";
 import {
   releasedHoldDocketEventIds,
@@ -632,7 +633,7 @@ export function buildAutoProgress(input: {
   holdReleaseDayByEventId?: Record<string, string> | null;
 }): { candidates: AutoProgressCandidate[]; autoCompletes: AutoCompleteAction[] } {
   const signalSince = asYmdPrefix(input.signalSince) || input.weekStart;
-  const open = openPlannedItems(input.deliverables);
+  const open = openPlannedItems(input.deliverables).filter(d => !isExcludedDiscoveryCredit(d));
   const releasedHoldIds = releasedHoldDocketEventIds(
     input.deliverables,
     Object.values(input.eventsByCaseId).flat(),

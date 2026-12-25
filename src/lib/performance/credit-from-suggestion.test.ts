@@ -24,6 +24,13 @@ describe("performanceTypeFromStageSuggestion", () => {
     );
   });
 
+  it("rejects old disclosure confirmations without falling back to lawsuit credit", () => {
+    const metadata = { performance_deliverable: "discovery_responses", pulse_label: "Discovery responses" };
+    for (const excerpt of ["Served disclosures", "Served P's IDs", "Served supplemental disclosures"]) {
+      assert.equal(performanceTypeFromStageSuggestion({ suggestedStage: "Lit", metadata, excerpt }), null);
+    }
+  });
+
   it("treats a later disclosure confirm as already counted by the planned disclosures row", () => {
     assert.equal(
       discoveryCreditCoversSignal(
