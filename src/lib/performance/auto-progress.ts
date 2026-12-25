@@ -5,7 +5,7 @@ import {
   titleLooksLikeHold,
   titleLooksLikePretrial,
 } from "@/lib/performance/hold-events";
-import { docketDismissalAliases } from "@/lib/performance/progress-dismissals";
+import { docketDismissalAliases } from "@/lib/performance/docket-dismissal-aliases";
 import { asYmdPrefix, weekEndFromStart, weekStartMondayCt } from "@/lib/performance/weeks";
 import {
   type PerformanceCommitment,
