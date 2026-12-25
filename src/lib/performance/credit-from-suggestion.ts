@@ -1,3 +1,4 @@
+import { isExcludedDiscoveryCredit, isExcludedDiscoverySignal } from "@/lib/performance/discovery-rules";
 import { createPerformanceClient } from "@/lib/performance/db";
 import {
   completeDeliverable,
@@ -15,9 +16,9 @@ import { type CaseRecord, type StageSuggestion } from "@/lib/types";
 
 /** Which weekly-goal type a confirmed Slack/pulse suggestion should credit, if any. */
 export function performanceTypeFromStageSuggestion(
-  suggestion: Pick<StageSuggestion, "suggestedStage" | "metadata">,
+  suggestion: Pick<StageSuggestion, "suggestedStage" | "metadata"> & { excerpt?: string },
 ): PerformanceDeliverableType | null {
-  if (suggestion.metadata?.stage_only) return null;
+  if (suggestion.metadata?.stage_only || isExcludedDiscoverySignal(suggestion)) return null;
   const hint = suggestion.metadata?.performance_deliverable;
   if (hint === "discovery_responses") return "discovery_responses";
   if (suggestion.suggestedStage === "Dmd") return "demand_sent";
@@ -181,6 +182,7 @@ export async function creditPerformanceFromStageSuggestion(input: {
     open.find(
       (d) =>
         d.deliverableType === deliverableType &&
+        !isExcludedDiscoveryCredit(d) &&
         ((d.caseId && d.caseId === caseId) ||
           d.caseNumber.toLowerCase() === caseNumber.toLowerCase()),
     ) ?? null;

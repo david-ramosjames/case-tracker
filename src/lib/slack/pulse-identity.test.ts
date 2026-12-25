@@ -53,9 +53,15 @@ test("a confirmed or dismissed discovery stays off the board", () => {
 test("distinct replies in one thread, separate discovery tasks and manual work survive", () => {
   const a = signal("a", true, true, url + "?thread_ts=1");
   const b = signal("b", false, true, url + "0?thread_ts=1");
-  const c = { ...signal("c", true, true), excerpt: "Initial disclosures served" };
+  const c = { ...signal("c", true, true), excerpt: "Supplemental responses to interrogatories served" };
   const manual = { ...signal("d", false, true), source: "manual" as const };
   assert.equal(currentSignals([a,b,c,manual]).length, 4);
+});
+
+test("disclosure recap cannot displace real responses from the same Slack post", () => {
+  const live = signal("a", true, true);
+  const recap = { ...signal("b", false, true), excerpt: "Disclosures served", confirmedAt: live.detectedAt };
+  assert.deepEqual(currentSignals([recap, live]), [live]);
 });
 
 test("a missing permalink uses the Chicago work day and normalized evidence", () => {

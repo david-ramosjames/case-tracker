@@ -1,3 +1,4 @@
+import { isExcludedDiscoverySignal } from "@/lib/performance/discovery-rules";
 import { pulseSuggestions } from "@/lib/slack/pulse-identity";
 import type { StageSuggestion } from "@/lib/types";
 import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
@@ -14,7 +15,8 @@ export function activityOnly(s: StageSuggestion) {
 // A later completed action supersedes a live draft without overwriting the
 // draft, its Slack thread or any staff decision. Corrections restore the draft.
 export function currentSignals(signals: StageSuggestion[]) {
-  const unique = pulseSuggestions(signals);
+  // Filter before deduplication so a disclosure cannot hide a valid response on the same post.
+  const unique = pulseSuggestions(signals.filter(s => !isExcludedDiscoverySignal(s)));
   return unique.filter(s => {
     if ((!s.metadata?.pulse_event && !s.metadata?.recap_key) || s.metadata.performance_deliverable === "discovery_responses" ||
         classifyStageSuggestionTiming(s) !== "upcoming") return true;

@@ -1,10 +1,11 @@
+import { isExcludedDiscoveryCredit } from "@/lib/performance/discovery-rules";
 import { getDocketFlowCaseUrl } from "@/lib/docketflow/links";
 import {
   releasedHoldDocketEventIds,
   titleLooksLikeHold,
   titleLooksLikePretrial,
 } from "@/lib/performance/hold-events";
-import { docketDismissalAliases } from "@/lib/performance/progress-dismissals";
+import { docketDismissalAliases } from "@/lib/performance/docket-dismissal-aliases";
 import { asYmdPrefix, weekEndFromStart, weekStartMondayCt } from "@/lib/performance/weeks";
 import {
   type PerformanceCommitment,
@@ -632,7 +633,7 @@ export function buildAutoProgress(input: {
   holdReleaseDayByEventId?: Record<string, string> | null;
 }): { candidates: AutoProgressCandidate[]; autoCompletes: AutoCompleteAction[] } {
   const signalSince = asYmdPrefix(input.signalSince) || input.weekStart;
-  const open = openPlannedItems(input.deliverables);
+  const open = openPlannedItems(input.deliverables).filter(d => !isExcludedDiscoveryCredit(d));
   const releasedHoldIds = releasedHoldDocketEventIds(
     input.deliverables,
     Object.values(input.eventsByCaseId).flat(),

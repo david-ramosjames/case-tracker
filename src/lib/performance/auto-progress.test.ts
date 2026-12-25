@@ -1721,12 +1721,31 @@ describe("live case work", () => {
   const base = { id: "live", detectedAt: "2026-12-15T01:00:00Z", suggestedStage: "Lit" };
   const meta = { pulse_event: "source", timing: "completed", signal_day: "2026-12-14" };
   it("offers only discovery credit, on the Chicago work day, and waits for confirmation", () => {
-    const signal = { ...base, excerpt: "Disclosures eserved", metadata: { ...meta, performance_deliverable: "discovery_responses" } };
+    const signal = { ...base, excerpt: "Discovery responses eserved", metadata: { ...meta, performance_deliverable: "discovery_responses" } };
     const { candidates, autoCompletes } = run([signal]);
     assert.equal(autoCompletes.length, 0);
     assert.deepEqual(candidates.map(c => [c.kind, c.requiresVerification, c.signalDate]), [["discovery_responses", true, "2026-12-14"]]);
     assert.equal(run([{ ...signal, confirmedAt: base.detectedAt }]).candidates.length, 0);
   });
+  it("hides disclosure prompts from both sources even with generic response metadata", () => {
+    const signals = [
+      "Served P's Initial Disclosures + RJL000001-RJL000014 to OC",
+      "Served disclosures",
+      "Served P's IDs + RJL000001-RJL000005",
+      "served p's, disclosures eserved",
+      "disclosures",
+      "Added an estimate and affidavit to the packet",
+    ].map((excerpt, i) => ({
+      ...base, id: String(i), source: "pulse", excerpt,
+      metadata: { performance_deliverable: "discovery_responses",
+        ...(i < 3 ? { ...meta, pulse_label: "Discovery responses" }
+          : { recap_key: String(i), pulse_label: "Litigation · Disclosure", reason: "disclosures" }) },
+    }));
+    assert.deepEqual(run(signals), { candidates: [], autoCompletes: [] });
+    const mixed = { ...signals[0], id: "mixed", excerpt: "Served disclosures and responses to interrogatories" };
+    assert.deepEqual(run([...signals, mixed]).candidates.map(c => c.kind), ["discovery_responses"]);
+  });
+
   it("never credits service as a filing or a draft as completed", () => {
     const draft = { ...base, id: "draft", excerpt: "Sent draft petition for review", metadata: { ...meta, timing: "upcoming" } };
     const { candidates } = run([draft, { ...base, excerpt: "Citation issued", metadata: { ...meta, stage_only: true } }]);
