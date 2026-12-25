@@ -421,6 +421,7 @@ export function MyWorkView({
   } | null>(null);
   const [coverOthers, setCoverOthers] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [expandedNoteIds, setExpandedNoteIds] = useState<Set<string>>(() => new Set());
   const [draftNotes, setDraftNotes] = useState("");
   const [draftExpectedDate, setDraftExpectedDate] = useState("");
   const [draftCategory, setDraftCategory] = useState<
@@ -1520,6 +1521,9 @@ export function MyWorkView({
                 !isSyntheticBoardDeliverable(d.id) &&
                 (d.workflowStatus === "backlog" || d.workflowStatus === "committed");
               const isEditing = editingId === d.id;
+              const notesExpanded = expandedNoteIds.has(d.id);
+              const noteText = d.notes?.trim() ?? "";
+              const noteNeedsExpand = noteText.length > 42 || noteText.includes("\n");
               const isTrialSet = isTrialScheduledDeliverable(d);
               const category = boardCategoryLabel(d);
               const typeText = boardTypeLabel(d);
@@ -1835,19 +1839,51 @@ export function MyWorkView({
                           }
                         }}
                       />
-                    ) : canAct ? (
-                      <button
-                        type="button"
-                        className="block w-full truncate rounded px-1 py-0.5 text-left text-xs leading-snug hover:bg-slate-50"
-                        title={d.notes ? `${d.notes} (click to edit)` : "Click to add notes"}
-                        onClick={() => startEditRow(d)}
-                      >
-                        {d.notes ?? <span className="text-muted-foreground">Add notes…</span>}
-                      </button>
                     ) : (
-                      <span className="block truncate text-xs leading-snug" title={d.notes ?? undefined}>
-                        {d.notes ?? "—"}
-                      </span>
+                      <div className="flex min-w-0 items-start gap-1">
+                        {canAct ? (
+                          <button
+                            type="button"
+                            className={cn(
+                              "min-w-0 flex-1 rounded px-1 py-0.5 text-left text-xs leading-snug hover:bg-slate-50",
+                              notesExpanded ? "whitespace-pre-wrap break-words" : "truncate",
+                            )}
+                            title={d.notes ? `${d.notes} (click to edit)` : "Click to add notes"}
+                            onClick={() => startEditRow(d)}
+                          >
+                            {d.notes ?? <span className="text-muted-foreground">Add notes…</span>}
+                          </button>
+                        ) : (
+                          <span
+                            className={cn(
+                              "min-w-0 flex-1 text-xs leading-snug",
+                              notesExpanded ? "whitespace-pre-wrap break-words" : "block truncate",
+                            )}
+                            title={notesExpanded ? undefined : (d.notes ?? undefined)}
+                          >
+                            {d.notes ?? "—"}
+                          </span>
+                        )}
+                        {noteNeedsExpand ? (
+                          <button
+                            type="button"
+                            className="mt-0.5 shrink-0 rounded px-1 py-0.5 text-[10px] font-medium text-pink-700 hover:bg-pink-50"
+                            aria-expanded={notesExpanded}
+                            aria-label={notesExpanded ? "Collapse note" : "Expand note"}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setExpandedNoteIds((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(d.id)) next.delete(d.id);
+                                else next.add(d.id);
+                                return next;
+                              });
+                            }}
+                          >
+                            {notesExpanded ? "Collapse" : "Expand"}
+                          </button>
+                        ) : null}
+                      </div>
                     )}
                   </TableCell>
                   <TableCell>

@@ -93,7 +93,7 @@ export function AdminFaqView() {
             "Treatment — auto-promoted 10+ days after date signed.",
             "Settled — auto when a settlement date appears on the disbursing sheet.",
             "Disbursed — not a stage; result fields (disburse date, fees) update from the sheet. Case stays Settled.",
-            "Demand, Lit, Disengaged, Terminated, Referred — suggested from #daily-pulse; attorney confirms in the case Slack channel (✅ or thread reply).",
+            "Demand, Lit, Disengaged, Referred — suggested from #daily-pulse; attorney confirms in the case Slack channel (✅ or thread reply). Client termination is a Disengaged reason, not a stage.",
           ]}
         />
       </FaqSection>

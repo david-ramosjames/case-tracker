@@ -94,8 +94,7 @@ export function parsePulseStageLabel(raw: string): CaseStage | null {
   // even when Pulse prefixes them with "Litigation · Disclosure — completed".
   if (detectPulseSignal(raw) === "discovery_responses") return null;
   if (/\bdisclosures?\b/.test(normalized) || /\bdiscovery\s+requests?\b/.test(normalized)) return null;
-  if (normalized.includes("disengaged")) return "Disengaged";
-  if (normalized.includes("terminated")) return "Terminated";
+  if (normalized.includes("disengaged") || normalized.includes("terminated")) return "Disengaged";
   if (normalized.includes("referred")) return "Referred";
   if (detectPulseSignal(raw) === "disbursed" || normalized.includes("settled") || normalized.includes("settlement")) {
     return "Settled";

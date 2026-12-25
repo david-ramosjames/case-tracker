@@ -1,5 +1,10 @@
 import { getDocketFlowCaseUrl } from "@/lib/docketflow/links";
-import { titleLooksLikeHold, titleLooksLikePretrial } from "@/lib/performance/hold-events";
+import {
+  releasedHoldDocketEventIds,
+  titleLooksLikeHold,
+  titleLooksLikePretrial,
+} from "@/lib/performance/hold-events";
+import { docketDismissalAliases } from "@/lib/performance/progress-dismissals";
 import { asYmdPrefix, weekEndFromStart, weekStartMondayCt } from "@/lib/performance/weeks";
 import {
   type PerformanceCommitment,
@@ -628,7 +633,22 @@ export function buildAutoProgress(input: {
 }): { candidates: AutoProgressCandidate[]; autoCompletes: AutoCompleteAction[] } {
   const signalSince = asYmdPrefix(input.signalSince) || input.weekStart;
   const open = openPlannedItems(input.deliverables);
-  const dismissedCandidateIds = input.dismissedCandidateIds ?? new Set<string>();
+  const releasedHoldIds = releasedHoldDocketEventIds(
+    input.deliverables,
+    Object.values(input.eventsByCaseId).flat(),
+  );
+  const dismissedCandidateIds = new Set(input.dismissedCandidateIds ?? []);
+  for (const id of releasedHoldIds) {
+    for (const alias of docketDismissalAliases(id)) dismissedCandidateIds.delete(alias);
+  }
+  const holdReleaseDayByEventId = { ...(input.holdReleaseDayByEventId ?? {}) };
+  for (const events of Object.values(input.eventsByCaseId)) {
+    for (const event of events) {
+      if (!releasedHoldIds.has(event.id) || holdReleaseDayByEventId[event.id]) continue;
+      const editedDay = asYmdPrefix(event.updatedAt);
+      if (editedDay) holdReleaseDayByEventId[event.id] = editedDay;
+    }
+  }
   const doneKeys = new Set(
     input.deliverables
       .filter((d) => d.workflowStatus === "done")
@@ -685,6 +705,7 @@ export function buildAutoProgress(input: {
       .map((d) => d.docketEventId as string),
   );
   for (const id of input.dismissedDocketEventIds ?? []) dismissedDocketIds.add(id);
+  for (const id of releasedHoldIds) dismissedDocketIds.delete(id);
 
   const candidates: AutoProgressCandidate[] = [];
   const autoCompletes: AutoCompleteAction[] = [];
@@ -928,16 +949,16 @@ export function buildAutoProgress(input: {
         // Scheduling credit requires DocketFlow created_at in the week (not event date).
         const event = groupEvents.find((e) => {
           const day =
-            input.holdReleaseDayByEventId?.[e.id] ||
-            groupEvents.map((member) => input.holdReleaseDayByEventId?.[member.id]).find(Boolean) ||
+            holdReleaseDayByEventId[e.id] ||
+            groupEvents.map((member) => holdReleaseDayByEventId[member.id]).find(Boolean) ||
             asYmdPrefix(e.createdAt) ||
             "";
           return Boolean(day) && inSignalWindow(day, input.weekStart, signalSince);
         });
         if (!event) continue;
         const createdDay =
-          input.holdReleaseDayByEventId?.[event.id] ||
-          groupEvents.map((member) => input.holdReleaseDayByEventId?.[member.id]).find(Boolean) ||
+          holdReleaseDayByEventId[event.id] ||
+          groupEvents.map((member) => holdReleaseDayByEventId[member.id]).find(Boolean) ||
           asYmdPrefix(event.createdAt) ||
           "";
         const hold = titleLooksLikeHold(event.title);

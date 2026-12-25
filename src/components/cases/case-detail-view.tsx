@@ -28,7 +28,7 @@ import {
   coerceReductionsStatus,
   REDUCTIONS_MANUAL_STATUS_OPTIONS,
   deriveCaseSizeFromMinimumValue,
-  CASE_STAGE_OPTIONS,
+  stageSelectOptions,
   caseTypeSelectOptions,
   CHECK_STATUS_OPTIONS,
   CLOSING_STATUS_OPTIONS,
@@ -1001,7 +1001,7 @@ export function CaseDetailView({
                     value={tracker.caseStage}
                     onChange={(event) => requestStageChange(event.target.value as TrackerEntry["caseStage"])}
                   >
-                    {CASE_STAGE_OPTIONS.map((stage) => (
+                    {stageSelectOptions(tracker.caseStage).map((stage) => (
                       <option key={stage} value={stage}>
                         {stage}
                       </option>
@@ -1322,7 +1322,7 @@ export function CaseDetailView({
                         value={tracker.caseStage}
                         onChange={(event) => requestStageChange(event.target.value as TrackerEntry["caseStage"])}
                       >
-                        {CASE_STAGE_OPTIONS.map((stage) => (
+                        {stageSelectOptions(tracker.caseStage).map((stage) => (
                           <option key={stage} value={stage}>
                             {stage}
                           </option>

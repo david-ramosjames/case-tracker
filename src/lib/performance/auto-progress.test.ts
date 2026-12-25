@@ -797,6 +797,74 @@ describe("auto-progress", () => {
     assert.equal(match?.completedAt, "2026-12-10T18:00:00.000Z");
   });
 
+  it("prompts again after a dismissed HOLD is edited into a real deposition", () => {
+    const event = {
+      ...paraLitEvent(
+        "ev-dreiss",
+        "Dr. Dreiss Deposition - RT",
+        "2027-02-05",
+        "2026-12-09T18:54:20.000Z",
+      ),
+      updatedAt: "2026-12-11T21:12:17.000Z",
+    };
+    const dismissedHold = deliverable({
+      id: "hold-dismiss",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "cancelled",
+      docketEventId: "ev-dreiss",
+      documentLabel: "HOLD - Dr. Dreiss Deposition - RT",
+      identityLabel: "HOLD - Dr. Dreiss Deposition - RT",
+      notes: "Dismissed early signal from weekly goal progress",
+      cancelReason: "Dismissed early signal from weekly goal progress",
+    });
+    const { candidates } = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-12-21",
+      signalSince: "2026-10-26",
+      records: [paraRecord],
+      deliverables: [dismissedHold],
+      commitments: [],
+      eventsByCaseId: { c1: [event] },
+      dismissedCandidateIds: new Set(["lit-scheduled:ev-dreiss"]),
+      dismissedDocketEventIds: new Set(["ev-dreiss"]),
+    });
+    const row = candidates.find((c) => c.docketEventId === "ev-dreiss");
+    assert.ok(row);
+    assert.equal(isConfirmableAutoProgress(row!), true);
+    assert.equal(row?.signalDate, "2026-12-11");
+  });
+
+  it("keeps a dismissed real deposition hidden after a later title edit", () => {
+    const event = paraLitEvent(
+      "ev-real",
+      "Dr. Dreiss Deposition - RT",
+      "2027-02-05",
+      "2026-12-09T18:54:20.000Z",
+    );
+    const dismissed = deliverable({
+      id: "real-dismiss",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "cancelled",
+      docketEventId: "ev-real",
+      documentLabel: "Dr. Dreiss Deposition - RT",
+      identityLabel: "Dr. Dreiss Deposition - RT",
+      cancelReason: "Dismissed from weekly goal progress — not completed",
+    });
+    const { candidates } = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-12-07",
+      signalSince: "2026-12-07",
+      records: [paraRecord],
+      deliverables: [dismissed],
+      commitments: [],
+      eventsByCaseId: { c1: [event] },
+      dismissedDocketEventIds: new Set(["ev-real"]),
+    });
+    assert.equal(candidates.filter((c) => c.docketEventId === "ev-real").length, 0);
+  });
+
   it("shows HOLD DF rows as one non-confirmable early signal", () => {
     const created = "2026-12-04T15:00:00.000Z";
     const events = [

@@ -810,7 +810,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
     name: "set_case_stage",
     title: "Set case stage",
     description:
-      "Move a case to a new stage (Onboarding, Treatment, Demand, Litigation, Settled, Disengaged, Referred, Terminated). Confirm with the user first; closing stages remove the case from the active pipeline. Disengaged also requires disengagement_reason and written_notice_sent=true (notice must already have been sent, not merely drafted).",
+      "Move a case to a new stage (Onboarding, Treatment, Demand, Litigation, Settled, Disengaged, Referred). Confirm with the user first; closing stages remove the case from the active pipeline. Client termination is a Disengaged reason (Client Termination), not a stage. Disengaged also requires disengagement_reason and written_notice_sent=true (notice must already have been sent, not merely drafted).",
     inputSchema: {
       type: "object",
       properties: {
