@@ -1,3 +1,4 @@
+import { isExcludedDiscoverySignal } from "@/lib/performance/discovery-rules";
 import { cleanCaseNumber } from "@/lib/csv/parse";
 import { detectPulseSignal, parsePulseStageLabel, type PulseSignal } from "@/lib/stage-triggers";
 import { type CaseStage, type ConfidenceLevel } from "@/lib/types";
@@ -242,7 +243,10 @@ export function parseDailyPulseMessage(text: string, includeMarkdown = true): Pa
       prefix + "#" + channel + " " + arrow + tail.replace(/\*/g, "").replace(/_\((.*?)\)_/g, "($1)"))
     .replace(/^([ \t]*)_(["“].*["”])_(?=\s*(?:—|–|-|$))/gm, "$1$2") : raw;
   const lines = normalizedText.split(/\r?\n/);
-  const items = extractPulseItemsFromLines(lines);
+  const items = extractPulseItemsFromLines(lines).filter(item => !isExcludedDiscoverySignal({
+    excerpt: item.excerpt,
+    metadata: { performance_deliverable: item.pulseSignal, pulse_label: item.pulseLabel, reason: item.reason },
+  }));
   if (items.length > 0) {
     // Prefer a linked copy over an identical unlinked block.
     const signature = (i: ParsedPulseItem) => JSON.stringify([i.channelRef, i.pulseLabel, i.excerpt]);

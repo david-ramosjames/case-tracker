@@ -1,3 +1,4 @@
+import { docketDismissalAliases } from "./docket-dismissal-aliases";
 import { createPerformanceClient } from "@/lib/performance/db";
 import { type PerformanceDeliverableType } from "@/lib/performance/types";
 
@@ -22,18 +23,7 @@ export type ProgressDismissalSets = {
   docketDismissedAt: Map<string, string>;
 };
 
-/** Extra candidate ids that should also stay hidden for a docket-backed dismiss. */
-export function docketDismissalAliases(docketEventId: string | null | undefined): string[] {
-  const id = docketEventId?.trim();
-  if (!id) return [];
-  return [
-    `docket:${id}`,
-    `lit-scheduled:${id}`,
-    `lit-completed:${id}`,
-    `aso-scheduled:${id}`,
-    `aso-completed:${id}`,
-  ];
-}
+export { docketDismissalAliases };
 
 export async function listProgressDismissalsForPerson(personId: string): Promise<ProgressDismissalSets> {
   const client = await createPerformanceClient();

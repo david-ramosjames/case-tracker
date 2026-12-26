@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { deliverableLooksLikeHold, titleLooksLikeHold } from "./hold-events";
+import {
+  deliverableLooksLikeHold,
+  releasedHoldDocketEventIds,
+  titleLooksLikeHold,
+} from "./hold-events";
 
 describe("hold detection", () => {
   it("flags DocketFlow HOLD placeholders", () => {
@@ -17,5 +21,32 @@ describe("hold detection", () => {
       }),
       false,
     );
+  });
+  it("reopens a dismissed HOLD after the calendar title drops HOLD", () => {
+    const released = releasedHoldDocketEventIds(
+      [
+        {
+          workflowStatus: "cancelled",
+          docketEventId: "ev-hold",
+          documentLabel: "HOLD - Dr. Dreiss Deposition - RT",
+          identityLabel: "HOLD - Dr. Dreiss Deposition - RT",
+        },
+      ],
+      [{ id: "ev-hold", title: "Dr. Dreiss Deposition - RT" }],
+    );
+    assert.equal(released.has("ev-hold"), true);
+  });
+  it("keeps a HOLD dismissal while the title is still a HOLD", () => {
+    const released = releasedHoldDocketEventIds(
+      [
+        {
+          workflowStatus: "cancelled",
+          docketEventId: "ev-hold",
+          documentLabel: "HOLD - Dr. Dreiss Deposition - RT",
+        },
+      ],
+      [{ id: "ev-hold", title: "HOLD - Dr. Dreiss Deposition - RT" }],
+    );
+    assert.equal(released.has("ev-hold"), false);
   });
 });

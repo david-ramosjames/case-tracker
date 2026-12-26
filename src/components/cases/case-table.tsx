@@ -23,6 +23,7 @@ import { deriveCaseStatusFromTracker } from "@/lib/case-status";
 import { hasContactRole } from "@/lib/contacts/roles";
 import {
   CASE_STAGE_OPTIONS,
+  stageSelectOptions,
   CASE_TYPE_OPTIONS,
   caseTypeSelectOptions,
   CASE_SIZE_OPTIONS,
@@ -75,11 +76,6 @@ type CaseTablePersistPatch = {
 const SAVED_INDICATOR_MS = 2500;
 
 type RowSaveStatus = "saving" | "saved";
-
-function stageSelectOptions(current: CaseStage) {
-  if (CASE_STAGE_OPTIONS.includes(current)) return CASE_STAGE_OPTIONS;
-  return [current, ...CASE_STAGE_OPTIONS];
-}
 
 function assertTrackerPatchApplied(tracker: TrackerEntry, patch: CaseTablePersistPatch) {
   const t = patch.tracker;

@@ -797,6 +797,74 @@ describe("auto-progress", () => {
     assert.equal(match?.completedAt, "2026-12-10T18:00:00.000Z");
   });
 
+  it("prompts again after a dismissed HOLD is edited into a real deposition", () => {
+    const event = {
+      ...paraLitEvent(
+        "ev-dreiss",
+        "Dr. Dreiss Deposition - RT",
+        "2027-02-05",
+        "2026-12-09T18:54:20.000Z",
+      ),
+      updatedAt: "2026-12-11T21:12:17.000Z",
+    };
+    const dismissedHold = deliverable({
+      id: "hold-dismiss",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "cancelled",
+      docketEventId: "ev-dreiss",
+      documentLabel: "HOLD - Dr. Dreiss Deposition - RT",
+      identityLabel: "HOLD - Dr. Dreiss Deposition - RT",
+      notes: "Dismissed early signal from weekly goal progress",
+      cancelReason: "Dismissed early signal from weekly goal progress",
+    });
+    const { candidates } = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-12-21",
+      signalSince: "2026-10-26",
+      records: [paraRecord],
+      deliverables: [dismissedHold],
+      commitments: [],
+      eventsByCaseId: { c1: [event] },
+      dismissedCandidateIds: new Set(["lit-scheduled:ev-dreiss"]),
+      dismissedDocketEventIds: new Set(["ev-dreiss"]),
+    });
+    const row = candidates.find((c) => c.docketEventId === "ev-dreiss");
+    assert.ok(row);
+    assert.equal(isConfirmableAutoProgress(row!), true);
+    assert.equal(row?.signalDate, "2026-12-11");
+  });
+
+  it("keeps a dismissed real deposition hidden after a later title edit", () => {
+    const event = paraLitEvent(
+      "ev-real",
+      "Dr. Dreiss Deposition - RT",
+      "2027-02-05",
+      "2026-12-09T18:54:20.000Z",
+    );
+    const dismissed = deliverable({
+      id: "real-dismiss",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "cancelled",
+      docketEventId: "ev-real",
+      documentLabel: "Dr. Dreiss Deposition - RT",
+      identityLabel: "Dr. Dreiss Deposition - RT",
+      cancelReason: "Dismissed from weekly goal progress — not completed",
+    });
+    const { candidates } = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-12-07",
+      signalSince: "2026-12-07",
+      records: [paraRecord],
+      deliverables: [dismissed],
+      commitments: [],
+      eventsByCaseId: { c1: [event] },
+      dismissedDocketEventIds: new Set(["ev-real"]),
+    });
+    assert.equal(candidates.filter((c) => c.docketEventId === "ev-real").length, 0);
+  });
+
   it("shows HOLD DF rows as one non-confirmable early signal", () => {
     const created = "2026-12-04T15:00:00.000Z";
     const events = [
@@ -1653,12 +1721,31 @@ describe("live case work", () => {
   const base = { id: "live", detectedAt: "2026-12-15T01:00:00Z", suggestedStage: "Lit" };
   const meta = { pulse_event: "source", timing: "completed", signal_day: "2026-12-14" };
   it("offers only discovery credit, on the Chicago work day, and waits for confirmation", () => {
-    const signal = { ...base, excerpt: "Disclosures eserved", metadata: { ...meta, performance_deliverable: "discovery_responses" } };
+    const signal = { ...base, excerpt: "Discovery responses eserved", metadata: { ...meta, performance_deliverable: "discovery_responses" } };
     const { candidates, autoCompletes } = run([signal]);
     assert.equal(autoCompletes.length, 0);
     assert.deepEqual(candidates.map(c => [c.kind, c.requiresVerification, c.signalDate]), [["discovery_responses", true, "2026-12-14"]]);
     assert.equal(run([{ ...signal, confirmedAt: base.detectedAt }]).candidates.length, 0);
   });
+  it("hides disclosure prompts from both sources even with generic response metadata", () => {
+    const signals = [
+      "Served P's Initial Disclosures + RJL000001-RJL000014 to OC",
+      "Served disclosures",
+      "Served P's IDs + RJL000001-RJL000005",
+      "served p's, disclosures eserved",
+      "disclosures",
+      "Added an estimate and affidavit to the packet",
+    ].map((excerpt, i) => ({
+      ...base, id: String(i), source: "pulse", excerpt,
+      metadata: { performance_deliverable: "discovery_responses",
+        ...(i < 3 ? { ...meta, pulse_label: "Discovery responses" }
+          : { recap_key: String(i), pulse_label: "Litigation · Disclosure", reason: "disclosures" }) },
+    }));
+    assert.deepEqual(run(signals), { candidates: [], autoCompletes: [] });
+    const mixed = { ...signals[0], id: "mixed", excerpt: "Served disclosures and responses to interrogatories" };
+    assert.deepEqual(run([...signals, mixed]).candidates.map(c => c.kind), ["discovery_responses"]);
+  });
+
   it("never credits service as a filing or a draft as completed", () => {
     const draft = { ...base, id: "draft", excerpt: "Sent draft petition for review", metadata: { ...meta, timing: "upcoming" } };
     const { candidates } = run([draft, { ...base, excerpt: "Citation issued", metadata: { ...meta, stage_only: true } }]);

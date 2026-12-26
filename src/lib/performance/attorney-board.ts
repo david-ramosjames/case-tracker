@@ -3,7 +3,12 @@ import {
   groupLitEventsPerEvent,
   isLitigationAttendanceEvent,
 } from "@/lib/performance/auto-progress";
-import { deliverableLooksLikeHold, titleLooksLikeHold } from "@/lib/performance/hold-events";
+import {
+  deliverableLooksLikeHold,
+  releasedHoldDocketEventIds,
+  titleLooksLikeHold,
+  withoutReleasedHoldDismissals,
+} from "@/lib/performance/hold-events";
 import {
   type PerformanceCommitment,
   type PerformanceDeliverable,
@@ -386,12 +391,19 @@ export function buildAttorneyBoardBuckets(input: {
       )
       .map((d) => d.docketEventId as string),
   );
-  const dismissedDocketIds = new Set(
-    input.deliverables
-      .filter((d) => d.workflowStatus === "cancelled" && d.docketEventId)
-      .map((d) => d.docketEventId as string),
+  const releasedHoldIds = releasedHoldDocketEventIds(
+    input.deliverables,
+    Object.values(input.eventsByCaseId).flat(),
   );
-  for (const id of input.dismissedDocketEventIds ?? []) dismissedDocketIds.add(id);
+  const dismissedDocketIds = withoutReleasedHoldDismissals(
+    [
+      ...input.deliverables
+        .filter((d) => d.workflowStatus === "cancelled" && d.docketEventId)
+        .map((d) => d.docketEventId as string),
+      ...(input.dismissedDocketEventIds ?? []),
+    ],
+    releasedHoldIds,
+  );
   const dismissedAtByDocketId = input.dismissedAtByDocketId ?? new Map<string, string>();
 
   // Verified completed lit events + closing metrics (confirmation / Case Tracker sync).
@@ -705,12 +717,19 @@ export function buildParalegalBoardBuckets(input: {
   /** Durable UI dismissals for DocketFlow synthetic rows. */
   dismissedDocketEventIds?: Set<string> | null;
 }): AttorneyBoardBuckets {
-  const dismissedDocketIds = new Set(
-    input.deliverables
-      .filter((d) => d.workflowStatus === "cancelled" && d.docketEventId)
-      .map((d) => d.docketEventId as string),
+  const releasedHoldIds = releasedHoldDocketEventIds(
+    input.deliverables,
+    Object.values(input.eventsByCaseId).flat(),
   );
-  for (const id of input.dismissedDocketEventIds ?? []) dismissedDocketIds.add(id);
+  const dismissedDocketIds = withoutReleasedHoldDismissals(
+    [
+      ...input.deliverables
+        .filter((d) => d.workflowStatus === "cancelled" && d.docketEventId)
+        .map((d) => d.docketEventId as string),
+      ...(input.dismissedDocketEventIds ?? []),
+    ],
+    releasedHoldIds,
+  );
   const doneDocketIds = new Set(
     input.deliverables
       .filter((d) => d.workflowStatus === "done" && d.docketEventId)

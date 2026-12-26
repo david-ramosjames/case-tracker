@@ -19,6 +19,41 @@ export function titleLooksLikeHold(title: string | null | undefined): boolean {
 }
 
 /**
+ * A HOLD dismissal only covers the placeholder. Once that same calendar event
+ * is edited off HOLD, the real depo / mediation / hearing / trial should prompt again.
+ */
+export function releasedHoldDocketEventIds(
+  deliverables: Array<{
+    workflowStatus: string;
+    docketEventId?: string | null;
+    documentLabel?: string | null;
+    identityLabel?: string | null;
+  }>,
+  events: Array<{ id: string; title?: string | null }>,
+): Set<string> {
+  const titleById = new Map(events.map((event) => [event.id, event.title ?? ""]));
+  const released = new Set<string>();
+  for (const row of deliverables) {
+    if (row.workflowStatus !== "cancelled" || !row.docketEventId) continue;
+    const wasHold = titleLooksLikeHold(row.documentLabel) || titleLooksLikeHold(row.identityLabel);
+    if (!wasHold) continue;
+    const title = titleById.get(row.docketEventId);
+    if (title == null || titleLooksLikeHold(title)) continue;
+    released.add(row.docketEventId);
+  }
+  return released;
+}
+
+export function withoutReleasedHoldDismissals(
+  dismissedIds: Iterable<string> | null | undefined,
+  releasedIds: Set<string>,
+): Set<string> {
+  const next = new Set(dismissedIds ?? []);
+  for (const id of releasedIds) next.delete(id);
+  return next;
+}
+
+/**
  * HOLD badge for board rows. Only DocketFlow calendar placeholders ("HOLD - Depo of X")
  * count — free-text notes on goals-sheet rows ("Hold off per RT") are not holds.
  */

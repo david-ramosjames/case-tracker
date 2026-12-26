@@ -155,6 +155,7 @@ export function deriveCaseSizeFromMinimumValue(minimumValue: number | null | und
   return ">$100k";
 }
 
+/** Selectable pipeline stages. Termination is a disengagement reason, not a stage. */
 export const CASE_STAGE_OPTIONS = [
   "Onboarding",
   "Txt",
@@ -163,8 +164,13 @@ export const CASE_STAGE_OPTIONS = [
   "Settled",
   "Disengaged",
   "Referred",
-  "Terminated",
 ] satisfies CaseStage[];
+
+/** Stage dropdown options; keep a legacy stage (e.g. Terminated) visible when already set. */
+export function stageSelectOptions(current: CaseStage): CaseStage[] {
+  if ((CASE_STAGE_OPTIONS as readonly CaseStage[]).includes(current)) return [...CASE_STAGE_OPTIONS];
+  return [current, ...CASE_STAGE_OPTIONS];
+}
 
 export const EXPECTED_LITIGATION_OPTIONS = ["Pre", "Expect", "Lit"] satisfies ExpectedLitigationStatus[];
 

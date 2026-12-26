@@ -216,9 +216,16 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
       if (!res.ok) throw new Error(body.error ?? "Sync failed");
       setWork(body.work ?? []);
       setWorkUnavailable(Boolean(body.workUnavailable));
-      // Server already filters durable dismissals; localStorage is only a same-tab backup.
+      // Server dismissals are the source of truth. A HOLD that was edited into a real
+      // event comes back from sync, so drop any same-tab backup id the server returned.
+      const needsConfirm = body.needsConfirm ?? [];
       const dismissed = readDismissedIds(personId);
-      setNeedsConfirm((body.needsConfirm ?? []).filter((c) => !dismissed.has(c.id)));
+      let localChanged = false;
+      for (const candidate of needsConfirm) {
+        if (dismissed.delete(candidate.id)) localChanged = true;
+      }
+      if (localChanged) writeDismissedIds(personId, dismissed);
+      setNeedsConfirm(needsConfirm);
       const nextApplied = body.applied ?? [];
       setApplied(nextApplied);
       if (nextApplied.length > 0) {

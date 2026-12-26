@@ -241,7 +241,7 @@ export function SmsAutomationEditor({
             <div className="space-y-1">
               <label className="text-sm font-medium text-navy-950">To stage</label>
               <p className="text-xs text-muted-foreground">
-                Choose a single destination, or any stage except the ones you exclude below (e.g. Treatment → Demand, Litigation, etc., but not Terminated).
+                Choose a single destination, or any stage except the ones you exclude below (e.g. Treatment → Demand, Litigation, etc., but not Disengaged).
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
