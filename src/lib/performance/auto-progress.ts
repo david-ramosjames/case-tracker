@@ -14,6 +14,7 @@ import {
 } from "@/lib/performance/types";
 import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
 import { normalizeDiscoveryText } from "@/lib/performance/discovery-text";
+import { demandNotesText, demandPartyKey, demandSignalCoveredByDone } from "@/lib/performance/demand-credit";
 import { type CaseRecord, type DocketFlowScheduledEvent, type StageSuggestion } from "@/lib/types";
 
 import { currentSignals, workDay } from "./live-work";
@@ -1290,7 +1291,8 @@ export function buildAutoProgress(input: {
       const canConfirm = timing === "completed";
 
       if (!discovery && suggestion.suggestedStage === "Dmd") {
-        const matched = matchDeliverable({
+        const signalParty = demandPartyKey(suggestion.excerpt);
+        const matchedOpen = matchDeliverable({
           open,
           caseId: record.shared.id,
           caseNumber: record.shared.caseNumber,
@@ -1298,7 +1300,19 @@ export function buildAutoProgress(input: {
           personId: input.personId,
           role: input.role,
         });
-        if (doneKeys.has(`demand_sent:${record.shared.caseNumber}`)) continue;
+        const matchedParty = matchedOpen ? demandPartyKey(demandNotesText(matchedOpen)) : null;
+        const matched =
+          matchedOpen && signalParty && matchedParty && signalParty !== matchedParty ? null : matchedOpen;
+        const doneDemandTexts = input.deliverables
+          .filter(
+            (d) =>
+              d.workflowStatus === "done" &&
+              d.deliverableType === "demand_sent" &&
+              ((d.caseId && d.caseId === record.shared.id) ||
+                d.caseNumber.toLowerCase() === record.shared.caseNumber.toLowerCase()),
+          )
+          .map((d) => demandNotesText(d));
+        if (demandSignalCoveredByDone(doneDemandTexts, suggestion.excerpt)) continue;
         candidates.push({
           id: `demand:${suggestion.id}`,
           kind: "demand_sent",
@@ -1307,7 +1321,9 @@ export function buildAutoProgress(input: {
           caseNumber: record.shared.caseNumber,
           clientName: record.shared.clientName,
           label: canConfirm
-            ? "Demand sent"
+            ? signalParty
+              ? `${signalParty.toUpperCase()} demand sent`
+              : "Demand sent"
             : earlyStageSignalLabel(suggestion, "Demand — early signal"),
           signalDate: signalDay || input.weekStart,
           requiresVerification: canConfirm,

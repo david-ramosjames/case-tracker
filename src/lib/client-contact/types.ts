@@ -104,25 +104,26 @@ export const CLIENT_CONTACT_STATUS_LABEL: Record<ClientContactStatus, string> = 
 
 export const CLIENT_CONTACT_STATUS_HELP: Record<ClientContactStatus, string> = {
   contacted: "Confirmed two-way communication within 30 days.",
-  attempted_no_response: "Outreach occurred, but no qualifying contact.",
-  not_attempted_recently: "No recent outreach attempt recorded.",
+  attempted_no_response: "An outgoing call was made, but there was no qualifying contact.",
+  not_attempted_recently: "No outgoing call in the last 30 days.",
 };
 
 /**
  * Contacted = qualifying interaction in the last 30 days.
- * Attempted — No Response = recent outbound attempt, but no qualifying interaction in 30 days.
- * Not Attempted Recently = no outreach attempt in the last 30 days.
+ * Attempted — No Response = an outgoing call in the last 30 days, but no qualifying interaction.
+ * An outbound text does not set this flag.
+ * Not Attempted Recently = no outgoing call in the last 30 days.
  */
 export function clientContactStatus(
   lastInteractionAt: string | null,
-  lastAttemptAt: string | null,
+  lastOutgoingCallAt: string | null,
   now = Date.now(),
 ): ClientContactStatus {
   const interactionDays = daysSinceContact(lastInteractionAt, now);
   if (interactionDays !== null && interactionDays < CLIENT_CONTACT_WINDOW_DAYS) return "contacted";
 
-  const attemptDays = daysSinceContact(lastAttemptAt, now);
-  if (attemptDays !== null && attemptDays < CLIENT_CONTACT_WINDOW_DAYS) return "attempted_no_response";
+  const callDays = daysSinceContact(lastOutgoingCallAt, now);
+  if (callDays !== null && callDays < CLIENT_CONTACT_WINDOW_DAYS) return "attempted_no_response";
   return "not_attempted_recently";
 }
 

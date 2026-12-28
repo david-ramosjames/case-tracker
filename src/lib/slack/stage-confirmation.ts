@@ -301,7 +301,7 @@ async function fanOutPulseItem(
           ? { performance_deliverable: "discovery_responses" }
           : {}),
         ...(item.suggestedStage === "Dmd" &&
-        /\bdemand\b/i.test([item.pulseLabel, item.reason, item.excerpt].filter(Boolean).join(" ")) &&
+        /\bdemands?\b/i.test([item.pulseLabel, item.reason, item.excerpt].filter(Boolean).join(" ")) &&
         /\b(sent|e-?mailed|mailed|faxed|delivered|submitted)\b/i.test(
           [item.pulseLabel, item.reason, item.excerpt].filter(Boolean).join(" "),
         ) &&

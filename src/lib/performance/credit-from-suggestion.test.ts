@@ -4,6 +4,7 @@ import {
   discoveryCreditCoversSignal,
   performanceTypeFromStageSuggestion,
 } from "@/lib/performance/credit-from-suggestion";
+import { demandPartyKey, demandSignalCoveredByDone } from "@/lib/performance/demand-credit";
 
 describe("performanceTypeFromStageSuggestion", () => {
   it("maps Demand / Litigation / Discovery metadata to goal types", () => {
@@ -58,5 +59,23 @@ describe("performanceTypeFromStageSuggestion", () => {
       ),
       false,
     );
+  });
+});
+
+describe("demand credits", () => {
+  it("reads the party named on a demand", () => {
+    assert.equal(demandPartyKey("1p demand sent"), "1p");
+    assert.equal(demandPartyKey("3p demand sent"), "3p");
+    assert.equal(demandPartyKey("1P UIM demand"), "1p");
+    assert.equal(demandPartyKey("PIP demand"), "pip");
+    assert.equal(demandPartyKey("demands sent on 12/22"), null);
+  });
+
+  it("keeps a later named demand open after a different demand is already done", () => {
+    assert.equal(demandSignalCoveredByDone(["PIP demand"], "1p demand sent"), false);
+    assert.equal(demandSignalCoveredByDone(["PIP demand", "1P UIM demand"], "1p demand sent"), true);
+    assert.equal(demandSignalCoveredByDone(["PIP demand"], "3p demand sent"), false);
+    assert.equal(demandSignalCoveredByDone(["Demands for 150k each"], "demands sent on 12/22"), true);
+    assert.equal(demandSignalCoveredByDone(["Demand"], "3P Demand"), false);
   });
 });

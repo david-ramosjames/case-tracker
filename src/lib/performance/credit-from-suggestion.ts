@@ -9,6 +9,7 @@ import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
 import { type PerformanceDeliverable, type PerformanceDeliverableType } from "@/lib/performance/types";
 import { asYmdPrefix } from "@/lib/performance/weeks";
 import { normalizeDiscoveryText } from "@/lib/performance/discovery-text";
+import { demandNotesText, demandPartyKey, demandSignalCoveredByDone } from "@/lib/performance/demand-credit";
 
 import { workDay } from "./live-work";
 export { normalizeDiscoveryText };
@@ -144,8 +145,33 @@ export async function discoverySignalAlreadyCredited(input: {
 
 const SINGLE_CREDIT_TYPES = new Set<PerformanceDeliverableType>([
   "lawsuit_filed",
-  "demand_sent",
 ]);
+
+/** Done demand notes already on this case, used to decide whether a later send is new. */
+export async function doneDemandTextsForCase(caseId: string, caseNumber: string) {
+  const client = await createPerformanceClient();
+  const { data } = await client
+    .from("performance_deliverables")
+    .select("notes, document_label, identity_label")
+    .eq("workflow_status", "done")
+    .eq("deliverable_type", "demand_sent")
+    .or(`case_id.eq.${caseId},case_number.eq.${caseNumber}`);
+  return (data ?? []).map((row) =>
+    demandNotesText({
+      notes: typeof row.notes === "string" ? row.notes : null,
+      documentLabel: typeof row.document_label === "string" ? row.document_label : null,
+      identityLabel: typeof row.identity_label === "string" ? row.identity_label : null,
+    }),
+  );
+}
+
+export async function demandSignalAlreadyCredited(
+  caseId: string,
+  caseNumber: string,
+  signalText: string | null | undefined,
+) {
+  return demandSignalCoveredByDone(await doneDemandTextsForCase(caseId, caseNumber), signalText);
+}
 
 export function isSingleCreditDeliverableType(type: PerformanceDeliverableType) {
   return SINGLE_CREDIT_TYPES.has(type);
@@ -175,19 +201,29 @@ export async function creditPerformanceFromStageSuggestion(input: {
   const caseId = input.record.shared.id;
   const caseNumber = input.record.shared.caseNumber;
 
-  if (await hasDoneDeliverableForCase(deliverableType, caseId, caseNumber)) return null;
+  if (deliverableType === "demand_sent") {
+    if (await demandSignalAlreadyCredited(caseId, caseNumber, input.suggestion.excerpt)) return null;
+  } else if (await hasDoneDeliverableForCase(deliverableType, caseId, caseNumber)) return null;
 
   const open = await listAllOpenDeliverables().catch(() => [] as PerformanceDeliverable[]);
+  const signalParty = deliverableType === "demand_sent" ? demandPartyKey(input.suggestion.excerpt) : null;
   let deliverable =
-    open.find(
-      (d) =>
-        d.deliverableType === deliverableType &&
-        !isExcludedDiscoveryCredit(d) &&
-        ((d.caseId && d.caseId === caseId) ||
-          d.caseNumber.toLowerCase() === caseNumber.toLowerCase()),
-    ) ?? null;
+    open.find((d) => {
+      if (d.deliverableType !== deliverableType || isExcludedDiscoveryCredit(d)) return false;
+      if (!((d.caseId && d.caseId === caseId) || d.caseNumber.toLowerCase() === caseNumber.toLowerCase())) {
+        return false;
+      }
+      if (!signalParty) return true;
+      const openParty = demandPartyKey(demandNotesText(d));
+      return !openParty || openParty === signalParty;
+    }) ?? null;
 
   if (!deliverable) {
+    const notes =
+      input.suggestion.excerpt ||
+      (typeof input.suggestion.metadata?.pulse_label === "string"
+        ? input.suggestion.metadata.pulse_label
+        : "Confirmed from Slack pulse");
     deliverable = await createDeliverable(
       {
         caseId,
@@ -197,11 +233,9 @@ export async function creditPerformanceFromStageSuggestion(input: {
         attorneyUserId: input.record.shared.attorneyId,
         assigneeUserId: input.record.shared.paralegalId,
         identifiedBy: input.actorContactId ?? undefined,
-        notes:
-          input.suggestion.excerpt ||
-          (typeof input.suggestion.metadata?.pulse_label === "string"
-            ? input.suggestion.metadata.pulse_label
-            : "Confirmed from Slack pulse"),
+        notes,
+        allowSimilarNotesDuplicate:
+          deliverableType === "demand_sent" && demandPartyKey(notes) != null,
       },
       input.actorContactId,
     );

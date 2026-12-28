@@ -6,8 +6,13 @@ import {
   DuplicateDeliverableError,
   SimilarDeliverableError,
   formatDuplicateDeliverableMessage,
+  getDeliverableById,
   updateDeliverable,
 } from "@/lib/performance/deliverables";
+import {
+  isResultsPlanDisbursement,
+  syncResultsPlanFromExpectedDate,
+} from "@/lib/performance/disbursement-plan-deliverable";
 import { getUsers } from "@/lib/supabase/services";
 import { errorMessage } from "@/lib/utils";
 
@@ -37,19 +42,31 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
     const users = await getUsers();
     const contact = findContactForSession(users, sessionUser);
+    const current = await getDeliverableById(id);
+    const resultsPlanRow = current ? isResultsPlanDisbursement(current) : false;
     const deliverable = await updateDeliverable({
       deliverableId: id,
       ...(hasNotes ? { notes: body.notes ?? null } : {}),
       ...(hasDate ? { requestedCompletionDate: body.requestedCompletionDate ?? null } : {}),
-      ...(hasType
-        ? { deliverableType: body.deliverableType as Parameters<typeof updateDeliverable>[0]["deliverableType"] }
-        : {}),
-      ...(hasHearing ? { hearingType: body.hearingType ?? null } : {}),
-      ...(hasDocument ? { documentLabel: body.documentLabel ?? null } : {}),
+      ...(resultsPlanRow
+        ? { deliverableType: "disbursement" as const, documentLabel: "Disbursement (Results plan)" }
+        : hasType
+          ? { deliverableType: body.deliverableType as Parameters<typeof updateDeliverable>[0]["deliverableType"] }
+          : {}),
+      ...(hasHearing && !resultsPlanRow ? { hearingType: body.hearingType ?? null } : {}),
+      ...(hasDocument && !resultsPlanRow ? { documentLabel: body.documentLabel ?? null } : {}),
       actorUserId: contact?.id ?? sessionUser.id,
       allowSimilarNotesDuplicate: body.allowSimilarNotesDuplicate === true,
     });
-    return NextResponse.json({ deliverable });
+    if (resultsPlanRow && hasDate && deliverable.caseId && deliverable.requestedCompletionDate) {
+      await syncResultsPlanFromExpectedDate({
+        caseId: deliverable.caseId,
+        expectedDate: deliverable.requestedCompletionDate,
+        actorUserId: sessionUser.id,
+        actorName: contact?.name ?? sessionUser.email,
+      });
+    }
+    return NextResponse.json({ deliverable: (await getDeliverableById(id)) ?? deliverable });
   } catch (error) {
     if (error instanceof SimilarDeliverableError) {
       return NextResponse.json(

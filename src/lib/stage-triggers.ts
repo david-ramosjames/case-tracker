@@ -127,7 +127,7 @@ function completedDemandCredit(item: {
 }) {
   if (item.suggestedStage !== "Dmd") return false;
   const hay = [item.pulseLabel, item.reason, item.excerpt].filter(Boolean).join(" ");
-  return /\bdemand\b/i.test(hay) && /\b(sent|e-?mailed|mailed|faxed|delivered|submitted)\b/i.test(hay);
+  return /\bdemands?\b/i.test(hay) && /\b(sent|e-?mailed|mailed|faxed|delivered|submitted)\b/i.test(hay);
 }
 
 export function shouldSkipPulseSuggestion(

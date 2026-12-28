@@ -340,7 +340,7 @@ export function ClientContactView({
       .filter((row) => matchesDayRanges(row.lastInteraction, dayRanges))
       .filter((row) => {
         if (!contactStatuses.length) return true;
-        return contactStatuses.includes(clientContactStatus(row.lastInteraction, row.lastAttempt));
+        return contactStatuses.includes(clientContactStatus(row.lastInteraction, row.lastOutboundCall));
       });
   }, [staffFiltered, dayRanges, contactStatuses]);
 
@@ -358,7 +358,7 @@ export function ClientContactView({
       } else if (days >= CLIENT_CONTACT_WINDOW_DAYS) {
         over30 += 1;
       }
-      const status = clientContactStatus(row.lastInteraction, row.lastAttempt);
+      const status = clientContactStatus(row.lastInteraction, row.lastOutboundCall);
       if (status === "contacted") contacted += 1;
       else if (status === "attempted_no_response") attemptedNoResponse += 1;
       else notAttemptedRecently += 1;
@@ -428,8 +428,8 @@ export function ClientContactView({
             (Sona does not count). Text exchange needs inbound + outbound within {TEXT_EXCHANGE_WINDOW_DAYS} days.
           </li>
           <li>
-            <span className="font-medium text-navy-950">Last attempt</span> still includes outbound calls and texts that
-            did not qualify.
+            <span className="font-medium text-navy-950">Attempted — No Response</span> uses outgoing calls only. An
+            outbound text does not set that flag. Last attempt still shows the latest outbound call or text.
           </li>
         </ul>
       </div>
@@ -823,7 +823,7 @@ function CallsTable({
           ) : (
             rows.map((row) => {
               const days = daysSinceContact(row.lastInteraction);
-              const status = clientContactStatus(row.lastInteraction, row.lastAttempt);
+              const status = clientContactStatus(row.lastInteraction, row.lastOutboundCall);
               return (
                 <TableRow key={row.caseId}>
                   <TableCell className={compactCell}>

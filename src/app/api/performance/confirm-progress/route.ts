@@ -11,9 +11,11 @@ import {
 import {
   performanceTypeFromStageSuggestion,
   discoverySignalAlreadyCredited,
+  demandSignalAlreadyCredited,
   hasDoneDeliverableForCase,
   isSingleCreditDeliverableType,
 } from "@/lib/performance/credit-from-suggestion";
+import { demandPartyKey } from "@/lib/performance/demand-credit";
 import {
   completeDeliverable,
   createDeliverable,
@@ -66,6 +68,7 @@ export async function POST(request: Request) {
 
     // Re-read the signal before any writes. A stale tab may contain an edited,
     // dismissed or retracted message. Only staff can confirm a completed action.
+    let demandSignalText = body.notes ?? body.eventTitle ?? null;
     if (body.stageSuggestionId) {
       const record = await getCaseById(body.caseId);
       const signal = currentSignals(record?.tracker.detectedStageSignals ?? []).find(s => s.id === body.stageSuggestionId);
@@ -79,6 +82,7 @@ export async function POST(request: Request) {
       if (body.docketEventId) return NextResponse.json({error: "Select one activity source."}, {status: 409});
       const day = workDay(signal);
       if (day) body.completedAt = day + "T18:00:00.000Z";
+      demandSignalText = signal.excerpt || demandSignalText;
     }
 
     const users = await getUsers();
@@ -94,8 +98,10 @@ export async function POST(request: Request) {
     // Demand / Lawsuit: confirmation validates the filing — it must not mint a second credit
     // when an older confirm already counted the same case (Aivet last-week inflation).
     const alreadyCredited =
-      isSingleCreditDeliverableType(body.deliverableType) &&
-      (await hasDoneDeliverableForCase(body.deliverableType, body.caseId, body.caseNumber));
+      body.deliverableType === "demand_sent"
+        ? await demandSignalAlreadyCredited(body.caseId, body.caseNumber, demandSignalText)
+        : isSingleCreditDeliverableType(body.deliverableType) &&
+          (await hasDoneDeliverableForCase(body.deliverableType, body.caseId, body.caseNumber));
 
     let deliverable =
       (body.deliverableId ? open.find((d) => d.id === body.deliverableId) : null) ??
@@ -139,7 +145,9 @@ export async function POST(request: Request) {
             attorneyUserId: body.attorneyUserId ?? contact?.id,
             assigneeUserId: body.assigneeUserId,
             identifiedBy: contact?.id,
-            notes: body.notes ?? undefined,
+            notes: (body.deliverableType === "demand_sent" ? demandSignalText : body.notes) ?? undefined,
+            allowSimilarNotesDuplicate:
+              body.deliverableType === "demand_sent" && demandPartyKey(demandSignalText) != null,
           },
           contact?.id,
         );

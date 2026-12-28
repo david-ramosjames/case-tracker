@@ -257,7 +257,7 @@ function boardTypeLabel(d: PerformanceDeliverable): string | null {
 /** Identify-form category for an existing row (Edit). */
 function editCategoryFromDeliverable(
   d: PerformanceDeliverable,
-): ParalegalCategoryKey | AttorneyIdentifyCategoryKey {
+): ParalegalCategoryKey | AttorneyIdentifyCategoryKey | PerformanceDeliverableType {
   if (isTrialScheduledDeliverable(d)) return "trial_scheduled";
   if (d.deliverableType === "lit_event_scheduled") return "lit_event_scheduled";
   if (
@@ -271,6 +271,9 @@ function editCategoryFromDeliverable(
   if (PARALEGAL_CATEGORIES.some((c) => c.key === key) || ATTORNEY_IDENTIFY_CATEGORIES.some((c) => c.key === key)) {
     return key;
   }
+  // Disbursement, settlement, and the other stored types are not Identify categories.
+  // Keep the stored type so a date edit does not save the row as Other.
+  if (d.deliverableType in DELIVERABLE_TYPE_LABELS) return d.deliverableType;
   return "other";
 }
 
@@ -426,7 +429,7 @@ export function MyWorkView({
   const [draftNotes, setDraftNotes] = useState("");
   const [draftExpectedDate, setDraftExpectedDate] = useState("");
   const [draftCategory, setDraftCategory] = useState<
-    ParalegalCategoryKey | AttorneyIdentifyCategoryKey
+    ParalegalCategoryKey | AttorneyIdentifyCategoryKey | PerformanceDeliverableType
   >("other");
   const [draftLitEventKind, setDraftLitEventKind] = useState<LitEventKind | "">("");
   const [draftSubType, setDraftSubType] = useState("");
@@ -1598,12 +1601,23 @@ export function MyWorkView({
                           disabled={busyId === d.id}
                           onChange={(e) => {
                             setDraftCategory(
-                              e.target.value as ParalegalCategoryKey | AttorneyIdentifyCategoryKey,
+                              e.target.value as
+                                | ParalegalCategoryKey
+                                | AttorneyIdentifyCategoryKey
+                                | PerformanceDeliverableType,
                             );
                             setDraftLitEventKind("");
                             setDraftSubType("");
                           }}
                         >
+                          {!(isAttorney ? ATTORNEY_IDENTIFY_CATEGORIES : PARALEGAL_CATEGORIES).some(
+                            (t) => t.key === draftCategory,
+                          ) ? (
+                            <option value={draftCategory}>
+                              {DELIVERABLE_TYPE_LABELS[draftCategory as PerformanceDeliverableType] ??
+                                draftCategory}
+                            </option>
+                          ) : null}
                           {(isAttorney ? ATTORNEY_IDENTIFY_CATEGORIES : PARALEGAL_CATEGORIES).map(
                             (t) => (
                               <option key={t.key} value={t.key}>
