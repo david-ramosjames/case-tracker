@@ -39,7 +39,7 @@ export function SignedCasesTrendChart({
       </p>
       <p className="text-[11px] leading-relaxed text-muted-foreground/90">
         Cases with a date signed in {calendarYear} (earliest Sign Flow when present, else Date Signed / DocketFlow create
-        date). Attorney “Referred” and referred-out cases are excluded. Attorney and case-type filters apply.
+        date). A case signed directly still counts if it is later referred. Referrals that were never signed directly are excluded. Attorney and case-type filters apply.
       </p>
     </div>
   );

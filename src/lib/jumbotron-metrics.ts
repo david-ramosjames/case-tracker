@@ -213,7 +213,7 @@ export function computeSignedCasesByMonth(
 
   for (const record of records) {
     if (!matchesJumbotronFilters(record, filters)) continue;
-    // Attorney “Referred” / referred-out stage excluded; DF create date OK when no Sign Flow stamp.
+    // Direct signs still count after a later referral. Unsigned referral placeholders stay out.
     if (!countsTowardSignedCaseMetrics(record)) continue;
 
     const dateSigned = record.shared.dateSigned;

@@ -52,23 +52,33 @@ export function isActiveCase(record: Pick<CaseRecord, "shared" | "tracker">) {
   return !isClosedCase(record);
 }
 
-/** Tracker uses attorney name "Referred" for matters sent out — not firm new cases. */
+/** Tracker uses attorney name "Referred" for matters sent out. */
 export function isReferredAttorney(record: Pick<CaseRecord, "attorney">): boolean {
   return record.attorney.name.trim().toLowerCase() === "referred";
 }
 
+/** A firm case number means the matter was signed directly. */
+export function hasDirectSignedCaseNumber(caseNumber: string | null | undefined): boolean {
+  const value = (caseNumber ?? "").trim();
+  if (!value) return false;
+  return value.toLowerCase() !== "unlinked case";
+}
+
 /**
- * Signed-case metrics: one row per case with a dateSigned.
- * Excludes referred-out stage and attorney name "Referred".
- * Older matters may only have DocketFlow created_at — that still counts when present.
+ * Signed-case metrics: one row per directly signed case.
+ * A later referral still counts when the file has a case number and a signing date.
+ * Matters referred without a direct sign have no case number, or only a placeholder
+ * attorney "Referred" file with no signature date, and do not count.
+ * Older retained matters may only have DocketFlow created_at — that still counts when present.
  */
 export function countsTowardSignedCaseMetrics(
   record: Pick<CaseRecord, "shared" | "tracker" | "attorney">,
 ): boolean {
-  if (record.tracker.caseStage === "Referred") return false;
-  if (isReferredAttorney(record)) return false;
+  if (!hasDirectSignedCaseNumber(record.shared.caseNumber)) return false;
   const signed = record.shared.dateSigned?.trim();
-  return Boolean(signed && /^\d{4}-\d{2}-\d{2}/.test(signed));
+  if (!signed || !/^\d{4}-\d{2}-\d{2}/.test(signed)) return false;
+  if (isReferredAttorney(record) && !record.shared.dateSignedFromSignature) return false;
+  return true;
 }
 
 /** Active pipeline cases still need periodic attorney review and Slack reminders. */

@@ -76,11 +76,13 @@ describe("countsTowardSignedCaseMetrics", () => {
     stage: CaseRecord["tracker"]["caseStage"];
     dateSigned: string | null;
     attorneyName?: string;
+    caseNumber?: string;
+    fromSignature?: boolean;
   }): CaseRecord {
     return {
       shared: {
         id: "1",
-        caseNumber: "1800",
+        caseNumber: input.caseNumber ?? "1800",
         clientName: "Test",
         attorneyId: "a",
         paralegalId: "p",
@@ -88,6 +90,7 @@ describe("countsTowardSignedCaseMetrics", () => {
         status: input.stage === "Referred" ? "Closed" : "Active",
         caseType: "Auto",
         dateSigned: input.dateSigned ?? "",
+        dateSignedFromSignature: input.fromSignature ?? false,
         dateOfIncident: null,
         preferredLanguage: "en",
         secondaryLanguage: null,
@@ -104,14 +107,43 @@ describe("countsTowardSignedCaseMetrics", () => {
     assert.equal(countsTowardSignedCaseMetrics(stub({ stage: "Txt", dateSigned: "2026-11-06" })), true);
   });
 
-  it("excludes attorney name Referred", () => {
+  it("counts a directly signed case after it is referred out", () => {
     assert.equal(
-      countsTowardSignedCaseMetrics(stub({ stage: "Txt", dateSigned: "2026-11-06", attorneyName: "Referred" })),
+      countsTowardSignedCaseMetrics(
+        stub({ stage: "Referred", dateSigned: "2026-12-07", caseNumber: "1837", fromSignature: true }),
+      ),
+      true,
+    );
+  });
+
+  it("counts a signed case whose attorney was later set to Referred", () => {
+    assert.equal(
+      countsTowardSignedCaseMetrics(
+        stub({
+          stage: "Txt",
+          dateSigned: "2026-08-24",
+          caseNumber: "1665",
+          attorneyName: "Referred",
+          fromSignature: true,
+        }),
+      ),
+      true,
+    );
+  });
+
+  it("excludes a referral placeholder that was never signed directly", () => {
+    assert.equal(
+      countsTowardSignedCaseMetrics(
+        stub({ stage: "Txt", dateSigned: "2026-11-06", attorneyName: "Referred", caseNumber: "110626" }),
+      ),
       false,
     );
   });
 
-  it("excludes referred-out stage", () => {
-    assert.equal(countsTowardSignedCaseMetrics(stub({ stage: "Referred", dateSigned: "2026-11-06" })), false);
+  it("excludes a matter with no case number", () => {
+    assert.equal(
+      countsTowardSignedCaseMetrics(stub({ stage: "Onboarding", dateSigned: "2026-12-07", caseNumber: "" })),
+      false,
+    );
   });
 });

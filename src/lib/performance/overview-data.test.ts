@@ -440,6 +440,7 @@ describe("listSignedCasesCountedInMonth", () => {
       rows.map((row) => [row.kind, row.caseNumber, row.name, row.signedOn]),
       [
         ["Case", "1830", "Adrian Castellon", "2026-12-01"],
+        ["Case", "1837", "Maria Carmela Gonzalez Madragon", "2026-12-07"],
         ["Signed, no case yet", "", "Dayan Boijseauneau", "2026-12-12"],
       ],
     );
