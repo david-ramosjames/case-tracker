@@ -13,19 +13,18 @@ import { NavigationProgress } from "@/components/layout/navigation-progress";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { isAdminRole } from "@/lib/auth/access";
+import { useNavBadges } from "@/components/layout/nav-badge-state";
 import { type SessionUser } from "@/lib/auth/types";
-import { type NavBadges } from "@/lib/navigation/nav-config";
 import { cn } from "@/lib/utils";
 
 export function AppShell({
   children,
   sessionUser,
-  badges = {},
 }: {
   children: React.ReactNode;
   sessionUser: SessionUser;
-  badges?: NavBadges;
 }) {
+  const badges = useNavBadges();
   const { collapsed, toggle } = useSidebarCollapsed();
   const [mobileOpen, setMobileOpen] = useState(false);
 

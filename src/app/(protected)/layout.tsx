@@ -1,9 +1,9 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
-import { canViewAllNeedsResponse } from "@/lib/auth/access";
+import { NavBadgeLoader } from "@/components/layout/nav-badge-loader";
+import { NavBadgeProvider } from "@/components/layout/nav-badge-state";
 import { ensureProvisionedSessionUser } from "@/lib/auth/session";
-import { getDashboardNavMetrics, toNavBadges } from "@/lib/dashboard/nav-metrics";
-import { loadViewerCaseBundle } from "@/lib/data/viewer-data";
 
 export default async function ProtectedLayout({ children }: { children: React.ReactNode }) {
   const sessionUser = await ensureProvisionedSessionUser();
@@ -11,20 +11,12 @@ export default async function ProtectedLayout({ children }: { children: React.Re
     redirect("/login");
   }
 
-  let badges = {};
-  try {
-    const { records, viewer } = await loadViewerCaseBundle();
-    const metrics = await getDashboardNavMetrics(records, {
-      needsResponseFirmwide: canViewAllNeedsResponse(viewer),
-    });
-    badges = toNavBadges(metrics);
-  } catch {
-    // Keep nav usable if badge metrics fail.
-  }
-
   return (
-    <AppShell sessionUser={sessionUser} badges={badges}>
-      {children}
-    </AppShell>
+    <NavBadgeProvider>
+      <Suspense fallback={null}>
+        <NavBadgeLoader />
+      </Suspense>
+      <AppShell sessionUser={sessionUser}>{children}</AppShell>
+    </NavBadgeProvider>
   );
 }
