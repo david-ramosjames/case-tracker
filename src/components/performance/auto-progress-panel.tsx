@@ -14,6 +14,7 @@ import {
 } from "@/lib/performance/auto-progress";
 import { performanceCategoryBubbleClass } from "@/lib/performance/deliverable-categories";
 import { titleLooksLikeHold, titleLooksLikePretrial } from "@/lib/performance/hold-events";
+import { mondayMeetingCutoffLabel } from "@/lib/performance/weeks";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -319,7 +320,7 @@ export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Prop
       ? `Are you sure you want to delete this event?\n\n"${candidate.label}" on ${candidate.caseNumber} will be removed from DocketFlow for everyone (including Google Calendar when linked), and marked not completed on the board.`
       : earlySignal
         ? "Remove this early signal from the list? It won’t show again after refresh. Source data stays in the database."
-        : "Mark this as not completed? It stays on that week’s board (pinned). After Monday noon CT it still counts toward Committed; before Monday noon it drops from the locked plan.";
+        : `Mark this as not completed? It stays on that week’s board (pinned). After ${mondayMeetingCutoffLabel()} it still counts toward Committed; before that cutoff it drops from the locked plan.`;
     if (!window.confirm(confirmText)) {
       return;
     }

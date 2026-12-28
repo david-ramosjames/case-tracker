@@ -180,25 +180,44 @@ export function chicagoWallTimeToUtcDate(ymd: string, hour: number, minute = 0):
   return new Date(ms);
 }
 
-/**
- * Most recent Monday 12:00 America/Chicago that is ≤ `date`.
- * Before that Monday noon, returns the previous Monday noon.
- */
-export function lastMondayNoonCt(date: Date = new Date()): Date {
-  const mondayYmd = weekStartMondayCt(date);
-  const noon = chicagoWallTimeToUtcDate(mondayYmd, 12, 0);
-  if (date.getTime() >= noon.getTime()) return noon;
-  return chicagoWallTimeToUtcDate(shiftWeekStart(mondayYmd, -1), 12, 0);
+/** Normal Monday meeting cutoff. A moved meeting can override one week. */
+const NORMAL_MEETING_CUTOFF_HOUR = 12;
+const MEETING_CUTOFF_HOUR_BY_WEEK: Record<string, number> = {
+  // Dec 28, 2026 meeting moved from noon to 3 PM CT.
+  "2026-12-28": 15,
+};
+
+export function meetingCutoffHourCt(weekStartYmd: string): number {
+  return MEETING_CUTOFF_HOUR_BY_WEEK[weekStartYmd] ?? NORMAL_MEETING_CUTOFF_HOUR;
+}
+
+/** Short label for the Monday meeting cutoff, e.g. "Monday noon CT" or "Monday 3 PM CT". */
+export function mondayMeetingCutoffLabel(weekStartYmd: string = weekStartMondayCt()): string {
+  const hour = meetingCutoffHourCt(weekStartYmd);
+  if (hour === 12) return "Monday noon CT";
+  const hour12 = hour % 12 || 12;
+  return `Monday ${hour12} ${hour >= 12 ? "PM" : "AM"} CT`;
 }
 
 /**
- * Sunday (YYYY-MM-DD) of the week that just ended while it is still Monday before noon CT,
- * or null. Confirmations made in that window still count toward the prior week.
+ * Most recent Monday meeting cutoff in America/Chicago that is ≤ `date`.
+ * Before that cutoff, returns the previous Monday's cutoff.
+ */
+export function lastMondayNoonCt(date: Date = new Date()): Date {
+  const mondayYmd = weekStartMondayCt(date);
+  const cutoff = mondayNoonCtForWeek(mondayYmd);
+  if (date.getTime() >= cutoff.getTime()) return cutoff;
+  return mondayNoonCtForWeek(shiftWeekStart(mondayYmd, -1));
+}
+
+/**
+ * Sunday (YYYY-MM-DD) of the week that just ended while it is still Monday before the
+ * meeting cutoff, or null. Confirmations made in that window still count toward the prior week.
  */
 export function priorWeekEndBeforeMondayNoon(now: Date = new Date()): string | null {
   const monday = weekStartMondayCt(now);
-  const noon = chicagoWallTimeToUtcDate(monday, 12, 0);
-  if (now.getTime() >= noon.getTime()) return null;
+  const cutoff = mondayNoonCtForWeek(monday);
+  if (now.getTime() >= cutoff.getTime()) return null;
   const [y, m, d] = shiftWeekStart(monday, -1).split("-").map(Number);
   const sunday = new Date(Date.UTC(y, m - 1, d + 6));
   return formatYmd(sunday.getUTCFullYear(), sunday.getUTCMonth() + 1, sunday.getUTCDate());
@@ -227,9 +246,9 @@ export function isCreatedSinceLastMondayNoon(createdAt: unknown, now: Date = new
   return ms >= lastMondayNoonCt(now).getTime();
 }
 
-/** Monday noon America/Chicago for a board week start (YYYY-MM-DD Monday). */
+/** Monday meeting cutoff in America/Chicago for a board week start (YYYY-MM-DD Monday). */
 export function mondayNoonCtForWeek(weekStartYmd: string): Date {
-  return chicagoWallTimeToUtcDate(weekStartYmd, 12, 0);
+  return chicagoWallTimeToUtcDate(weekStartYmd, meetingCutoffHourCt(weekStartYmd), 0);
 }
 
 /**

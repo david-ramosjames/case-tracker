@@ -65,6 +65,7 @@ import {
   shouldOmitLateAddFromBoardWeek,
   type BoardOrigin,
   isDateInWeek,
+  mondayMeetingCutoffLabel,
   priorWeekEndBeforeMondayNoon,
   shiftWeekStart,
   weekEndFromStart,
@@ -1139,7 +1140,7 @@ export function MyWorkView({
     if (!d.docketEventId || !d.caseId) return;
     if (
       !window.confirm(
-        "Mark this DocketFlow calendar item as not completed? It stays on that week’s board (pinned at the bottom). If you dismiss after Monday noon CT, it still counts toward Committed for the week; before Monday noon it drops from the locked plan.",
+        `Mark this DocketFlow calendar item as not completed? It stays on that week’s board (pinned at the bottom). If you dismiss after ${mondayMeetingCutoffLabel()}, it still counts toward Committed for the week; before that cutoff it drops from the locked plan.`,
       )
     ) {
       return;
@@ -1210,7 +1211,7 @@ export function MyWorkView({
   async function cancelItem(id: string) {
     if (
       !window.confirm(
-        "Mark this as not completed? It stays on that week’s board (pinned at the bottom). After Monday noon CT it still counts toward Committed; before Monday noon it drops from the locked plan.",
+        `Mark this as not completed? It stays on that week’s board (pinned at the bottom). After ${mondayMeetingCutoffLabel()} it still counts toward Committed; before that cutoff it drops from the locked plan.`,
       )
     ) {
       return;

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { METRICS } from "@/lib/trophy/catalog";
+import { trophyAwardPublishLabel, trophyReviewCloseLabel } from "@/lib/trophy/clock";
 import type { Correction } from "@/lib/trophy/snapshots";
 import { heading, panel } from "./sticker";
 
@@ -51,7 +52,7 @@ export function TrophyOperations({ week, results, directory, missed, phones }: {
     <section className={panel + " space-y-4 text-sm"}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 className={heading}>Weekly results</h2>
-          <p className="mt-1 text-slate-600">Review closes Monday at 1 PM Central. Awards publish at 1:05 PM.</p></div>
+          <p className="mt-1 text-slate-600">Review closes Monday at {trophyReviewCloseLabel(week)}. Awards publish at {trophyAwardPublishLabel(week)}.</p></div>
         <button className={button} disabled={busy} onClick={() => submit({ action: "refresh" })}>Refresh results</button>
       </div>
       {(message || busy) && <p role="status" className="rounded-xl bg-indigo-50 p-3">{busy ? "Updating results…" : message}</p>}

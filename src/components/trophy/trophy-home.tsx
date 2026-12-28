@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { CATEGORIES, METRICS, type Metric } from "@/lib/trophy/catalog";
 import { displayValue, type Sticker } from "@/lib/trophy/achievements";
 import { weekLabel } from "@/lib/trophy/compute";
+import { trophyAwardPublishLabel, trophyReviewCloseLabel } from "@/lib/trophy/clock";
 import type { RevealStyle } from "@/lib/trophy/reveals";
 import { useRevealClaims } from "./use-reveal-claims";
 import { isLit, shelves, winKey } from "@/lib/trophy/showcase";
@@ -38,7 +39,7 @@ function WeeklyReview({ wall, firm }: { wall: TrophyWall; firm: boolean }) {
         </h2>
         <span className="text-xs font-semibold">{weekLabel(review.week)}</span>
         <span className="text-xs font-semibold sm:ml-auto">{updating
-          ? "Corrections until 1 PM Central · Awards at 1:05 PM" : "Awards appear after the results are verified."}</span>
+          ? `Corrections until ${trophyReviewCloseLabel(review.week)} · Awards at ${trophyAwardPublishLabel(review.week)}` : "Awards appear after the results are verified."}</span>
       </div>
       {metrics.length > 0 && <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-2 border-t border-amber-200/20 pt-2">
         {metrics.map((key) => <div key={key} className="flex items-baseline gap-1.5">

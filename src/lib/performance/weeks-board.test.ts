@@ -107,6 +107,16 @@ describe("resolveCompletionIso (Monday noon cutoff)", () => {
   it("counts after Monday noon toward the current week", () => {
     assert.equal(resolveCompletionIso(null, mondayAfterNoon), mondayAfterNoon.toISOString());
   });
+
+  it("keeps undated completions on last week until the moved Dec 28 cutoff", () => {
+    // Monday Dec 28, 2026: 2:00 PM CT = 20:00Z, 3:00 PM CT = 21:00Z.
+    const beforeCutoff = new Date("2026-12-28T20:00:00.000Z");
+    const atCutoff = new Date("2026-12-28T21:00:00.000Z");
+    assert.equal(resolveCompletionIso(null, beforeCutoff), "2026-12-27T18:00:00.000Z");
+    assert.equal(resolveCompletionIso(null, atCutoff), atCutoff.toISOString());
+    assert.equal(boardOriginForWeek("2026-12-28T20:30:00.000Z", "2026-12-28", null, "2026-12-30"), "new");
+    assert.equal(boardOriginForWeek("2026-12-28T21:00:00.000Z", "2026-12-28", null, "2026-12-30"), "late_add");
+  });
 });
 
 describe("resolveBoardWeekStart", () => {

@@ -68,6 +68,11 @@ describe("Monday staff meeting", () => {
     }
     assert.equal(clock("13:15").scheduled, false);
     assert.equal(clock("20:30").scheduled, true);
+    const delayed = (hour: string) => trophyClock(new Date("2026-12-28T" + hour + ":00-06:00"));
+    assert.equal(delayed("15:59").reviewing, true);
+    assert.equal(delayed("16:00").seal, true);
+    assert.equal(delayed("16:00").reviewing, false);
+    assert.equal(delayed("16:05").publish, true);
     const tuesday = trophyClock(new Date("2026-12-15T13:00:00-06:00"));
     assert.ok(tuesday.scheduled && !tuesday.seal && !tuesday.reviewing);
   });

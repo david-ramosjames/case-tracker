@@ -52,4 +52,12 @@ describe("last Monday noon CT", () => {
     assert.equal(isCreatedSinceLastMondayNoon("2026-11-30T17:59:59.000Z", now), false);
     assert.equal(isCreatedSinceLastMondayNoon(null, now), false);
   });
+
+  it("keeps the Dec 28, 2026 meeting open until 3 PM CT", () => {
+    // Monday 2:00 PM CT = 20:00Z. Prior meeting remains Dec 21 noon CT.
+    const afternoon = new Date("2026-12-28T20:00:00.000Z");
+    assert.equal(lastMondayNoonCt(afternoon).toISOString(), "2026-12-21T18:00:00.000Z");
+    const cutoff = new Date("2026-12-28T21:00:00.000Z");
+    assert.equal(lastMondayNoonCt(cutoff).toISOString(), "2026-12-28T21:00:00.000Z");
+  });
 });

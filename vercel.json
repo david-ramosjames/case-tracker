@@ -126,7 +126,7 @@
     },
     {
       "path": "/api/cron/trophy-quo-facts",
-      "schedule": "5-55/5 13-19 * * 1"
+      "schedule": "5-55/5 13-22 * * 1"
     }
   ],
   "functions": {
