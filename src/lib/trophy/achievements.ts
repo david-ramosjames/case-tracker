@@ -62,7 +62,7 @@ export function milestoneAfter(run: number) {
   return (Math.floor(run / 5) + 1) * 5;
 }
 
-function criteria(def: Definition) {
+export function criteria(def: Definition) {
   const metric = METRICS[def.metric].toLowerCase();
   if (def.closingOnly) {
     const source = def.metric === "reviews"

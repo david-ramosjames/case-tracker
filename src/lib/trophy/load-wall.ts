@@ -1,13 +1,13 @@
 import type { SessionUser } from "@/lib/auth/types";
 import { canBrowseTrophyRooms, trophyOwnerId } from "./access";
-import { HISTORY_START } from "./catalog";
+import { HISTORY_START, METRICS } from "./catalog";
 import { trophyClock } from "./clock";
 import { pages } from "./paging";
 import { trophyDb } from "./repository";
 import { compileProgress, type FirmProgress, type Frame, type PersonalProgress } from "./snapshots";
 import { trophyStaff, uniqueContact } from "./staff";
 import { reportingStart, type TrophyPerson, type TrophyWall } from "./wall";
-import type { Sticker } from "./achievements";
+import { criteria, type Sticker } from "./achievements";
 
 export function wallFromProgress(
   firm: FirmProgress, account: PersonalProgress | undefined, viewer: TrophyPerson, selectable: TrophyPerson[],
@@ -16,19 +16,23 @@ export function wallFromProgress(
   const clock = trophyClock(now);
   const person = account?.person ?? viewer;
   const stale = firm.currentWeek !== clock.current;
-  // Older cached walls omit the open period until the next scheduled refresh.
-  function withPeriod(item: Sticker) {
+  // Refresh cached display copy without changing the published results or claim keys.
+  function displaySticker(item: Sticker) {
     const { def } = item;
+    if (def.metric === "lawsuit_filed" && def.title !== METRICS.lawsuit_filed) {
+      item = { ...item, def: { ...def, title: METRICS.lawsuit_filed }, criteria: criteria(def) };
+    }
     if (item.periodStart || def.kind !== "award" || def.rule === "manual") return item;
     const calendar = def.roles.includes("firm") && (def.metric === "signed" || def.metric === "fees");
     return { ...item, periodStart: reportingStart(calendar ? clock.today : firm.currentWeek, def.period) };
   }
   return {
     viewerId: viewer.id, person, people: selectable, currentWeek: firm.currentWeek, refreshedAt,
-    individualRecords: firm.individualRecords,
-    score: account?.score, care: account?.care, personal: account?.personal.map(withPeriod) ?? [],
+    individualRecords: firm.individualRecords.map(record => record.metric === "lawsuit_filed"
+      ? { ...record, title: METRICS.lawsuit_filed } : record),
+    score: account?.score, care: account?.care, personal: account?.personal.map(displaySticker) ?? [],
     lastWeekScore: stale || firm.prior !== clock.prior ? undefined : account?.lastWeekScore,
-    winners: firm.winners, quarter: firm.quarter, firm: firm.firm.map(withPeriod), historySince: firm.historySince,
+    winners: firm.winners, quarter: firm.quarter, firm: firm.firm.map(displaySticker), historySince: firm.historySince,
     review: !firm.published || stale ? {
       week: clock.prior, stage: clock.reviewing ? "review" : clock.publish ? "waiting" : "publishing",
       personal: stale ? {} : account?.pending ?? {}, firm: stale ? {} : firm.pending ?? {},

@@ -88,7 +88,7 @@ export function pointExamples(kind: Kind, role: GuideRole): PointExample[] {
     (role === "all" || (role === "closings" ? def.closingOnly : !def.closingOnly && (def.roles.includes(role) || def.metric === "signed")))
   ).map(def => ({
     id: def.id,
-    title: def.metric === "lawsuit_filed" ? "Lawsuits filed" : def.title,
+    title: def.title,
     who: eligibleGroup(def),
     icon: figureForDefinition(def),
     levels: pointLevels(def),

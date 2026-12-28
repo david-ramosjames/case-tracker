@@ -57,7 +57,7 @@ export function trophyDestination(path: string): { view: TrophyViewId; filter?: 
 export const METRICS = {
   overall: "Weekly performance",
   demand_sent: "Demands sent",
-  lawsuit_filed: "Lawsuits sent",
+  lawsuit_filed: "Lawsuits Filed",
   discovery_responses: "Discovery responses",
   lit_event_scheduled: "Lit events scheduled",
   lit_completed_combined: "Lit events completed",
