@@ -300,6 +300,18 @@ async function fanOutPulseItem(
         ...(item.pulseSignal === "discovery_responses"
           ? { performance_deliverable: "discovery_responses" }
           : {}),
+        ...(item.suggestedStage === "Dmd" &&
+        /\bdemand\b/i.test([item.pulseLabel, item.reason, item.excerpt].filter(Boolean).join(" ")) &&
+        /\b(sent|e-?mailed|mailed|faxed|delivered|submitted)\b/i.test(
+          [item.pulseLabel, item.reason, item.excerpt].filter(Boolean).join(" "),
+        ) &&
+        (resolvedRecord.tracker.caseStage === "Lit" ||
+          resolvedRecord.tracker.caseStage === "Settled" ||
+          resolvedRecord.tracker.caseStage === "Disengaged" ||
+          resolvedRecord.tracker.caseStage === "Referred" ||
+          resolvedRecord.tracker.caseStage === "Terminated")
+          ? { performance_deliverable: "demand_sent" }
+          : {}),
       },
       slackChannelId: match.slackChannelId,
     }));

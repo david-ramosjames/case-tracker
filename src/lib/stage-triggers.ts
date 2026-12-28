@@ -119,9 +119,26 @@ export function isPulseStageOwnedByDisbursingSheet(item: {
   return item.suggestedStage === "Settled" || item.pulseSignal === "disbursed";
 }
 
+function completedDemandCredit(item: {
+  suggestedStage: CaseStage | null;
+  pulseLabel?: string | null;
+  reason?: string | null;
+  excerpt?: string | null;
+}) {
+  if (item.suggestedStage !== "Dmd") return false;
+  const hay = [item.pulseLabel, item.reason, item.excerpt].filter(Boolean).join(" ");
+  return /\bdemand\b/i.test(hay) && /\b(sent|e-?mailed|mailed|faxed|delivered|submitted)\b/i.test(hay);
+}
+
 export function shouldSkipPulseSuggestion(
   record: CaseRecord,
-  item: { suggestedStage: CaseStage | null; pulseSignal?: PulseSignal | null },
+  item: {
+    suggestedStage: CaseStage | null;
+    pulseSignal?: PulseSignal | null;
+    pulseLabel?: string | null;
+    reason?: string | null;
+    excerpt?: string | null;
+  },
 ) {
   if (isPulseStageOwnedByDisbursingSheet(item)) {
     return "sheet_sync_owned";
@@ -141,7 +158,10 @@ export function shouldSkipPulseSuggestion(
 
   if (record.tracker.caseStage === item.suggestedStage) return "already_at_stage";
 
+  // A sent demand still counts after the case has moved on. Stage only decides
+  // whether confirming the demand should also move the case.
   if (isPulseStageRegression(record.tracker.caseStage, item.suggestedStage)) {
+    if (completedDemandCredit(item)) return null;
     return "stage_regression";
   }
 
