@@ -148,6 +148,38 @@ const LIT_COMPLETED_TYPES: PerformanceDeliverableType[] = [
   "hearing_trial",
 ];
 
+function editDistance(a: string, b: string) {
+  const prev = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i++) {
+    let diagonal = prev[0]!;
+    prev[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const nextDiagonal = prev[j]!;
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      prev[j] = Math.min(prev[j]! + 1, prev[j - 1]! + 1, diagonal + cost);
+      diagonal = nextDiagonal;
+    }
+  }
+  return prev[b.length]!;
+}
+
+/**
+ * Calendar titles sometimes misspell deposition ("Depostion", "Depoition").
+ * Exact depo/deposition still match; nearby spellings count when they start with dep
+ * and are at most 2 edits from deposition or depositions. deposit/deponent stay out.
+ */
+export function wordLooksLikeDeposition(raw: string) {
+  const word = raw.toLowerCase();
+  if (word === "depo" || word === "depos" || word === "deposition" || word === "depositions") return true;
+  if (word.length < 7 || word.length > 12 || !word.startsWith("dep")) return false;
+  return editDistance(word, "deposition") <= 2 || editDistance(word, "depositions") <= 2;
+}
+
+export function titleLooksLikeDeposition(text: string | null | undefined) {
+  const words = (text ?? "").toLowerCase().match(/[a-z]+/g) ?? [];
+  return words.some((word) => wordLooksLikeDeposition(word));
+}
+
 /**
  * Schedule Lit Event Type key (hearing_type): deposition | mediation | hearing | trial.
  * Used to match DF creates to the correct open plan row on a case.
@@ -157,7 +189,7 @@ export function classifyLitEventKind(
   eventKind?: string | null,
 ): "deposition" | "mediation" | "hearing" | "trial" | null {
   const hay = `${title ?? ""} ${eventKind ?? ""}`.toLowerCase();
-  if (hay.includes("depo")) return "deposition";
+  if (titleLooksLikeDeposition(hay) || hay.includes("depo")) return "deposition";
   if (hay.includes("mediat")) return "mediation";
   if (/\b(jury\s+)?(bench\s+)?trial\b/.test(hay) && !/\b(deadline|notice|motion|expert|limine|exchange)\b/.test(hay)) {
     return "trial";
@@ -251,7 +283,11 @@ const LIT_PERIPHERAL_TITLE_RE =
 
 /** Title clearly is the attendance event. */
 const LIT_MAIN_EVENT_TITLE_RE =
-  /\b((jury|bench)\s+)?trial\b|\bdeposition\b|\bmediation\b|\bhearing\b|\barbitration\b|\bdepo\b/i;
+  /\b((jury|bench)\s+)?trial\b|\bmediation\b|\bhearing\b|\barbitration\b/i;
+
+function titleLooksLikeMainLitEvent(title: string) {
+  return titleLooksLikeDeposition(title) || LIT_MAIN_EVENT_TITLE_RE.test(title);
+}
 
 /**
  * True for the litigation appearance itself (depo / mediation / hearing / trial),
@@ -278,26 +314,29 @@ export function isLitigationAttendanceEvent(
   // DocketFlow often stores real depos/hearings as schedule_kind=deadline. Keep those when
   // the title itself is clearly the appearance; still drop true deadline/reminder rows.
   if (event.scheduleKind === "deadline") {
-    if (!LIT_MAIN_EVENT_TITLE_RE.test(title)) return false;
+    if (!titleLooksLikeMainLitEvent(title)) return false;
     if (/\b(deadline|reminder|notice|due date|motion|file|filing|exchange|expert)\b/i.test(title)) {
       return false;
     }
   }
 
-  if (!/\b(depo(?:sition)?|mediat(?:ion)?|hearing|trial|arbitration)\b/i.test(hay)) return false;
+  if (!titleLooksLikeDeposition(hay) && !/\b(mediat(?:ion)?|hearing|trial|arbitration)\b/i.test(hay)) return false;
   if (/\b(deadline|reminder|notice|task)\b/.test(kind)) return false;
 
   // Reminder / announce-ready calendar rows sometimes land as meetings — still not the appearance.
   if (/\breminder\b/i.test(title)) return false;
   if (/\bannounce\s+ready\b/i.test(title)) return false;
   // Prep blocks are adjacent work, not the mediation/hearing itself.
-  if (/\b(mediation|hearing|trial|depo(?:sition)?)\s+prep\b/i.test(title) || /\bprep\b/i.test(title) && /\b(mediation|hearing|trial)\b/i.test(title)) {
+  if (
+    /\bprep\b/i.test(title) &&
+    (titleLooksLikeDeposition(title) || /\b(mediation|hearing|trial)\b/i.test(title))
+  ) {
     return false;
   }
 
   if (title && LIT_PERIPHERAL_TITLE_RE.test(title)) {
     // Keep only when the title itself is the main event (e.g. "Jury Trial", "Plaintiff Deposition").
-    if (!LIT_MAIN_EVENT_TITLE_RE.test(title)) return false;
+    if (!titleLooksLikeMainLitEvent(title)) return false;
     // "Trial — File motions in limine" / "Trial deadline" still peripheral.
     if (/\b(file|deadline|motion|notice|exchange|expert)\b/i.test(title)) return false;
   }
@@ -402,7 +441,7 @@ function significantLitTokens(text: string | null | undefined): Set<string> {
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ")
     .split(/\s+/)
-    .filter((t) => t.length >= 3 && !LIT_MATCH_STOPWORDS.has(t));
+    .filter((t) => t.length >= 3 && !LIT_MATCH_STOPWORDS.has(t) && !wordLooksLikeDeposition(t));
   return new Set(tokens);
 }
 

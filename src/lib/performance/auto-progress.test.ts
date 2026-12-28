@@ -7,6 +7,7 @@ import {
   isAsoCalendarEvent,
   isConfirmableAutoProgress,
   isLitigationAttendanceEvent,
+  wordLooksLikeDeposition,
 } from "./auto-progress";
 import { type PerformanceCommitment, type PerformanceDeliverable } from "./types";
 import { type CaseRecord, type DocketFlowScheduledEvent } from "@/lib/types";
@@ -60,8 +61,14 @@ function commitment(deliverableId: string): PerformanceCommitment {
 describe("auto-progress", () => {
   it("classifies lit event titles", () => {
     assert.equal(classifyLitDeliverableType("Plaintiff Deposition"), "deposition");
+    assert.equal(classifyLitDeliverableType("Depostion - Def Driver (Aurelio Olvera) -JZ"), "deposition");
+    assert.equal(classifyLitDeliverableType("Depoition - Plt - Gordon"), "deposition");
     assert.equal(classifyLitDeliverableType("Mediation"), "mediation");
     assert.equal(classifyLitDeliverableType("Jury Trial"), "hearing_trial");
+    assert.equal(wordLooksLikeDeposition("depostion"), true);
+    assert.equal(wordLooksLikeDeposition("depoition"), true);
+    assert.equal(wordLooksLikeDeposition("deposit"), false);
+    assert.equal(wordLooksLikeDeposition("deponent"), false);
     assert.ok(
       isLitigationAttendanceEvent({
         title: "Depo of Defendant",
@@ -127,6 +134,33 @@ describe("auto-progress", () => {
         scheduleKind: "meeting",
       }),
       true,
+    );
+    assert.equal(
+      isLitigationAttendanceEvent({
+        title: "Depostion - Def Driver (Aurelio Olvera) -JZ",
+        eventKind: "other_event",
+        category: "other",
+        scheduleKind: "meeting",
+      }),
+      true,
+    );
+    assert.equal(
+      isLitigationAttendanceEvent({
+        title: "Depoition - Plt - Gordon Casimir",
+        eventKind: "other_event",
+        category: "other",
+        scheduleKind: "meeting",
+      }),
+      true,
+    );
+    assert.equal(
+      isLitigationAttendanceEvent({
+        title: "Depostion prep - Def Driver",
+        eventKind: "other_event",
+        category: "other",
+        scheduleKind: "meeting",
+      }),
+      false,
     );
     assert.equal(
       isLitigationAttendanceEvent({
@@ -863,6 +897,40 @@ describe("auto-progress", () => {
       dismissedDocketEventIds: new Set(["ev-real"]),
     });
     assert.equal(candidates.filter((c) => c.docketEventId === "ev-real").length, 0);
+  });
+
+  it("counts a misspelled deposition against the open defendant depo plan", () => {
+    const planned = deliverable({
+      id: "d-olvera",
+      deliverableType: "lit_event_scheduled",
+      workflowStatus: "backlog",
+      hearingType: "deposition",
+      documentLabel: "Depo - D AURELIO OLVERA",
+      identityLabel: "deposition · Depo - D AURELIO OLVERA",
+      notes: "Depo - D AURELIO OLVERA [goals-import]",
+      caseNumber: "1582",
+      caseId: "c1",
+    });
+    const event = paraLitEvent(
+      "ev-olvera",
+      "Depostion - Def Driver (Aurelio Olvera) -JZ",
+      "2027-02-02",
+      "2026-12-24T22:01:11.202Z",
+    );
+    const { autoCompletes, candidates } = buildAutoProgress({
+      role: "paralegal",
+      personId: "para",
+      weekStart: "2026-12-21",
+      signalSince: "2026-12-21",
+      records: [paraRecord],
+      deliverables: [planned],
+      commitments: [],
+      eventsByCaseId: { c1: [event] },
+    });
+    assert.equal(autoCompletes.length, 1);
+    assert.equal(autoCompletes[0]?.deliverableId, "d-olvera");
+    assert.equal(autoCompletes[0]?.docketEventId, "ev-olvera");
+    assert.equal(candidates.some((c) => c.docketEventId === "ev-olvera"), false);
   });
 
   it("shows HOLD DF rows as one non-confirmable early signal", () => {
