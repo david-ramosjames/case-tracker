@@ -87,6 +87,7 @@ export type Definition = {
   goal?: boolean;
   compareRole?: Role;
   titleKey?: string;
+  closingOnly?: boolean;
 };
 
 const score: Role[] = ["paralegal", "attorney"];
@@ -94,7 +95,6 @@ const service: Role[] = [...score, "legal_assistant", "intake"];
 const para: Role[] = ["paralegal"];
 const atty: Role[] = ["attorney"];
 const assistant: Role[] = ["legal_assistant", "intake"];
-const disbursementAssistant: Role[] = ["legal_assistant"];
 const firm: Scope[] = ["firm"];
 
 function streak(roles: Scope[], metric: Metric, target: number | "goal", title = String(METRICS[metric])): Definition {
@@ -126,7 +126,7 @@ function title(role: Role, titleKey: string, metric: Metric, name: string): Defi
 }
 
 // One definition per collectible. Role records and threshold upgrades live inside the same sticker.
-export const CATALOG: Definition[] = [
+const baseCatalog: Definition[] = [
   award(service, "spotlight", [], "Bud Light Spotlight", "week"),
   streak(score, "overall", 1, "Weekly performance"),
   award(score, "overall", [], "Perfect month"),
@@ -173,11 +173,6 @@ export const CATALOG: Definition[] = [
   title("legal_assistant", "calls", "calls", "Calls champion"),
   title("legal_assistant", "texts", "texts", "Texts champion"),
 
-  // A designated assistant has a personal record, separate from the attorney competition.
-  streak(disbursementAssistant, "disbursement", 1),
-  record(disbursementAssistant, "disbursement"),
-  award(disbursementAssistant, "disbursement", [5, 10]),
-
   record(assistant, "signed", "intake"),
   award(assistant, "signed", [10], "Exceptional signing week", "week"),
   award(assistant, "signed", [20, 30]),
@@ -204,18 +199,23 @@ export const CATALOG: Definition[] = [
   record(firm, "disbursement"),
 ];
 
+// The closing assistant earns personal points on exactly these two firm goals.
+// Share periods and thresholds with the firm while keeping claims and records separate.
+const closingAwards: Definition[] = baseCatalog
+  .filter(def => def.roles.includes("firm") && (def.metric === "disbursement" || def.metric === "reviews"))
+  .map(def => ({ ...def, id: def.id.replace(/^firm-/, "legal_assistant-"), roles: ["legal_assistant"], closingOnly: true }));
+
+export const CATALOG = [...baseCatalog, ...closingAwards];
+
 export function supportsPhones(roles: readonly string[]) {
   return roles.includes("intake") || roles.includes("legal_assistant");
 }
 
-export function isAssistantDisbursement(def: Definition) {
-  return def.metric === "disbursement" && def.roles.includes("legal_assistant");
-}
-
 export function definitionsFor(roles: Scope[], creditedSigner = false, handlesDisbursements = false) {
+  if (handlesDisbursements && roles.includes("legal_assistant")) return closingAwards;
   // Intake Manager credits the saved handler, independent of their login role.
-  return CATALOG.filter((def) =>
-    (def.roles.some((role) => roles.includes(role)) && (!isAssistantDisbursement(def) || handlesDisbursements)) ||
+  return baseCatalog.filter((def) =>
+    def.roles.some((role) => roles.includes(role)) ||
     (creditedSigner && !roles.includes("firm") && def.metric === "signed" && !def.roles.includes("firm"))
   );
 }

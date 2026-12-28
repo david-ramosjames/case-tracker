@@ -23,7 +23,8 @@ async function submit(endpoint: string, body: object, method = "POST") {
   return result;
 }
 
-export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveStars, operations, slack }: {
+export function TrophyAdminView({ weekStart, weekLabel, people, closingId, spotlight, fiveStars, operations, slack }: {
+  closingId?: string;
   slack?: React.ReactNode;
   operations: React.ReactNode;
   weekStart: string; weekLabel: string; people: TrophyPerson[];
@@ -36,6 +37,7 @@ export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveS
   const [note, setNote] = useState(spotlight?.note ?? "");
   const [review, setReview] = useState(empty);
   const [ids, setIds] = useState<string[]>();
+  const [automaticId, setAutomaticId] = useState(closingId);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -72,6 +74,7 @@ export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveS
       platform: row.platform ?? "Google", url: row.url ?? "", note: row.note ?? "",
     });
     setIds(row.contactIds);
+    setAutomaticId(closingId);
     setConfirmed(false);
     setMessage("");
     document.getElementById("review-form")?.scrollIntoView({ block: "start" });
@@ -102,7 +105,7 @@ export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveS
           <div className="mt-3 flex flex-wrap items-end gap-4 text-sm font-bold">
             <label>Recipient<select className={field} value={contactId} onChange={(e) => setContactId(e.target.value)}>
               <option value="">Choose staff</option>
-              {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              {people.filter(p => p.id !== closingId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select></label>
             <label className="min-w-48 flex-1">Leadership note (optional)
               <input className={field} value={note} onChange={(e) => setNote(e.target.value)} />
@@ -130,6 +133,7 @@ export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveS
             if (!ids) {
               const data = await submit("five-star", { ...review, preview: true });
               setIds(data.ids);
+              setAutomaticId(data.closingId);
               setConfirmed(false);
               return "Check the suggested team against the review date.";
             }
@@ -159,10 +163,12 @@ export function TrophyAdminView({ weekStart, weekLabel, people, spotlight, fiveS
               earns credit. The firm counts the review once.</p>
             <div className="my-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {reviewStaff.map((person) => <label key={person.id} className="flex items-center gap-2">
-                <input type="checkbox" checked={ids.includes(person.id)} onChange={(e) => {
+                <input type="checkbox" disabled={person.id === automaticId} checked={ids.includes(person.id)} onChange={(e) => {
                   setIds(e.target.checked ? [...ids, person.id] : ids.filter((id) => id !== person.id));
                   setConfirmed(false);
-                }} /><span>{person.name}<small className="block text-slate-600">{person.roles.map(role => ROLE_LABEL[role]).join(" · ")}</small></span>
+                }} /><span>{person.name}<small className="block text-slate-600">{person.id === automaticId
+                  ? "Automatic for reviews dated after settlement"
+                  : person.roles.map(role => ROLE_LABEL[role]).join(" · ")}</small></span>
               </label>)}
             </div>
             <label className="flex items-center gap-2 font-bold">

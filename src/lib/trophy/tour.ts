@@ -3,10 +3,11 @@ import { definitionsFor, ROLE_LABEL, SIGNING_GOAL, type Metric } from "./catalog
 import { shiftWeekStart } from "./compute";
 import type { TrophyWall } from "./wall";
 
-export const tourLabels = { ...ROLE_LABEL, signer: "Intake credit", firm: "Firm" };
+export const tourLabels = { ...ROLE_LABEL, closings: "Disbursements & reviews", signer: "Intake credit", firm: "Firm" };
 export type Track = keyof typeof tourLabels;
 
 export function tourTracks(wall: Pick<TrophyWall, "person" | "personal">): Track[] {
+  if (wall.personal.some(s => s.def.closingOnly && s.progress !== "Previous role")) return ["closings"];
   const roles = wall.person.roles;
   const signing = wall.personal.some(s => s.def.metric === "signed");
   if (!roles.length) return [signing ? "signer" : "firm"];
@@ -43,6 +44,11 @@ export const lessons: Record<Track, Lesson> = {
     streak: "reviews", habit: "Earn at least one five-star review each week.",
     record: "calls", title: "Lead legal assistants and Intake in calls answered or texts sent to earn a weekly title.",
   },
+  closings: {
+    milestone: "disbursement", activity: "Every completed disbursement across the firm counts toward your monthly goal.",
+    streak: "reviews", habit: "Keep your streak with a five-star review each week. Reviews count across all cases only when dated after settlement.",
+    record: "disbursement", title: "",
+  },
   intake: { ...signing, title: "Lead Intake and legal assistants in calls answered or texts sent to earn a weekly title." },
   signer: signing,
   firm: {
@@ -56,7 +62,8 @@ export const lessons: Record<Track, Lesson> = {
 // Neither a staff identifier nor a real win key is submitted by the tour.
 export function tourExamples(track: Track, currentWeek: string) {
   const lesson = lessons[track];
-  const catalog = definitionsFor(track === "signer" ? [] : [track], track === "signer");
+  const catalog = track === "closings" ? definitionsFor(["legal_assistant"], false, true)
+    : definitionsFor(track === "signer" ? [] : [track], track === "signer");
   const milestone = catalog.find(d => d.kind === "award" && d.metric === lesson.milestone && d.period === "month")!;
   const streak = catalog.find(d => d.kind === "streak" && d.metric === lesson.streak)!;
   const target = milestone.thresholds![0];
@@ -90,7 +97,7 @@ export function tourStops(wall: TrophyWall, track: Track): TourStop[] {
   if (!firm && personal) steps.push({ id: "personal", label: "Personal records", firm, item: personal });
   if (total) steps.push({ id: "firm", label: "Firm records", firm: true, item: total });
   if (firm && wall.individualRecords.length) steps.push({ id: "individual", label: "Individual records", firm });
-  steps.push({ id: "winners", label: "Weekly winners", firm: true });
+  if (track !== "closings") steps.push({ id: "winners", label: "Weekly winners", firm: true });
   if (milestone) steps.push({ id: "claim", label: "Claiming", firm, item: milestone });
   return steps;
 }

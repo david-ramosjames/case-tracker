@@ -17,6 +17,7 @@ export type Frame = {
   firm: Week;
   months: Fact[];
   quarters: Fact[];
+  closingReviews?: Record<string, { assignedAt: string; counts: boolean }>;
   spotlight?: { contactId: string; name: string; note?: string | null };
 };
 
@@ -30,8 +31,8 @@ export type Correction = {
 
 export function allowedCorrections(frame: Frame, owner: string): Correction["metric"][] {
   const seat = Object.hasOwn(frame.staff, owner) ? frame.staff[owner] : undefined;
-  if (owner !== "firm" && !seat) return [];
-  // The assistant's disbursements come from the firm total. Correct that total in one place.
+  // The closing assistant's only sources are the firm total and dated reviews.
+  if ((owner !== "firm" && !seat) || seat?.week.handlesDisbursements) return [];
   const metrics = definitionsFor(seat?.person.roles ?? ["firm"], !!seat?.week.values.signed)
     .map((d) => d.metric).filter((m) => !["reviews", "spotlight", "fees"].includes(m));
   // Firm signings and fees use calendar totals from Case Tracker, not a sum of weekly credits.
@@ -92,7 +93,7 @@ export function advanceFrame(old: Frame | undefined, fresh: Frame, clock: Trophy
 }
 
 function winnersFromSnapshot(frame: Frame) {
-  const seats = Object.values(frame.staff);
+  const seats = Object.values(frame.staff).filter(s => !s.week.handlesDisbursements);
   const bagsByPerson = new Map<string, WeekMetricBag[]>();
   const quoFacts = [];
   for (const { person, week } of seats) {
@@ -105,7 +106,8 @@ function winnersFromSnapshot(frame: Frame) {
   return buildWeeklyWinners({
     people: seats.map((s) => s.person), eligible: (id) => frame.staff[id]?.week.eligible !== false,
     bagsByPerson, quoFacts, currentWeekStart: shiftWeekStart(frame.start, 1),
-    spotlightsByWeek: new Map(frame.spotlight ? [[frame.start, frame.spotlight]] : []),
+    spotlightsByWeek: new Map(frame.spotlight && !frame.staff[frame.spotlight.contactId]?.week.handlesDisbursements
+      ? [[frame.start, frame.spotlight]] : []),
   })[0];
 }
 
@@ -150,7 +152,7 @@ export function compileProgress(source: Frame[], clock: TrophyClock, firstPoints
       const week = seat?.week ?? { start: frame.start, eligible: false, values: {} };
       // Use the same confirmed or provisional total even after an audited firm correction.
       const values = week.handlesDisbursements
-        ? { ...week.values, disbursement: frame.firm.values.disbursement } : week.values;
+        ? { reviews: week.values.reviews, disbursement: frame.firm.values.disbursement } : week.values;
       return { ...week, values, roles: seat?.person.roles, provisional: frame.stage !== "final" };
     }));
   }
@@ -173,9 +175,10 @@ export function compileProgress(source: Frame[], clock: TrophyClock, firstPoints
     const items = collection({ person, comparisons, weeks, currentWeek: clock.current, winners });
     if (firstPointsWeek) credits.push(...pointCredits(person.id, items, weeks, clock.current, firstPointsWeek));
     personal.set(person.id, {
-      person, personal: items, score: row?.week.eligible === false ? undefined : row?.week.values.overall,
-      lastWeekScore: previous?.eligible === false ? undefined : previous?.values.overall,
-      care: row?.care, pending: pending?.staff[person.id] ? previous?.values : undefined, meetingCare: pending?.staff[person.id]?.care,
+      person, personal: items, score: row?.week.eligible === false || row?.week.handlesDisbursements ? undefined : row?.week.values.overall,
+      lastWeekScore: previous?.eligible === false || row?.week.handlesDisbursements ? undefined : previous?.values.overall,
+      care: row?.week.handlesDisbursements ? undefined : row?.care, pending: pending?.staff[person.id] ? previous?.values : undefined,
+      meetingCare: row?.week.handlesDisbursements ? undefined : pending?.staff[person.id]?.care,
     });
   }
   return { firm, personal, credits };

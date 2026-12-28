@@ -12,7 +12,7 @@ import { currentQuarter, listWeekStartsInclusive, quarterBounds, type WeekMetric
 import { readSignings } from "./intake-facts";
 import { phoneWeek } from "./quo-facts";
 import { dailyQuoReports, listFiveStarReviewsSince, listHygieneSnapshotsSince, listSpotlightsSince } from "./repository";
-import { reviewCount } from "./reviews";
+import { applyReviewCredits } from "./reviews";
 import { scoreData } from "./score-data";
 import { advanceFrame, type Frame } from "./snapshots";
 import { disbursementAssistantId, trophyPeopleFromUsers, trophyStaff } from "./staff";
@@ -57,7 +57,8 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
     initial ? listHygieneSnapshotsSince(since) : [],
     getPerformanceAssumptions().catch(() => null),
   ]);
-  const records = [...new Map(recordsRaw.map((r) => [r.shared.id, r])).values()];
+  const cases = new Map(recordsRaw.map((r) => [r.shared.id, r]));
+  const records = [...cases.values()];
   if (!directory.length || (!records.length && stored.length)) throw new Error("Firm data is unavailable.");
   const { bagsByPerson, eligible, targets, done } = scoring;
   const signers = new Set(signings.credits.map((c) => c.contact));
@@ -96,7 +97,7 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
     const current = start === clock.current;
     const historic = start < clock.prior;
     const end = current ? clock.today : weekEndFromStart(start);
-    const phone = phoneWeek(directory, people, reports, start, clock.today);
+    const phone = phoneWeek(directory, people.filter(p => p.id !== disbursementAssistant), reports, start, clock.today);
     if (daily && (!historic || start === recover)) {
       diagnostics.missingDays.push(...phone.missingDays);
       diagnostics.missingCoverage.push(...phone.missingCoverage);
@@ -108,7 +109,7 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
       demand_sent: result.demand_sent, lawsuit_filed: result.lawsuit_filed,
       discovery_responses: result.discovery_responses, lit_event_scheduled: result.lit_event_scheduled,
       settlement: result.settlement, disbursement: result.disbursement, signed: result.new_case,
-      lit_completed_combined: result.deposition + result.mediation + result.hearing, reviews: reviewCount(reviews),
+      lit_completed_combined: result.deposition + result.mediation + result.hearing,
     } };
     const spot = spots.find((s) => s.weekStart === start);
     const frame: Frame = {
@@ -136,6 +137,11 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
     };
     for (const person of people) {
       const id = person.id;
+      if (id === disbursementAssistant) {
+        // Disbursements are read from the firm frame at publication, including any corrections.
+        frame.staff[id] = { person, week: { start, eligible: eligible(id, start), handlesDisbursements: true, values: {} } };
+        continue;
+      }
       const cards = bagsByPerson.get(id)?.filter((c) => c.weekStart === start) ?? [];
       const card = cards.find((c) => c.role === "paralegal") ?? cards[0];
       const second = cards.length > 1 ? cards.find((c) => c.role === "attorney") : undefined;
@@ -145,16 +151,16 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
       const leads = signings.credits.filter((c) => c.contact === id && c.week === start).map((c) => c.lead);
       const week: Week = {
         start, eligible: eligible(id, start),
-        ...(id === disbursementAssistant ? { handlesDisbursements: true } : {}),
         goals: { ...card?.targets, signed: SIGNING_GOAL },
         attorney: second && scoreValues(second),
         offDuty: activity?.offDuty, noClients: care?.assigned === 0,
-        values: { ...scoreValues(card), signed: leads.length, reviews: reviewCount(reviews, id),
+        values: { ...scoreValues(card), signed: leads.length,
           calls: activity?.calls, texts: activity?.texts, coverage: activity?.coverage,
           contact: care?.contact ?? before?.over30Count, sentiment: care?.sentiment ?? before?.negativeCount },
       };
       frame.staff[id] = { person, week, care, leads: leads.length ? leads : undefined };
     }
+    applyReviewCredits(frame, reviews, cases);
     changes.push(advanceFrame(old.get(start), frame, clock, initial || recover === start));
   }
   return { changes, diagnostics };

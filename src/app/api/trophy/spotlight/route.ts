@@ -6,7 +6,7 @@ import { FIRST_REPORTING_WEEK } from "@/lib/trophy/catalog";
 import { clearSpotlight, upsertSpotlight } from "@/lib/trophy/repository";
 import { findContactForSession } from "@/lib/auth/access";
 import { weekStartMondayCt } from "@/lib/performance/weeks";
-import { trophyPeopleFromUsers, trophyStaff } from "@/lib/trophy/staff";
+import { disbursementAssistantId, trophyPeopleFromUsers, trophyStaff } from "@/lib/trophy/staff";
 import { getUsers } from "@/lib/supabase/services";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +37,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, cleared: true });
   }
   const users = await getUsers();
-  if (!trophyPeopleFromUsers(await trophyStaff()).some((p) => p.id === body.contactId)) {
+  const staff = await trophyStaff();
+  const people = trophyPeopleFromUsers(staff);
+  if (body.contactId === disbursementAssistantId(staff, people, weekStart) || !people.some((p) => p.id === body.contactId)) {
     return NextResponse.json({ error: "Select an eligible employee." }, { status: 400 });
   }
   const actor = findContactForSession(users, sessionUser);

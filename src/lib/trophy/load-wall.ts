@@ -63,7 +63,9 @@ export async function loadTrophyWall(input: { sessionUser: SessionUser; personId
   // Between deployment and the next scheduled publication, the cached wall
   // may still include pre-2026 results and one-case signing streaks. Rebuild
   // from the Trophy Room snapshots only. Never write from a page request.
-  if (!firm.individualRecords || firm.historySince < HISTORY_START) {
+  const oldClosingShelf = account?.personal.some(item =>
+    item.def.id === "legal_assistant-run-disbursement" && !item.def.closingOnly);
+  if (oldClosingShelf || !firm.individualRecords || firm.historySince < HISTORY_START) {
     const rows = await pages((from, to) => db.from("trophy_weekly_snapshots").select("snapshot")
       .gte("week_start", HISTORY_START).lte("week_start", firm.currentWeek).order("week_start").range(from, to));
     const compiled = compileProgress(rows.map(row => row.snapshot as Frame), trophyClock(new Date(shared.refreshed_at)));

@@ -7,7 +7,8 @@ import { getCases, getUsers } from "@/lib/supabase/services";
 import { canManageTrophyAwards } from "@/lib/trophy/access";
 import { FIRST_REPORTING_WEEK } from "@/lib/trophy/catalog";
 import { saveFiveStarReview, deleteFiveStarReview } from "@/lib/trophy/repository";
-import { trophyPeopleFromUsers, trophyStaff } from "@/lib/trophy/staff";
+import { afterSettlement, reviewRecipients } from "@/lib/trophy/reviews";
+import { disbursementAssistantId, trophyPeopleFromUsers, trophyStaff } from "@/lib/trophy/staff";
 import { chicagoTodayYmd, weekStartMondayCt } from "@/lib/performance/weeks";
 
 export const dynamic = "force-dynamic";
@@ -32,15 +33,23 @@ export async function POST(request: Request) {
   const [cases, users] = await Promise.all([getCases({ includeSignFlow: false }), getUsers()]);
   const record = cases.find((row) => cleanCaseNumber(row.shared.caseNumber) === caseNumber);
   if (!record) return NextResponse.json({ error: "Case not found." }, { status: 404 });
-  const eligible = new Set(trophyPeopleFromUsers(await trophyStaff()).map((p) => p.id));
+  const staff = await trophyStaff();
+  const people = trophyPeopleFromUsers(staff);
+  const eligible = new Set(people.map((p) => p.id));
+  const closingId = disbursementAssistantId(staff, people, weekStart);
+  const qualifies = afterSettlement(record.tracker, reviewedOn);
   if (body.preview === true) {
     const { attorneyId, paralegalId, legalAssistantId } = record.shared;
-    const ids = [attorneyId, paralegalId, legalAssistantId].filter(id => id && eligible.has(id));
-    return NextResponse.json({ weekStart, ids: [...new Set(ids)] });
+    const ids = [attorneyId, paralegalId, legalAssistantId].filter((id): id is string => !!id && eligible.has(id));
+    return NextResponse.json({ weekStart, ids: reviewRecipients(ids, closingId, qualifies), closingId });
   }
-  if (body.confirmed !== true || !Array.isArray(body.contactIds) || !body.contactIds.length ||
+  if (body.confirmed !== true || !Array.isArray(body.contactIds) ||
       body.contactIds.some((id: unknown) => typeof id !== "string" || !eligible.has(id))) {
     return NextResponse.json({ error: "Confirm the staff credited on the review date." }, { status: 400 });
+  }
+  const contactIds = reviewRecipients(body.contactIds, closingId, qualifies);
+  if (!contactIds.length) {
+    return NextResponse.json({ error: "Select at least one eligible staff member for this review." }, { status: 400 });
   }
   const url = String(body.url ?? "").trim();
   if (url && !/^https?:\/\/\S+$/i.test(url)) {
@@ -52,7 +61,7 @@ export async function POST(request: Request) {
   const saved = await saveFiveStarReview({
     id: body.id ? String(body.id) : undefined,
     weekStart, reviewedOn, caseId: record.shared.id, caseNumber,
-    clientNameSnapshot: record.shared.clientName, contactIds: body.contactIds,
+    clientNameSnapshot: record.shared.clientName, contactIds,
     platform: String(body.platform ?? "").trim() || "Google", url, note: String(body.note ?? "").trim() || null,
     assignedBy: findContactForSession(users, sessionUser)?.id ?? null,
   });

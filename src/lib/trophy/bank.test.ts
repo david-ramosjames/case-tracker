@@ -75,7 +75,7 @@ describe("Points on confirmed personal results", () => {
       start, stage: i === 3 ? "current" : i === 2 ? "sealed" : "final", capturedAt: start,
       staff: { a: { person: { id: "a", name: "A", roles: ["legal_assistant"] },
         week: { start, values: {}, handlesDisbursements: i >= 2 } } },
-      firm: { start, values: { disbursement: 2 } }, quarters: [], months: [],
+      firm: { start, values: { disbursement: 4 } }, quarters: [], months: [],
     }));
     assert.deepEqual(compileProgress(frames, clock, first).credits, []);
     frames[2].stage = "final";

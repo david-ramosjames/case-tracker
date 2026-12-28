@@ -139,7 +139,7 @@ export function recoverPhoneResults(frame: Frame, directory: StaffContact[], rep
   if (!missingPhoneResults(frame)) return;
   const intake = new Set(directory.filter(contact => contact.intakeAccess).map(contact => contact.id));
   const next = structuredClone(frame);
-  const people = Object.values(next.staff).map(({ person }) => {
+  const people = Object.values(next.staff).filter(({ week }) => !week.handlesDisbursements).map(({ person }) => {
     if (!supportsPhones(person.roles) && intake.has(person.id)) {
       return { ...person, roles: [...person.roles, "intake" as const] };
     }

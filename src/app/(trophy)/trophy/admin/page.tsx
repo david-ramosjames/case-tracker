@@ -1,4 +1,4 @@
-import { trophyPeopleFromUsers, trophyStaff } from "@/lib/trophy/staff";
+import { disbursementAssistantId, trophyPeopleFromUsers, trophyStaff } from "@/lib/trophy/staff";
 import { redirect } from "next/navigation";
 import { TrophyAdminView } from "@/components/trophy/trophy-admin";
 import { requireSessionUser } from "@/lib/auth/session";
@@ -8,6 +8,7 @@ import { isMonday, trophyClock } from "@/lib/trophy/clock";
 import { readFrame } from "@/lib/trophy/publish";
 import { missingPhoneResults } from "@/lib/trophy/quo-facts";
 import { allowedCorrections } from "@/lib/trophy/snapshots";
+import { reviewRecipients } from "@/lib/trophy/reviews";
 import { TrophyOperations } from "@/components/trophy/trophy-operations";
 import { canControlTrophySlack, canManageTrophyAwards } from "@/lib/trophy/access";
 import { readSlackSettings } from "@/lib/trophy/slack-delivery";
@@ -46,6 +47,8 @@ export default async function TrophyAdminPage({
   ]);
 
   const clock = trophyClock();
+  const people = trophyPeopleFromUsers(staff);
+  const closingId = disbursementAssistantId(staff, people, weekStart);
   const results = frame?.stage === "final" ? ["firm", ...Object.keys(frame.staff)].map((id) => {
     const row = frame.staff[id];
     const values = row?.week.values ?? frame.firm.values;
@@ -59,14 +62,19 @@ export default async function TrophyAdminPage({
       slack={controls && <TrophySlackSetting initial={slack} />}
       weekStart={weekStart}
       weekLabel={formatWeekRangeLabel(weekStart)}
-      people={trophyPeopleFromUsers(staff)}
+      people={people}
+      closingId={closingId}
       operations={<TrophyOperations week={weekStart} results={results}
         phones={weekStart === clock.prior && clock.publish && !!frame && missingPhoneResults(frame)}
         missed={weekStart < current && (!frame || frame.stage === "review" || frame.stage === "current") &&
           (weekStart < clock.prior || clock.publish)}
         directory={staff.map((p) => ({ id: p.id, name: p.name, enabled: !!p.intakeAccess, fixed: hasContactRole(p, "intake") }))} />}
       spotlight={spotlight}
-      fiveStars={fiveStars.filter((row) => row.weekStart === weekStart)}
+      fiveStars={fiveStars.filter(row => row.weekStart === weekStart).map(row => {
+        const saved = frame?.closingReviews?.[row.id];
+        return saved?.assignedAt !== row.assignedAt || !row.contactIds ? row :
+          { ...row, contactIds: reviewRecipients(row.contactIds, closingId, saved.counts) };
+      })}
     />
   );
 }

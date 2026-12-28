@@ -158,9 +158,13 @@ export function TrophyHome({ wall, firm, award }: { wall: TrophyWall; firm: bool
                 <span>{group.items.filter(isLit).length} / {group.items.length} {group.kind === "streak" ?
                   "active" : group.kind === "record" ? "set" : group.kind === "champion" ? "held" : "earned this period"}</span>
               </div>
+              {group.kind === "award" && group.items.some(item => item.def.closingOnly) &&
+                <p className="tr-record-caption">Every firm disbursement counts. Five-star reviews count on any case when dated after settlement.</p>}
               {group.kind === "record" && <p className="tr-record-caption">{firm
                 ? "The best totals achieved by the whole firm."
-                : "Your best weeks alongside the highest result by one person in your role."}</p>}
+                : group.items.some(item => item.def.compareRole)
+                  ? "Your best weeks alongside the highest result by one person in your role."
+                  : "Your best week for completed disbursements across the firm."}</p>}
               {rows(group.items, columns).map((row, i) =>
                 <div key={i} className="tr-shelf" style={{ gridTemplateColumns: "repeat(" + row.length + ", minmax(0, 1fr))" }}>
                   {row.map(item => <StickerTile key={item.def.id} item={item} claimed={claimed(item)}

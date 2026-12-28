@@ -46,7 +46,9 @@ export function pointCredits(owner: string, items: Sticker[], weeks: Week[], cur
         if (def.kind === "champion" && ((def.metric === "overall" && win.value <= 1) ||
           (def.metric === "lit_event_scheduled" && win.value < 4))) continue;
         // Each qualifying streak week counts, including weeks without a new jewel.
-        credit(win.start, prices[0]);
+        // Weekly milestones pay the highest level reached, once.
+        const index = def.kind === "award" && win.milestone ? def.thresholds?.indexOf(win.milestone) : 0;
+        credit(win.start, prices[index ?? 0] ?? prices[0]);
       } else {
         const period = facts.filter(w => reportingStart(w.start, def.period) === win.start);
         if (def.rule === "perfect") {

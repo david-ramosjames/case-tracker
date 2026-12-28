@@ -33,10 +33,14 @@ describe("How points work", () => {
   });
 
   it("explains the designated assistant's disbursements without giving her an attorney record", () => {
-    const items = all("legal_assistant").filter(item => item.title === "Disbursements");
+    const items = all("closings").filter(item => item.title === "Disbursements");
     assert.equal(items.length, 3);
-    assert.ok(items.every(item => item.who === "Legal assistant assigned to disbursements"));
-    assert.deepEqual(items.map(item => item.levels.map(level => level.points)), [[100], [500, 1000], [100]]);
+    assert.ok(items.every(item => item.who === "Disbursements & reviews"));
+    assert.deepEqual(items.map(item => item.levels.map(level => level.points)), [[100], [500], [100]]);
+    assert.deepEqual(all("closings").filter(item => item.title === "Five-star reviews")
+      .map(item => item.levels.map(level => level.points)), [[500], [500, 1000]]);
+    assert.equal(all("closings").length, 5);
+    assert.ok(!all("legal_assistant").some(item => item.title === "Disbursements"));
     assert.match(items[0].levels[0].rule, /firm completes/i);
     assert.ok(!all("intake").some(item => item.title === "Disbursements"));
     assert.equal(all("attorney").filter(item => item.title === "Disbursements").length, 3);

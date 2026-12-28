@@ -10,6 +10,7 @@ const people: TrophyPerson[] = [
   { id: "paralegal", name: "Maya Flores", roles: ["paralegal"] },
   { id: "attorney", name: "Gabriel Cruz", roles: ["attorney"] },
   { id: "legal_assistant", name: "Nina Patel", roles: ["legal_assistant"] },
+  { id: "closings", name: "Ana (sample)", roles: ["legal_assistant"] },
   { id: "intake", name: "Sam Rivera", roles: ["intake"] },
   { id: "dual", name: "Leah Brooks", roles: ["paralegal", "legal_assistant"] },
   { id: "new", name: "Alex Chen (new hire)", roles: ["paralegal"] },
@@ -22,6 +23,11 @@ function sampleWeeks(person: TrophyPerson): Week[] {
   return starts.map((start, i) => {
     const back = starts.length - i - 1;
     const open = back === 0;
+    if (person.id === "closings") return {
+      start, handlesDisbursements: true, values: {
+        disbursement: back === 4 ? 0 : 4, reviews: back === 2 ? 0 : open ? 3 : 1,
+      },
+    };
     const goals = { demand_sent: dual ? 5 : 4, lawsuit_filed: 3 };
     if (person.id === "new") return {
       start, goals, eligible: open, values: open ? { overall: 0.18, demand_sent: 1, lawsuit_filed: 0, discovery_responses: 0, lit_event_scheduled: 0, reviews: 0 } : {},
@@ -54,6 +60,7 @@ export function trophyFixture(id: string, review = false) {
   const bagsByPerson = new Map<string, WeekMetricBag[]>();
   const quoFacts = [];
   for (const p of people) {
+    if (p.id === "closings") continue;
     const weeks = weeksByPerson.get(p.id)!;
     bagsByPerson.set(p.id, weeks.map(({ start, values }) => ({
       weekStart: start, ...values, overall: values.overall ?? null,
@@ -91,7 +98,7 @@ export function trophyFixture(id: string, review = false) {
   }
   const wall = buildTrophyWall({
     viewerId: person.id, selectable: people, person, people, currentWeek, weeksByPerson, winners, firmWeeks: firmWeeks.map((w) => ({ ...w, provisional: review && w.start === pending })),
-    care: person.roles.every((r) => r === "intake") ? undefined : { assigned: id === "new" ? 0 : 28, contact: 0, sentiment: 0, responses: 2 },
+    care: person.id === "closings" || person.roles.every((r) => r === "intake") ? undefined : { assigned: id === "new" ? 0 : 28, contact: 0, sentiment: 0, responses: 2 },
     signedMonths: [
       { start: "2026-09-01", value: 51 }, { start: "2026-10-01", value: 47 },
       { start: "2026-11-01", open: true, value: 38 },

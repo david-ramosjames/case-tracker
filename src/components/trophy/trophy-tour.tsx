@@ -65,6 +65,7 @@ function instructions(step: TourStop, track: Track) {
     }
     case "personal": {
       const { history, roleHistory, def } = step.item;
+      if (def.closingOnly) return <>Your record is the most disbursements completed across the firm in a confirmed week since you took on this work. Beat that total to set a new personal best.</>;
       return history[0] && roleHistory[0]
         ? <>Your best week is <b>{displayValue(def.metric, history[0].value)}</b>. The firm individual best is <b>{displayValue(def.metric, roleHistory[0].value)}</b>, the most by one person in this group.</>
         : <>Your best week appears above the <b>firm individual best</b>, the most by one person in this group.</>;

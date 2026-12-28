@@ -28,9 +28,10 @@ export function TrophyWallProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string>();
   const [revision, setRevision] = useState(0);
   const needsWall = hasTrophyShelves(view);
+  const needsProfile = needsWall || view === "points";
 
   useEffect(() => {
-    if (!needsWall) return;
+    if (!needsProfile) return;
     const controller = new AbortController();
     setWall(null);
     setError(undefined);
@@ -44,7 +45,7 @@ export function TrophyWallProvider({ children }: { children: ReactNode }) {
       })
       .catch((e) => { if (!controller.signal.aborted) setError(e.message); });
     return () => controller.abort();
-  }, [person, needsWall, revision]);
+  }, [person, needsProfile, revision]);
 
   useEffect(() => {
     if (!wall || !needsWall) return;

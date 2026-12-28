@@ -6,6 +6,7 @@ import { ROLE_LABEL, type Kind } from "@/lib/trophy/catalog";
 import { pointExamples, streakTotal, WEEKLY_POINTS, type GuideRole } from "@/lib/trophy/points-guide";
 import { STREAK_TIERS } from "@/lib/trophy/showcase";
 import { Figurine } from "./sticker";
+import { useTrophyWall } from "./trophy-wall-context";
 import "./trophy-points.css";
 
 const tiers = [
@@ -64,9 +65,9 @@ function StreakExample() {
   );
 }
 
-function TrophyLookup() {
+function TrophyLookup({ closings }: { closings: boolean }) {
   const [kind, setKind] = useState<Kind>("streak");
-  const [role, setRole] = useState<GuideRole>("all");
+  const [role, setRole] = useState<GuideRole>(closings ? "closings" : "all");
   const entries = pointExamples(kind, role);
   return (
     <section className="tr-points-lookup" aria-labelledby="points-directory">
@@ -74,21 +75,27 @@ function TrophyLookup() {
         <h2 id="points-directory">Trophy values</h2>
         <label className="tr-points-role">
           <Users aria-hidden size={16} />
-          <select aria-label="Filter by role" value={role} onChange={event => setRole(event.target.value as GuideRole)}>
+          <select aria-label="Filter by role" value={role} onChange={event => {
+            if (kind === "champion" && event.target.value === "closings") setKind("streak");
+            setRole(event.target.value as GuideRole);
+          }}>
             <option value="all">All roles</option>
             {Object.entries(ROLE_LABEL).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            <option value="closings">{closings ? "My goals" : "Disbursements & reviews"}</option>
           </select>
           <ChevronDown aria-hidden size={16} />
         </label>
       </div>
       <div role="group" aria-label="Trophy category" className="tr-points-switch">
-        {categories.map(({ kind: key, label, icon: Icon }) => (
+        {categories.filter(c => role !== "closings" || c.kind !== "champion").map(({ kind: key, label, icon: Icon }) => (
           <button type="button" aria-pressed={kind === key} key={key} onClick={() => setKind(key)}>
             <Icon size={16} aria-hidden />{label}
           </button>
         ))}
       </div>
-      <p className="tr-points-note">{instructions[kind]}</p>
+      <p className="tr-points-note">{role === "closings" && kind === "record"
+        ? "Your first positive week sets your baseline. Beat your best week for completed firm disbursements to earn points."
+        : instructions[kind]}</p>
       <div className="tr-points-table">
         <div className="tr-points-columns tr-label" aria-hidden>
           <span>Trophy</span><span>How to earn it</span><span>{kind === "streak" ? "Pts / week" : "Points"}</span>
@@ -119,6 +126,8 @@ function TrophyLookup() {
 }
 
 export function TrophyPoints() {
+  const { wall } = useTrophyWall();
+  const closings = !!wall?.personal.some(s => s.def.closingOnly && s.progress !== "Previous role");
   return (
     <article className="tr-points">
       <header>
@@ -126,7 +135,9 @@ export function TrophyPoints() {
         <h1>How points work</h1>
         <p>Points go to your balance when new personal results are confirmed. Past trophies, replays and shared firm trophies earn no points.</p>
       </header>
-      <div className="tr-points-tiers">
+      {closings ? <p className="tr-points-periods">
+        Your targets match the firm’s. Every completed disbursement counts. Five-star reviews count only when dated after settlement, regardless of who handled the case.
+      </p> : <><div className="tr-points-tiers">
         {tiers.map(({ tier, label, art, example }) => (
           <section className="tr-points-tier" key={tier}>
             <div className="tr-points-art"><Figurine index={art} /></div>
@@ -141,12 +152,18 @@ export function TrophyPoints() {
       <p className="tr-points-periods">
         Monthly trophies earn <b>5×</b> the weekly points. Quarterly trophies earn <b>25×</b>.
         <a href="#points-calc" className="tr-points-jump">Try the streak calculator <ArrowDown size={15} aria-hidden /></a>
-      </p>
+      </p></>}
       <div className="tr-points-body">
-        <TrophyLookup />
+        <TrophyLookup key={String(closings)} closings={closings} />
         <aside>
           <StreakExample />
-          <section className="tr-points-examples">
+          {closings ? <section className="tr-points-examples">
+            <h2><Sparkles size={21} aria-hidden />How awards add up</h2>
+            <h3>5 qualifying reviews in a week</h3>
+            <p>Earn 500 points for your weekly streak and 500 for the milestone. That’s <b>1,000 points</b> in total.</p>
+            <h3>20 disbursements in a month</h3>
+            <p>Earn 500 points for the monthly milestone, plus 100 for each week with at least 4 disbursements.</p>
+          </section> : <section className="tr-points-examples">
             <h2><Sparkles size={21} aria-hidden />How awards add up</h2>
             <h3>10 signed cases in a week</h3>
             <p>Earn 500 for meeting the five-case goal and 1,500 for Exceptional Signing Week. That’s <b>2,000 points</b>. Signing credit goes to the person in Intake Manager’s Intake field.</p>
@@ -154,7 +171,7 @@ export function TrophyPoints() {
             <p>At 10 demands you earn 500. Reaching 15 adds another 500 for <b>1,000 points total</b>.</p>
             <h3>A new individual firm record</h3>
             <p>Beat your group’s all-time high for <b>1,500 points</b>. That includes the 100 for a personal best.</p>
-          </section>
+          </section>}
         </aside>
       </div>
     </article>

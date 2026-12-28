@@ -147,7 +147,8 @@ describe("Overlapping duties", () => {
     const now = trophyClock(new Date("2027-01-04T14:00:00-06:00"));
     const weeks = ["2026-12-07", "2026-12-14", "2026-12-21", "2026-12-28", now.current];
     const frames = weeks.map((start, i) => {
-      const frame = sample(start, 1, [4, 20, 5, 4.5, 3][i]);
+      const frame = sample(start, 1, [4, 20, 15, 4.5, 3][i]);
+      frame.spotlight = undefined;
       frame.stage = start === now.current ? "current" : "final";
       frame.staff.one = { person: { ...person, roles: ["legal_assistant"] },
         week: { start, values: {}, handlesDisbursements: i >= 2 } };
@@ -163,20 +164,19 @@ describe("Overlapping duties", () => {
     const run = items.find(s => s.def.kind === "streak")!;
     assert.equal(run.run, 2);
     assert.equal(run.current, 3);
-    assert.equal(run.target, 1);
+    assert.equal(run.target, 4);
     const monthly = items.find(s => s.def.kind === "award")!;
-    assert.equal(monthly.history[0].milestone, 5);
-    assert.equal(monthly.history[0].value, 9.5);
-    assert.equal(items.find(s => s.def.kind === "record")!.history[0].value, 5);
+    assert.deepEqual(monthly.history, []); // Only 19.5 credits since the assignment began.
+    assert.equal(items.find(s => s.def.kind === "record")!.history[0].value, 15);
     assert.ok(!room.personal.get("two")!.personal.some(s => s.def.metric === "disbursement"));
     assert.equal(room.firm.individualRecords.find(r => r.metric === "disbursement")?.best?.holder, "C");
-    assert.ok(!allowedCorrections(frames[2], "one").includes("disbursement"));
+    assert.deepEqual(allowedCorrections(frames[2], "one"), []);
 
     const corrected = correctFrame(frames[3], { week: now.prior, owner: "firm", metric: "disbursement",
       value: 5, reason: "Final party weight" });
     const updated = compileProgress(frames.with(3, corrected), now);
     const upgraded = updated.personal.get("one")!.personal.find(s => s.def.id === monthly.def.id)!;
-    assert.deepEqual(upgraded.history.map(win => win.milestone), [10]);
+    assert.deepEqual(upgraded.history.map(win => win.milestone), [20]);
     assert.equal(frames[3].staff.one.week.values.disbursement, undefined);
     const unassigned = structuredClone(frames);
     for (const frame of unassigned) delete frame.staff.one.week.handlesDisbursements;
@@ -201,7 +201,7 @@ describe("Overlapping duties", () => {
     frames[2].stage = "final";
     frames[3].staff.one.week.handlesDisbursements = false;
     const retired = compileProgress(frames, now).personal.get("one")!.personal.filter(s => s.def.metric === "disbursement");
-    assert.equal(retired.length, 3);
+    assert.equal(retired.length, 2);
     assert.ok(retired.every(s => s.progress === "Previous role" && s.history.length === 1));
   });
 

@@ -5,7 +5,7 @@ import { collectFrames } from "./collect";
 import { pages } from "./paging";
 import { recoverPhoneResults } from "./quo-facts";
 import { dailyQuoReports, listFiveStarReviewsSince, listSpotlightsSince, trophyDb } from "./repository";
-import { reviewCount } from "./reviews";
+import { applyReviewCredits } from "./reviews";
 import { publicationNotices } from "./slack";
 import { deliverTrophyPosts, liveSlackGeneration } from "./slack-delivery";
 import { compileProgress, correctFrame, eventRows, type Correction, type Frame } from "./snapshots";
@@ -58,8 +58,7 @@ async function updateRecognition(frames: Frame[]) {
     const spot = spots.find((s) => s.weekStart === frame.start);
     frame.spotlight = spot ? { name: frame.staff[spot.contactId]?.person.name ?? "Staff",
       contactId: spot.contactId, note: spot.note } : undefined;
-    frame.firm.values.reviews = reviewCount(rows);
-    for (const [id, row] of Object.entries(frame.staff)) row.week.values.reviews = reviewCount(rows, id);
+    applyReviewCredits(frame, rows);
     if (JSON.stringify(frame) !== JSON.stringify(original)) changes.push(frame);
   }
   return changes;

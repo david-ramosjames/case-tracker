@@ -1,10 +1,10 @@
-import { CATALOG, isAssistantDisbursement, ROLE_LABEL, type Definition, type Kind, type Role } from "./catalog";
+import { CATALOG, ROLE_LABEL, type Definition, type Kind, type Role } from "./catalog";
 import { figureForDefinition, type Figure } from "./showcase";
 
 // Publication, trophy plaques and the guide share the same price schedule.
 export const WEEKLY_POINTS = { 1: 100, 2: 500, 3: 1500 } as const;
 export const PERIOD_WEIGHT = { week: 1, month: 5, quarter: 25 } as const;
-export type GuideRole = Role | "all";
+export type GuideRole = Role | "closings" | "all";
 type Level = { rule: string; points: number };
 export type PointExample = {
   id: string;
@@ -20,7 +20,7 @@ export function streakTotal(tier: 1 | 2, weeks: number) {
 }
 
 function eligibleGroup(def: Definition) {
-  if (isAssistantDisbursement(def)) return "Legal assistant assigned to disbursements";
+  if (def.closingOnly) return "Disbursements & reviews";
   if (def.metric === "signed") return "Credited signers";
   if (def.roles.length === 4) return "All roles";
   return def.roles.map(role => role === "firm" ? "Firm" : ROLE_LABEL[role]).join(" & ");
@@ -28,7 +28,9 @@ function eligibleGroup(def: Definition) {
 
 function weeklyGoal(def: Definition) {
   const target = def.thresholds?.[0];
-  if (isAssistantDisbursement(def)) return "The firm completes at least one disbursement.";
+  if (def.closingOnly) return def.metric === "reviews"
+    ? "At least " + target + " five-star review dated after settlement, across all cases."
+    : "The firm completes at least " + target + " disbursements.";
   switch (def.metric) {
     case "overall": return "Finish above 100% on the scorecard.";
     case "contact": return "No assigned client at 30 or more days without contact at Monday’s check.";
@@ -72,7 +74,7 @@ export function pointLevels(def: Definition): Level[] {
   }];
   const exceptional = def.metric === "signed" && def.period === "week";
   const base = WEEKLY_POINTS[exceptional ? 3 : priority ? 2 : 1] * PERIOD_WEIGHT[def.period];
-  const unit = isAssistantDisbursement(def) ? " firm disbursements" :
+  const unit = def.closingOnly ? (def.metric === "reviews" ? " five-star reviews after settlement" : " firm disbursements") :
     exceptional ? " signed cases" : def.period === "week" ? " completed events" : "";
   return (def.thresholds ?? []).map((target, i) => ({
     rule: target + "+" + unit + " in a " + def.period,
@@ -83,7 +85,7 @@ export function pointLevels(def: Definition): Level[] {
 export function pointExamples(kind: Kind, role: GuideRole): PointExample[] {
   const examples: PointExample[] = CATALOG.filter(def =>
     def.kind === kind && !def.roles.includes("firm") &&
-    (role === "all" || def.roles.includes(role) || def.metric === "signed")
+    (role === "all" || (role === "closings" ? def.closingOnly : !def.closingOnly && (def.roles.includes(role) || def.metric === "signed")))
   ).map(def => ({
     id: def.id,
     title: def.metric === "lawsuit_filed" ? "Lawsuits filed" : def.title,
