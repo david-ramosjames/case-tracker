@@ -1,14 +1,13 @@
 import { recognitionLocked, refreshRecognition } from "@/lib/trophy/publish";
 import { NextResponse } from "next/server";
-import { findContactForSession } from "@/lib/auth/access";
 import { requireSessionUser } from "@/lib/auth/session";
 import { cleanCaseNumber } from "@/lib/csv/parse";
-import { getCases, getUsers } from "@/lib/supabase/services";
+import { getCases } from "@/lib/supabase/services";
 import { canManageTrophyAwards } from "@/lib/trophy/access";
 import { FIRST_REPORTING_WEEK } from "@/lib/trophy/catalog";
-import { saveFiveStarReview, deleteFiveStarReview } from "@/lib/trophy/repository";
+import { saveFiveStarReview, removeSubmission } from "@/lib/trophy/repository";
 import { afterSettlement, reviewRecipients } from "@/lib/trophy/reviews";
-import { disbursementAssistantId, trophyPeopleFromUsers, trophyStaff } from "@/lib/trophy/staff";
+import { disbursementAssistantId, trophyPeopleFromUsers, trophyStaff, uniqueContact } from "@/lib/trophy/staff";
 import { chicagoTodayYmd, weekStartMondayCt } from "@/lib/performance/weeks";
 
 export const dynamic = "force-dynamic";
@@ -30,10 +29,9 @@ export async function POST(request: Request) {
   if (weekStart < FIRST_REPORTING_WEEK) {
     return NextResponse.json({ error: "The first reporting week starts January 5, 2026." }, { status: 400 });
   }
-  const [cases, users] = await Promise.all([getCases({ includeSignFlow: false }), getUsers()]);
+  const [cases, staff] = await Promise.all([getCases({ includeSignFlow: false }), trophyStaff()]);
   const record = cases.find((row) => cleanCaseNumber(row.shared.caseNumber) === caseNumber);
   if (!record) return NextResponse.json({ error: "Case not found." }, { status: 404 });
-  const staff = await trophyStaff();
   const people = trophyPeopleFromUsers(staff);
   const eligible = new Set(people.map((p) => p.id));
   const closingId = disbursementAssistantId(staff, people, weekStart);
@@ -63,7 +61,7 @@ export async function POST(request: Request) {
     weekStart, reviewedOn, caseId: record.shared.id, caseNumber,
     clientNameSnapshot: record.shared.clientName, contactIds,
     platform: String(body.platform ?? "").trim() || "Google", url, note: String(body.note ?? "").trim() || null,
-    assignedBy: findContactForSession(users, sessionUser)?.id ?? null,
+    assignedBy: uniqueContact(staff, "email", sessionUser.email) ?? null,
   });
   if (saved) await refreshRecognition(sessionUser.id, body.id ? "Review corrected" : "Review logged");
   return saved ? NextResponse.json({ ok: true, weekStart }) :
@@ -80,7 +78,7 @@ export async function DELETE(request: Request) {
   if (await recognitionLocked(undefined, body.id)) {
     return NextResponse.json({ error: "Awards are being published. Please retry after publication." }, { status: 409 });
   }
-  await deleteFiveStarReview(String(body.id));
+  await removeSubmission({ reviewId: String(body.id) }, uniqueContact(await trophyStaff(), "email", sessionUser.email));
   await refreshRecognition(sessionUser.id, "Review removed");
   return NextResponse.json({ ok: true });
 }

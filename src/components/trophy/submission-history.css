@@ -1,0 +1,119 @@
+.tr-submissions {
+  --ink: #121e43;
+  --line: #e3e5eb;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  container-type: inline-size;
+}
+.tr-submissions header {
+  border-radius: 16px;
+  background: linear-gradient(115deg, #121e43 28%, #283056 95%);
+  padding: 18px 24px 22px;
+  color: white;
+}
+.tr-submissions header a, .tr-submissions footer a, .tr-submissions-week, .tr-submissions-title h1, .tr-submissions-title span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.tr-submissions header a { color: #ffde99; font-weight: 800; min-height: 32px; }
+.tr-submissions-title, .tr-submissions-tools, .tr-submissions footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.tr-submissions-title { margin: 9px 0 6px; }
+.tr-submissions-title h1 { font-size: clamp(21px, 3vw, 28px); font-weight: 800; line-height: 1.25; gap: 10px; }
+.tr-submissions-title h1 svg { color: #ffcf75; }
+.tr-submissions-title span, .tr-submissions header p { color: #dde2f8; }
+.tr-submissions section {
+  margin-top: 20px;
+  border-radius: 16px;
+  border: 1px solid #e1dfda;
+  overflow: hidden;
+  background: white;
+  box-shadow: 0 3px 0 #1922460a;
+}
+.tr-submissions-tools, .tr-submissions footer { padding: 16px 20px; color: #57637b; }
+.tr-submissions-tools nav, .tr-submissions footer div { display: flex; gap: 5px; flex-wrap: wrap; }
+.tr-submissions-tools a, .tr-submissions footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-weight: 800;
+  color: #39486b;
+  text-decoration: none;
+}
+.tr-submissions-tools a:hover, .tr-submissions footer a:hover { background: #eef0f6; }
+.tr-submissions-tools a[aria-current] { color: #fff; background: var(--ink); }
+.tr-submissions-head, .tr-submissions-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) minmax(0, .93fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+  padding: 19px 22px;
+  border-top: 1px solid var(--line);
+}
+.tr-submissions-head, .tr-submissions-caption {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: #515f79;
+}
+.tr-submissions-head { background: #f5f7fb; padding-block: 10px; }
+.tr-submissions-caption { display: none; }
+.tr-submissions ol { margin: 0; padding: 0; }
+.tr-submissions-entry { overflow-wrap: anywhere; line-height: 1.45; }
+.tr-submissions-entry h2 { font-size: 16px; font-weight: 800; }
+.tr-submissions-entry p { color: #34415e; margin-top: 2px; }
+.tr-submissions-entry small { display: block; margin-top: 4px; color: #586479; font-size: 13px; }
+.tr-submissions-entry time { display: block; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tr-submissions-award { display: flex; align-items: center; gap: 13px; }
+.tr-submissions-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 54px;
+  height: 56px;
+  background: radial-gradient(ellipse at bottom, #39446d, #111b3d);
+  border: 1px solid #e9cc8c;
+  border-radius: 13px;
+}
+.tr-submissions-icon .tr-figure { width: 46px; }
+.tr-submissions-week, .tr-submissions-empty a { color: #ab1958; font-weight: 800; }
+.tr-submissions-week { gap: 3px; }
+.tr-submissions-week svg { flex-shrink: 0; }
+.tr-submissions-week:hover, .tr-submissions header a:hover, .tr-submissions-empty a:hover { text-decoration: underline; }
+.tr-submissions-state span { display: inline-block; padding: 3px 10px; font-size: 13px; font-weight: 800; border-radius: 999px; }
+.tr-submissions-state [data-tone="green"] { background: #def6eb; color: #086144; }
+.tr-submissions-state [data-tone="blue"] { background: #e5eeff; color: #204c98; }
+.tr-submissions-state [data-tone="amber"] { background: #ffefca; color: #844513; }
+.tr-submissions-state [data-tone="gray"] { background: #eff1f6; color: #4a5671; }
+.tr-submissions-empty { padding: 40px 22px; text-align: center; }
+.tr-submissions footer { border-top: 1px solid var(--line); }
+.tr-submissions-note { margin: 14px 4px; color: #566078; }
+@container (max-width: 855px) {
+  .tr-submissions-head { display: none; }
+  .tr-submissions-caption { display: block; margin-bottom: 3px; }
+  .tr-submissions-entry { grid-template-columns: 1fr 1fr; gap: 18px; }
+  .tr-submissions-entry > div:nth-child(2) { grid-row: 2; }
+  .tr-submissions-state { grid-area: 1 / 2; }
+}
+@container (max-width: 555px) {
+  .tr-submissions header { padding: 12px 16px 16px; }
+  .tr-submissions header a, .tr-submissions footer a, .tr-submissions-week, .tr-submissions-tools a { min-height: 44px; }
+  .tr-submissions-tools, .tr-submissions footer { padding: 10px 12px; font-size: 13px; }
+  .tr-submissions-tools nav { width: 100%; gap: 2px; }
+  .tr-submissions-tools a { padding-inline: 7px; flex: 1 1 auto; justify-content: center; }
+  .tr-submissions-tools > span { display: none; }
+  .tr-submissions-entry { grid-template-columns: 1fr; gap: 12px; padding: 18px 16px; }
+  .tr-submissions-state { grid-area: auto; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+  .tr-submissions-state small { margin-top: 0; }
+  .tr-submissions-entry > div:nth-child(3) { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; }
+  .tr-submissions-entry > div:nth-child(3) .tr-submissions-caption { margin-bottom: 0; }
+}

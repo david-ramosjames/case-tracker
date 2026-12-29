@@ -10,6 +10,11 @@ export function canManageTrophyAwards(role: UserRole | null | undefined) {
   return isAdminRole(role) || role === "manager" || role === "paralegal_manager";
 }
 
+/** Cross-week submission history is reserved for administrators. */
+export function canViewSubmissionHistory(role: UserRole | null | undefined) {
+  return isAdminRole(role);
+}
+
 /** Managers can enter results, but only administrators can rehearse a reveal. */
 export function canPreviewTrophyReveals(role: UserRole | null | undefined) {
   return isAdminRole(role);

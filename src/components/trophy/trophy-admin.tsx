@@ -1,8 +1,10 @@
 "use client";
 
-import { PartyPopper } from "lucide-react";
+import { History, PartyPopper } from "lucide-react";
+import Link from "next/link";
 import { useRoom } from "./trophy-shell";
 import { FIRST_REPORTING_WEEK, ROLE_LABEL } from "@/lib/trophy/catalog";
+import { historyUrl } from "@/lib/trophy/submissions";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { chicagoTodayYmd, formatWeekRangeLabel, shiftWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
@@ -23,7 +25,8 @@ async function submit(endpoint: string, body: object, method = "POST") {
   return result;
 }
 
-export function TrophyAdminView({ weekStart, weekLabel, people, closingId, spotlight, fiveStars, operations, slack }: {
+export function TrophyAdminView({ weekStart, weekLabel, people, closingId, spotlight, fiveStars, operations, slack, showHistory }: {
+  showHistory: boolean;
   closingId?: string;
   slack?: React.ReactNode;
   operations: React.ReactNode;
@@ -85,10 +88,16 @@ export function TrophyAdminView({ weekStart, weekLabel, people, closingId, spotl
       <header className="rounded-2xl bg-[#121e43] p-5 text-white">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-extrabold">Admin Awards</h1>
-          {previewReveals && <button type="button" onClick={previewReveals}
-            className="inline-flex items-center gap-2 rounded-lg border border-amber-200/50 px-3 py-2 text-sm font-bold text-amber-100 hover:bg-white/10">
-            <PartyPopper size={16} aria-hidden />Preview reveals
-          </button>}
+          <div className="flex flex-wrap items-center gap-2">
+            {showHistory && <Link href={historyUrl(weekStart)} prefetch={false}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-amber-100 px-3 py-2 text-sm font-extrabold text-[#121e43] hover:bg-amber-200">
+              <History size={17} aria-hidden />Submission history
+            </Link>}
+            {previewReveals && <button type="button" onClick={previewReveals}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-amber-200/50 px-3 py-2 text-sm font-bold text-amber-100 hover:bg-white/10">
+              <PartyPopper size={16} aria-hidden />Preview reveals
+            </button>}
+          </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-4 text-sm font-bold">
           <button className="disabled:opacity-40" disabled={weekStart <= FIRST_REPORTING_WEEK}
@@ -99,7 +108,7 @@ export function TrophyAdminView({ weekStart, weekLabel, people, closingId, spotl
       </header>
       {slack}
       {message && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">{message}</p>}
-      <section className={panel}>
+      <section className={panel + " scroll-mt-20"} id="spotlight">
         <h2 className={heading + " flex items-center gap-2"}><Figurine index="spotlight" />Bud Light Spotlight</h2>
         {weekStart === current ? <p>Choose a recipient when the week closes.</p> :
           <div className="mt-3 flex flex-wrap items-end gap-4 text-sm font-bold">
@@ -112,7 +121,7 @@ export function TrophyAdminView({ weekStart, weekLabel, people, closingId, spotl
             </label>
             <button className={primary} disabled={busy || !contactId} onClick={() => run(async () => {
               await submit("spotlight", { weekStart, contactId, note });
-              return "Spotlight saved.";
+              return "Spotlight saved for " + weekLabel + ".";
             })}>Save spotlight</button>
             {spotlight && <button disabled={busy} className={link + " p-2"} onClick={() => {
               if (window.confirm("Clear the Spotlight for this week?")) void run(async () => {
@@ -181,7 +190,7 @@ export function TrophyAdminView({ weekStart, weekLabel, people, closingId, spotl
           </button>
           <button className={link + " ml-3"} type="button" disabled={busy} onClick={reset}>Cancel</button>
         </form>
-        <h3 className="mt-6 font-bold">Reviews for {weekLabel}</h3>
+        <h3 id="reviews" className="mt-6 scroll-mt-20 font-bold">Reviews for {weekLabel}</h3>
         {!fiveStars.length && <p className="mt-2 text-sm text-slate-600">No reviews logged this week.</p>}
         {fiveStars.map((row) => (
           <div key={row.id} className="mt-2 flex flex-wrap items-center gap-3 border-t py-2 text-sm">

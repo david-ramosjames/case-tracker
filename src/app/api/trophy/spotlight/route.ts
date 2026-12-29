@@ -3,11 +3,9 @@ import { NextResponse } from "next/server";
 import { requireSessionUser } from "@/lib/auth/session";
 import { canManageTrophyAwards } from "@/lib/trophy/access";
 import { FIRST_REPORTING_WEEK } from "@/lib/trophy/catalog";
-import { clearSpotlight, upsertSpotlight } from "@/lib/trophy/repository";
-import { findContactForSession } from "@/lib/auth/access";
+import { removeSubmission, upsertSpotlight } from "@/lib/trophy/repository";
 import { weekStartMondayCt } from "@/lib/performance/weeks";
-import { disbursementAssistantId, trophyPeopleFromUsers, trophyStaff } from "@/lib/trophy/staff";
-import { getUsers } from "@/lib/supabase/services";
+import { disbursementAssistantId, trophyPeopleFromUsers, trophyStaff, uniqueContact } from "@/lib/trophy/staff";
 
 export const dynamic = "force-dynamic";
 
@@ -31,23 +29,22 @@ export async function POST(request: Request) {
   if (await recognitionLocked(weekStart)) {
     return NextResponse.json({ error: "Awards are being published. Please retry after publication." }, { status: 409 });
   }
+  const staff = await trophyStaff();
+  const actor = uniqueContact(staff, "email", sessionUser.email);
   if (body.clear === true) {
-    await clearSpotlight(weekStart);
+    await removeSubmission({ weekStart }, actor);
     await refreshRecognition(sessionUser.id, "Spotlight cleared");
     return NextResponse.json({ ok: true, cleared: true });
   }
-  const users = await getUsers();
-  const staff = await trophyStaff();
   const people = trophyPeopleFromUsers(staff);
   if (body.contactId === disbursementAssistantId(staff, people, weekStart) || !people.some((p) => p.id === body.contactId)) {
     return NextResponse.json({ error: "Select an eligible employee." }, { status: 400 });
   }
-  const actor = findContactForSession(users, sessionUser);
   await upsertSpotlight({
     weekStart,
     contactId: String(body.contactId),
     note: body.note ?? null,
-    assignedBy: actor?.id ?? null,
+    assignedBy: actor ?? null,
   });
   await refreshRecognition(sessionUser.id, "Spotlight assigned");
   return NextResponse.json({ ok: true });

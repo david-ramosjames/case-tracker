@@ -1,6 +1,8 @@
 import { disbursementAssistantId, trophyPeopleFromUsers, trophyStaff } from "@/lib/trophy/staff";
 import { redirect } from "next/navigation";
 import { TrophyAdminView } from "@/components/trophy/trophy-admin";
+import { SubmissionHistory } from "@/components/trophy/submission-history";
+import { historyQuery } from "@/lib/trophy/submissions";
 import { requireSessionUser } from "@/lib/auth/session";
 import { formatWeekRangeLabel, shiftWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
 import { hasContactRole } from "@/lib/contacts/roles";
@@ -10,7 +12,7 @@ import { missingPhoneResults } from "@/lib/trophy/quo-facts";
 import { allowedCorrections } from "@/lib/trophy/snapshots";
 import { reviewRecipients } from "@/lib/trophy/reviews";
 import { TrophyOperations } from "@/components/trophy/trophy-operations";
-import { canControlTrophySlack, canManageTrophyAwards } from "@/lib/trophy/access";
+import { canControlTrophySlack, canManageTrophyAwards, canViewSubmissionHistory } from "@/lib/trophy/access";
 import { readSlackSettings } from "@/lib/trophy/slack-delivery";
 import { TrophySlackSetting } from "@/components/trophy/trophy-slack-setting";
 import { FIRST_REPORTING_WEEK } from "@/lib/trophy/catalog";
@@ -18,6 +20,7 @@ import {
   defaultAwardWeekStart,
   getSpotlightForWeek,
   listFiveStarReviewsSince,
+  submissionHistory,
 } from "@/lib/trophy/repository";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +28,7 @@ export const dynamic = "force-dynamic";
 export default async function TrophyAdminPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ week?: string }>;
+  searchParams?: Promise<{ week?: string; history?: string; page?: string }>;
 }) {
   const sessionUser = await requireSessionUser();
   if (!canManageTrophyAwards(sessionUser.role)) redirect("/trophy");
@@ -36,6 +39,14 @@ export default async function TrophyAdminPage({
     params.week && isMonday(params.week) && params.week >= FIRST_REPORTING_WEEK ? params.week : defaultAwardWeekStart();
   // Keep admin focused on recent closed weeks.
   if (weekStart > current) redirect(`/trophy/admin?week=${shiftWeekStart(current, -1)}`);
+
+  const showHistory = canViewSubmissionHistory(sessionUser.role);
+  if (params?.history) {
+    if (!showHistory) redirect("/trophy/admin");
+    const query = historyQuery(params.history, params.page);
+    const result = await submissionHistory(query).catch(() => null);
+    return <SubmissionHistory week={weekStart} query={query} result={result} />;
+  }
 
   const controls = canControlTrophySlack(sessionUser) && process.env.VERCEL_ENV === "production";
   const [staff, spotlight, fiveStars, frame, slack] = await Promise.all([
@@ -59,6 +70,7 @@ export default async function TrophyAdminPage({
   return (
     <TrophyAdminView
       key={weekStart}
+      showHistory={showHistory}
       slack={controls && <TrophySlackSetting initial={slack} />}
       weekStart={weekStart}
       weekLabel={formatWeekRangeLabel(weekStart)}

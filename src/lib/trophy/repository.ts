@@ -1,5 +1,6 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { pages } from "./paging";
+import type { Submission, historyQuery } from "./submissions";
 import type { DailyReport } from "./quo-facts";
 import { decodeReview, encodeReview } from "./reviews";
 import { chicagoTodayYmd, shiftWeekStart, weekEndFromStart, weekStartMondayCt } from "@/lib/performance/weeks";
@@ -8,6 +9,17 @@ export function trophyDb() {
   const admin = createSupabaseAdminClient();
   if (!admin) throw new Error("Service role required for trophy awards.");
   return admin;
+}
+
+// The admin route checks the viewer's role before calling this service-only view.
+export async function submissionHistory({ filter, from, to }: ReturnType<typeof historyQuery>) {
+  let query = trophyDb().from("trophy_submission_history")
+    .select("id,kind,action,occurred_at,week_start,reviewed_on,case_number,submitted_by,recipients,status", { count: "exact" });
+  if (filter !== "all") query = query.eq("kind", filter);
+  const { data, count, error } = await query.order("occurred_at", { ascending: false })
+    .order("id", { ascending: false }).range(from, to);
+  if (error || !data || count == null) throw error ?? new Error("Submission history unavailable");
+  return { entries: data as Submission[], total: count };
 }
 
 export type TrophySpotlight = {
@@ -100,10 +112,13 @@ export async function upsertSpotlight(input: {
   if (error) throw new Error(error.message);
 }
 
-export async function clearSpotlight(weekStart: string) {
-  const admin = trophyDb();
-  const { error } = await admin.from("trophy_week_spotlights").delete().eq("week_start", weekStart);
-  if (error) throw new Error(error.message);
+export async function removeSubmission(entry: { weekStart: string } | { reviewId: string }, actor?: string) {
+  const { error } = await trophyDb().rpc("trophy_remove_submission", {
+    p_week: "weekStart" in entry ? entry.weekStart : null,
+    p_review: "reviewId" in entry ? entry.reviewId : null,
+    p_actor: actor ?? null,
+  });
+  if (error) throw error;
 }
 
 export async function listFiveStarReviewsSince(weekStartFrom: string, through = "9999-12-31"): Promise<TrophyFiveStarReview[]> {
@@ -156,12 +171,6 @@ export async function saveFiveStarReview(input: {
   if (error?.code === "23505") return false;
   if (error) throw new Error(error.message);
   return true;
-}
-
-export async function deleteFiveStarReview(id: string) {
-  const admin = trophyDb();
-  const { error } = await admin.from("trophy_five_star_reviews").delete().eq("id", id);
-  if (error) throw new Error(error.message);
 }
 
 export async function listHygieneSnapshotsSince(weekStartFrom: string): Promise<TrophyHygieneSnapshot[]> {
