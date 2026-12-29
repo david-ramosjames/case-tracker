@@ -1,10 +1,10 @@
 "use client";
 
-import { History, PartyPopper } from "lucide-react";
+import { CheckCircle2, History, PartyPopper, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useRoom } from "./trophy-shell";
 import { FIRST_REPORTING_WEEK, ROLE_LABEL } from "@/lib/trophy/catalog";
-import { historyUrl } from "@/lib/trophy/submissions";
+import { historyUrl, submissionTime } from "@/lib/trophy/submissions";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { chicagoTodayYmd, formatWeekRangeLabel, shiftWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
@@ -25,19 +25,95 @@ async function submit(endpoint: string, body: object, method = "POST") {
   return result;
 }
 
+type SpotlightDraft = { contactId: string; note: string };
+
+function SpotlightEntry({ weekStart, weekLabel, people, closingId, spotlight, busy, run }: {
+  weekStart: string; weekLabel: string; people: TrophyPerson[]; closingId?: string;
+  spotlight: TrophySpotlight | null | undefined; busy: boolean;
+  run: (action: () => Promise<string>) => Promise<void>;
+}) {
+  const router = useRouter();
+  const [saved, setSaved] = useState<Omit<TrophySpotlight, "assignedAt"> & { assignedAt?: string } | null>(spotlight ?? null);
+  const [draft, setDraft] = useState<SpotlightDraft | null>(null);
+  if (weekStart === weekStartMondayCt()) return <p>Choose a recipient when the week closes.</p>;
+  if (spotlight === undefined) return (
+    <p role="alert" className="mt-2 text-sm">Couldn’t check this week’s Spotlight.{" "}
+      <button type="button" className={link} onClick={() => router.refresh()}>Retry</button>
+    </p>
+  );
+
+  const recipient = people.find(p => p.id === saved?.contactId)?.name ?? "Former staff member";
+  if (saved && !draft) return (
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+      <div role="status">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-emerald-800">
+            <CheckCircle2 size={18} aria-hidden />Submitted
+          </span>
+          <strong className="text-[#121e43]">{recipient}</strong>
+        </div>
+        <p className="mt-1 text-sm text-slate-700">Award week · {weekLabel}
+          {saved.assignedAt && <span className="block sm:ml-4 sm:inline">Saved {submissionTime(saved.assignedAt)} CT</span>}
+        </p>
+      </div>
+      <button type="button" className={link + " min-h-11 px-2"} disabled={busy}
+        onClick={() => setDraft({ contactId: saved.contactId, note: saved.note ?? "" })}>
+        <Pencil size={15} aria-hidden />Edit Spotlight
+      </button>
+    </div>
+  );
+
+  const { contactId, note } = draft ?? { contactId: "", note: "" };
+  const unchanged = saved?.contactId === contactId && (saved.note ?? "") === note;
+  return (
+    <form className="mt-3 flex flex-wrap items-end gap-4 text-sm font-bold" onSubmit={event => {
+      event.preventDefault();
+      if (busy || !contactId || unchanged) return;
+      void run(async () => {
+        await submit("spotlight", { weekStart, contactId, note });
+        setSaved({ weekStart, contactId, note });
+        setDraft(null);
+        return "";
+      });
+    }}>
+      <label>Recipient<select className={field} disabled={busy} value={contactId}
+        onChange={e => setDraft({ contactId: e.target.value, note })}>
+        <option value="">Choose staff</option>
+        {people.filter(p => p.id !== closingId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select></label>
+      <label className="min-w-48 flex-1">Leadership note (optional)
+        <input className={field} disabled={busy} value={note} onChange={e => setDraft({ contactId, note: e.target.value })} />
+      </label>
+      <button type="submit" className={primary} disabled={busy || !contactId || unchanged}>
+        {saved ? "Save changes" : "Submit Spotlight"}
+      </button>
+      {saved && <>
+        <button type="button" disabled={busy} className="p-2" onClick={() => setDraft(null)}>Cancel</button>
+        <button type="button" disabled={busy} className={link + " p-2"} onClick={() => {
+          if (!window.confirm(`Remove the Spotlight for ${recipient} for ${weekLabel}? This revokes the award and any points earned from it.`)) return;
+          void run(async () => {
+            await submit("spotlight", { weekStart, clear: true });
+            setSaved(null);
+            setDraft(null);
+            return "Spotlight removed for " + weekLabel + ".";
+          });
+        }}>Remove Spotlight</button>
+      </>}
+    </form>
+  );
+}
+
 export function TrophyAdminView({ weekStart, weekLabel, people, closingId, spotlight, fiveStars, operations, slack, showHistory }: {
   showHistory: boolean;
   closingId?: string;
   slack?: React.ReactNode;
   operations: React.ReactNode;
   weekStart: string; weekLabel: string; people: TrophyPerson[];
-  spotlight: TrophySpotlight | null; fiveStars: TrophyFiveStarReview[];
+  spotlight: TrophySpotlight | null | undefined; fiveStars: TrophyFiveStarReview[];
 }) {
   const { previewReveals } = useRoom();
   const router = useRouter();
   const params = useSearchParams();
-  const [contactId, setContactId] = useState(spotlight?.contactId ?? "");
-  const [note, setNote] = useState(spotlight?.note ?? "");
   const [review, setReview] = useState(empty);
   const [ids, setIds] = useState<string[]>();
   const [automaticId, setAutomaticId] = useState(closingId);
@@ -110,27 +186,8 @@ export function TrophyAdminView({ weekStart, weekLabel, people, closingId, spotl
       {message && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm">{message}</p>}
       <section className={panel + " scroll-mt-20"} id="spotlight">
         <h2 className={heading + " flex items-center gap-2"}><Figurine index="spotlight" />Bud Light Spotlight</h2>
-        {weekStart === current ? <p>Choose a recipient when the week closes.</p> :
-          <div className="mt-3 flex flex-wrap items-end gap-4 text-sm font-bold">
-            <label>Recipient<select className={field} value={contactId} onChange={(e) => setContactId(e.target.value)}>
-              <option value="">Choose staff</option>
-              {people.filter(p => p.id !== closingId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select></label>
-            <label className="min-w-48 flex-1">Leadership note (optional)
-              <input className={field} value={note} onChange={(e) => setNote(e.target.value)} />
-            </label>
-            <button className={primary} disabled={busy || !contactId} onClick={() => run(async () => {
-              await submit("spotlight", { weekStart, contactId, note });
-              return "Spotlight saved for " + weekLabel + ".";
-            })}>Save spotlight</button>
-            {spotlight && <button disabled={busy} className={link + " p-2"} onClick={() => {
-              if (window.confirm("Clear the Spotlight for this week?")) void run(async () => {
-                await submit("spotlight", { weekStart, clear: true });
-                setContactId(""); setNote("");
-                return "Spotlight cleared.";
-              });
-            }}>Clear</button>}
-          </div>}
+        <SpotlightEntry key={spotlight?.assignedAt ?? "none"} weekStart={weekStart} weekLabel={weekLabel}
+          people={people} closingId={closingId} spotlight={spotlight} busy={busy} run={run} />
       </section>
 
       <section className={panel + " scroll-mt-20"} id="review-form">

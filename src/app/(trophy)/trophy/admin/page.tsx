@@ -51,7 +51,7 @@ export default async function TrophyAdminPage({
   const controls = canControlTrophySlack(sessionUser) && process.env.VERCEL_ENV === "production";
   const [staff, spotlight, fiveStars, frame, slack] = await Promise.all([
     trophyStaff(),
-    getSpotlightForWeek(weekStart).catch(() => null),
+    getSpotlightForWeek(weekStart).catch(() => undefined),
     listFiveStarReviewsSince(weekStart, weekStart).catch(() => []),
     readFrame(weekStart).catch(() => undefined),
     controls ? readSlackSettings().catch(() => null) : null,
