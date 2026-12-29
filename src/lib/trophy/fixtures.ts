@@ -10,7 +10,7 @@ const people: TrophyPerson[] = [
   { id: "paralegal", name: "Maya Flores", roles: ["paralegal"] },
   { id: "attorney", name: "Gabriel Cruz", roles: ["attorney"] },
   { id: "legal_assistant", name: "Nina Patel", roles: ["legal_assistant"] },
-  { id: "closings", name: "Ana (sample)", roles: ["legal_assistant"] },
+  { id: "closings", name: "Ana (sample)", roles: ["paralegal"] },
   { id: "intake", name: "Sam Rivera", roles: ["intake"] },
   { id: "dual", name: "Leah Brooks", roles: ["paralegal", "legal_assistant"] },
   { id: "new", name: "Alex Chen (new hire)", roles: ["paralegal"] },

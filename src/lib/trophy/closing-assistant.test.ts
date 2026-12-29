@@ -11,7 +11,7 @@ import { tourStops, tourTracks } from "./tour";
 const first = "2026-12-21";
 const now = trophyClock(new Date("2026-12-28T15:00:00-06:00"));
 const staff = [
-  { id: "a", name: "Ana", role: "legal_assistant", email: " ANA@ramosjames.com ", intakeAccess: true },
+  { id: "a", name: "Ana", role: "paralegal", email: " ANA@ramosjames.com ", intakeAccess: true },
   { id: "b", name: "Ana", role: "legal_assistant", email: "other@example.com" },
 ];
 const people = trophyPeopleFromUsers(staff);
@@ -29,6 +29,9 @@ it("gives only the designated assistant the two firm goals, even with Intake acc
   assert.deepEqual(goals(personal), goals(firm));
   assert.ok(definitionsFor(["legal_assistant"]).every(d => !d.closingOnly));
   const wall = trophyFixture("closings");
+  assert.deepEqual(wall.person.roles, ["paralegal"]);
+  assert.deepEqual(wall.personal.map(s => s.def.id), personal.map(d => d.id));
+  assert.ok(!definitionsFor(["paralegal"]).some(d => d.closingOnly));
   assert.deepEqual(tourTracks(wall), ["closings"]);
   assert.deepEqual(tourStops(wall, "closings").map(step => step.id), ["milestones", "streaks", "personal", "firm", "claim"]);
 });

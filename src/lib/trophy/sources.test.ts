@@ -17,12 +17,13 @@ const goal: PerformanceTarget = {
 };
 
 describe("Trophy Room sources", () => {
-  it("matches the designated assistant by unique work email and legal assistant role only", () => {
+  it("matches Ana’s closing duties by unique work email with either of her staff roles", () => {
     const assistant = { id: "a", name: "Gomez", role: "legal_assistant", email: " Ana@RamosJames.com " };
     const namesake = { ...assistant, id: "b", name: "Ana Gomez", email: "other@example.test" };
     const find = (users: StaffContact[], start = "2026-12-21") =>
       disbursementAssistantId(users, trophyPeopleFromUsers(users), start);
     assert.equal(find([namesake, assistant]), "a");
+    assert.equal(find([namesake, { ...assistant, role: "paralegal" }]), "a");
     assert.equal(find([assistant], "2026-12-14"), undefined);
     assert.equal(find([assistant], "2027-01-04"), "a");
     assert.equal(find([namesake]), undefined);

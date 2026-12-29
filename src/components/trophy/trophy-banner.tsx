@@ -39,7 +39,7 @@ export function TrophyBanner({ wall, firm, count, onClaim, saving, onGuide }: {
   const Weather = scenes[scene];
   const items = firm ? wall.firm : wall.personal;
   const { earned, active, streaks } = collectionTotals(items);
-  const scoreRole = !firm && wall.person.roles.some(role => role === "attorney" || role === "paralegal");
+  const scoreRole = !firm && items.some(item => item.def.metric === "overall" && item.progress !== "Previous role");
   const role = wall.person.roles.map(r => ROLE_LABEL[r]).join(" & ");
   const hasSelector = wall.people.length > 1;
   const { value, goal, projectedRatio } = wall.quarter;

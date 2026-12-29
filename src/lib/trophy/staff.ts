@@ -48,10 +48,11 @@ export function uniqueContact(staff: StaffContact[], key: "email" | "name" | "sl
   return matches.length === 1 ? matches[0].id : undefined;
 }
 
-// Resolve the designated assistant on the server. A new import or recovered week
-// must not apply this assignment before the first week it was in effect.
+// Ana's closing duties are an account-specific exception, independent of her
+// paralegal or assistant directory label. Never backdate the assignment.
 export function disbursementAssistantId(staff: StaffContact[], people: TrophyPerson[], weekStart: string) {
   if (weekStart < "2026-12-21") return;
   const id = uniqueContact(staff, "email", "ana@ramosjames.com");
-  return people.find(p => p.id === id && p.roles.includes("legal_assistant") && !p.roles.includes("attorney"))?.id;
+  return people.find(p => p.id === id && !p.roles.includes("attorney") &&
+    (p.roles.includes("paralegal") || p.roles.includes("legal_assistant")))?.id;
 }

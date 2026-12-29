@@ -212,7 +212,7 @@ export function supportsPhones(roles: readonly string[]) {
 }
 
 export function definitionsFor(roles: Scope[], creditedSigner = false, handlesDisbursements = false) {
-  if (handlesDisbursements && roles.includes("legal_assistant")) return closingAwards;
+  if (handlesDisbursements && !roles.includes("firm")) return closingAwards;
   // Intake Manager credits the saved handler, independent of their login role.
   return baseCatalog.filter((def) =>
     def.roles.some((role) => roles.includes(role)) ||
