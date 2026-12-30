@@ -96,7 +96,7 @@ function Earnings({ bank, visit }: { bank: Bank; visit: (view: TrophyViewId) => 
           <b>+{fmt(entry.points)} pts</b>
         </li>;
       })}</ul> : <div className="tb-blank">
-        <p>{selected === bank.currentWeek ? "Your week is still in progress. Points post when results are confirmed." :
+        <p>{selected === bank.currentWeek ? "Completed work earns points as you hit your goals. Weekly results post after Monday review." :
           "No points earned this week."}</p>
         <button type="button" className="tb-link" onClick={() => visit("home")}>View My Trophies <ArrowRight size={15} /></button>
       </div>}

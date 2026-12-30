@@ -1,6 +1,6 @@
 import { shiftWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
 import { evaluate, recordHistory, type Fact, type Sticker, type Win } from "./achievements";
-import { CATALOG, definitionsFor, supportsPhones, type Definition, type Metric, type Period, type Role } from "./catalog";
+import { CATALOG, definitionsFor, earnsDuringWeek, supportsPhones, type Definition, type Metric, type Period, type Role } from "./catalog";
 import { type WeeklyWinnersWeek } from "./weekly-winners";
 
 export type TrophyPerson = { id: string; name: string; roles: Role[] };
@@ -17,6 +17,8 @@ export type Week = {
   offDuty?: boolean;
   noClients?: boolean;
   provisional?: boolean;
+  /** A current or review snapshot sourced from actuals, never forecast work. */
+  confirmedActivity?: boolean;
   roles?: Role[];
 };
 
@@ -95,9 +97,10 @@ export function groupWeeks(weeks: Fact[], period: Period, perfect: boolean, curr
       const note = value < closed.length ? "A completed week missed the goal." : open ? "Finalized after the period closes." : undefined;
       return { start, value, goal: eligible.length + future, open, note };
     }
-    const confirmed = closed.reduce((n, w) => n + w.value!, 0);
+    const counted = eligible.filter(w => !w.open || (w.live && w.value != null));
+    const confirmed = counted.reduce((n, w) => n + w.value!, 0);
     const value = eligible.every((w) => w.value != null) ? eligible.reduce((n, w) => n + w.value!, 0) : undefined;
-    return { start, open, value, confirmed };
+    return { start, open, value, confirmed, ...(counted.some(w => w.live) && { live: true }) };
   });
 }
 
@@ -106,6 +109,7 @@ export function weeklyFacts(def: Definition, weeks: Week[], current: string): Fa
     const source = def.roles.length === 1 && def.roles[0] === "attorney" && week.attorney ? week.attorney : week.values;
     return {
       start: week.start, open: week.start === current || !!week.provisional,
+      ...(week.confirmedActivity && earnsDuringWeek(def) && { live: true }),
       eligible: !!def.closingOnly !== !!week.handlesDisbursements ||
         (def.compareRole && week.roles && !canCompete(def, week, week.roles)) ||
         (def.metric === "coverage" && week.offDuty) ||

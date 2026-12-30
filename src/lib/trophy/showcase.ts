@@ -98,7 +98,7 @@ export function shelfLit(item: Sticker, claimed: boolean) {
   return isLit(item) || (claimed && !!revealWin(item));
 }
 
-// The bar tracks consecutive closed periods. The live activity count is separate.
+// The bar tracks consecutive qualifying periods. Current activity is shown separately.
 export function streakProgress(item: Sticker) {
   const run = item.run ?? 0;
   return { run, next: milestoneAfter(run) };

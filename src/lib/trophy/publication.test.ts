@@ -97,14 +97,17 @@ describe("Monday staff meeting", () => {
     assert.equal(advanceFrame(review, sample(prior), clock("13:06")).stage, "review");
   });
 
-  it("separates the new week, withholds every title and award, and keeps personal notes private", () => {
+  it("separates live production by week, withholds score titles and keeps personal notes private", () => {
     const sealed = advanceFrame(undefined, sample(prior, 1.2, 20), clock("13:00"));
     const live = sample(current, .25, 25);
     const before = compileProgress([sealed, live], clock("13:04"));
     const account = before.personal.get("one")!;
     assert.equal(before.firm.winners.length, 0);
-    assert.equal(eventRows("one", account.personal).length, 0);
-    assert.equal(eventRows("firm", before.firm.firm).length, 0);
+    const early = eventRows("one", account.personal);
+    assert.ok(early.every(e => e.achievement.endsWith("-demand_sent")));
+    assert.deepEqual(early.filter(e => e.achievement === "paralegal-run-demand_sent").map(e => e.period_start), [current, prior]);
+    assert.deepEqual(eventRows("firm", before.firm.firm).filter(e => e.achievement === "firm-run-settlement")
+      .map(e => e.period_start), [current, prior]);
     assert.equal(account.score, .25);
     assert.equal(account.lastWeekScore, 1.2);
     assert.equal(wallFromProgress(before.firm, account, person, [person], "", time("13:04")).lastWeekScore, 1.2);
@@ -118,7 +121,8 @@ describe("Monday staff meeting", () => {
     assert.ok(!JSON.stringify(result.personal.get("two")).includes("Private note"));
     const awards = eventRows("one", result.personal.get("one")!.personal);
     assert.equal(awards.filter((e) => e.achievement === "paralegal-run-overall").length, 1);
-    assert.equal(result.firm.firm.find((s) => s.def.metric === "settlement" && s.def.kind === "record")?.history[0].value, 20);
+    assert.deepEqual(result.firm.firm.find((s) => s.def.metric === "settlement" && s.def.kind === "record")
+      ?.history.map(w => [w.start, w.value]), [[current, 25], [prior, 20]]);
     assert.equal(result.personal.get("one")?.pending, undefined);
     assert.equal(wallFromProgress(result.firm, result.personal.get("one"), person, [person], "", time("13:06")).lastWeekScore, 1.2);
   });
@@ -191,7 +195,7 @@ describe("Overlapping duties", () => {
     assert.deepEqual(room.personal.get("two"), original.personal.get("two"));
   });
 
-  it("shows review totals without issuing early disbursement wins and preserves prior awards after reassignment", () => {
+  it("credits disbursements during review and preserves prior awards after reassignment", () => {
     const now = trophyClock(new Date("2026-12-28T10:00:00-06:00"));
     const frames = ["2026-12-07", "2026-12-14", now.prior, now.current].map(start => {
       const frame = sample(start);
@@ -202,7 +206,8 @@ describe("Overlapping duties", () => {
     });
     const row = compileProgress(frames, now).personal.get("one")!;
     assert.equal(row.pending?.disbursement, 5);
-    assert.ok(row.personal.filter(s => s.def.metric === "disbursement").every(s => !s.history.length));
+    assert.deepEqual(row.personal.find(s => s.def.id === "legal_assistant-run-disbursement")?.history.map(w => w.start),
+      [now.current, now.prior]);
     frames[2].stage = "final";
     frames[3].staff.one.week.handlesDisbursements = false;
     const retired = compileProgress(frames, now).personal.get("one")!.personal.filter(s => s.def.metric === "disbursement");

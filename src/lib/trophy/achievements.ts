@@ -1,11 +1,12 @@
-import { METRICS, ROLE_LABEL, type Definition, type Metric, type Period } from "./catalog";
+import { earnsDuringWeek, METRICS, ROLE_LABEL, type Definition, type Metric, type Period } from "./catalog";
 import { formatPct, weekLabel } from "./compute";
 
 export type Fact = {
   start: string; // first calendar day, or reporting Monday
   open?: boolean;
-  /** Volume already confirmed at a weekly close. May differ from live progress. */
+  /** Confirmed volume, including completed work from a verified open week. */
   confirmed?: number;
+  live?: boolean;
   value?: number;
   goal?: number;
   /** Case Tracker's quarter-end forecast, for display only. */
@@ -18,6 +19,8 @@ export type Fact = {
 export type Win = {
   start: string;
   value: number;
+  /** Reconcile this event if the underlying work is corrected before close. */
+  live?: true;
   milestone?: number;
   note?: string;
   target?: number;
@@ -68,7 +71,7 @@ export function criteria(def: Definition) {
     const source = def.metric === "reviews"
       ? "Every five-star review dated after the case’s settlement counts, whoever handled the case."
       : "You get credit for every completed firm disbursement, whoever handled the case.";
-    if (def.kind === "record") return source + " Beat your highest total for a completed week to set a personal record.";
+    if (def.kind === "record") return source + " Beat your previous weekly high to set a personal record.";
     const [target, upgrade] = def.thresholds!;
     return source + (def.kind === "streak"
       ? ` Keep your streak going with at least ${target} each week.`
@@ -80,7 +83,10 @@ export function criteria(def: Definition) {
     const group = def.roles.includes("intake") ? "legal assistant and intake" : role === "firm" ? "firm" : ROLE_LABEL[role].toLowerCase();
     return `Lead the ${group} group in ${metric} for a completed week. Ties share the title.`;
   }
-  if (def.kind === "record") return `Set a new high for ${metric} in a completed ${def.period}. Equal results keep the existing record.`;
+  if (def.kind === "record") return earnsDuringWeek(def)
+    ? `Beat your previous ${def.period}ly high for ${metric}. Your best updates as more work counts.` +
+      (def.compareRole ? " The group record is decided on Monday." : "")
+    : `Set a new high for ${metric} in a completed ${def.period}. Equal results keep the existing record.`;
   if (def.kind === "streak" && def.metric === "signed") {
     return `Sign at least ${def.thresholds![0]} cases each week. Only cases naming you in Intake Manager’s Intake field count.`;
   }
@@ -101,9 +107,9 @@ export function recordHistory(facts: Fact[]) {
   const history: Win[] = [];
   let high = 0;
   for (const fact of facts) {
-    if (fact.open || !isKnown(fact) || fact.value <= high) continue;
+    if ((fact.open && !fact.live) || !isKnown(fact) || fact.value <= high) continue;
     high = fact.value;
-    history.push({ start: fact.start, value: high, holder: fact.holder });
+    history.push({ start: fact.start, value: high, holder: fact.holder, ...(fact.live && { live: true }) });
   }
   return history.reverse();
 }
@@ -188,7 +194,7 @@ export function evaluate(def: Definition, input: Fact[], comparison: Fact[] = []
     sticker.history = recordHistory(facts);
     sticker.roleHistory = recordHistory(comparison);
     const best = sticker.history[0];
-    sticker.unavailable = !facts.some((f) => !f.open && isKnown(f));
+    sticker.unavailable = !best && !facts.some((f) => !f.open && isKnown(f));
     sticker.progress = best ? displayValue(def.metric, best.value)
       : sticker.unavailable ? "Awaiting results" : "No record yet";
     return sticker;
@@ -206,11 +212,19 @@ export function evaluate(def: Definition, input: Fact[], comparison: Fact[] = []
   let longest = 0;
   let uncertain = false;
   let observed = false;
+  let openGap = false;
   for (const period of facts) {
     if (period.eligible === false) continue;
-    if (period.open && (def.kind === "streak" || def.rule === "perfect" || def.period === "week")) continue;
+    if (period.open && !period.live && (def.kind === "streak" || def.rule === "perfect" || def.period === "week")) continue;
     const fact = period.open && "confirmed" in period ? { ...period, value: period.confirmed } : period;
     const hit = qualifies(def, fact);
+    // An unfinished week cannot break a run. If Monday's review and the new
+    // week overlap, a new hit must not bridge an unearned intervening week.
+    if (period.open && def.kind === "streak" && !hit) {
+      openGap = true;
+      continue;
+    }
+    if (openGap) { run = 0; uncertain = false; openGap = false; }
     if (hit == null) {
       // A gap proves neither a break nor a continuation. Only count verifiable runs.
       uncertain = observed;
@@ -224,7 +238,7 @@ export function evaluate(def: Definition, input: Fact[], comparison: Fact[] = []
       continue;
     }
     const value = fact.value!;
-    const win: Win = { start: fact.start, value, target: threshold(def, fact) };
+    const win: Win = { start: fact.start, value, target: threshold(def, fact), ...(fact.live && { live: true }) };
     if (def.kind === "streak") {
       run += 1;
       longest = Math.max(longest, run);

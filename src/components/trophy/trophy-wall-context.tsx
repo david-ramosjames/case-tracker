@@ -70,7 +70,7 @@ export function TrophyWallProvider({ children }: { children: ReactNode }) {
           next.review?.stage !== wall.review?.stage)) setWall(next);
       } catch { /* Keep the last verified result while reconnecting. */ }
     };
-    const timer = window.setInterval(poll, wall.review ? 60_000 : 300_000);
+    const timer = window.setInterval(poll, 60_000);
     document.addEventListener("visibilitychange", poll);
     return () => {
       controller.abort();

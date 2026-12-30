@@ -124,9 +124,11 @@ it("excludes unrelated titles and records and awards only the highest weekly rev
   assert.equal(reviews.history[0].milestone, 10);
   assert.equal(firm.firm.find(s => s.def.id === "firm-week-reviews")!.current, 5);
   assert.equal(personal.get("b")!.personal.find(s => s.def.id === "paralegal-run-reviews")!.current, 2);
-  assert.deepEqual(credits.filter(c => c.owner_key === "a").map(c => [c.achievement, c.points]), [
+  assert.deepEqual(credits.filter(c => c.owner_key === "a" && c.week_start === first).map(c => [c.achievement, c.points]), [
     ["legal_assistant-run-disbursement", 100], ["legal_assistant-run-reviews", 500], ["legal_assistant-week-reviews", 1000],
   ]);
+  assert.deepEqual(credits.filter(c => c.owner_key === "a" && c.week_start === now.current)
+    .map(c => [c.achievement, c.points]), [["legal_assistant-run-reviews", 500]]);
   assert.equal(firm.winners[0].spotlight.holderId, undefined);
   for (const metric of ["calls", "texts", "signed"]) {
     assert.equal(firm.individualRecords.find(r => r.metric === metric)?.best?.holder, "Other");

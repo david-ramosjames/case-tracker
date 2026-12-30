@@ -90,6 +90,26 @@ export type Definition = {
   closingOnly?: boolean;
 };
 
+// Only completed work can unlock during an open week. A ranking or a zero-issue
+// target can change without any action by the recipient, so it waits for close.
+export function awardTiming(def: Definition) {
+  if (def.rule === "manual") return "spotlight";
+  if (def.kind === "champion" || def.rule === "perfect") return "close";
+  switch (def.metric) {
+    case "settlement": case "disbursement": case "signed": case "reviews":
+      return "live";
+    case "demand_sent": case "lawsuit_filed": case "discovery_responses":
+    case "lit_event_scheduled": case "lit_completed_combined":
+      return "done";
+    default: return "close";
+  }
+}
+
+export function earnsDuringWeek(def: Definition) {
+  const timing = awardTiming(def);
+  return timing === "live" || timing === "done";
+}
+
 const score: Role[] = ["paralegal", "attorney"];
 const service: Role[] = [...score, "legal_assistant", "intake"];
 const para: Role[] = ["paralegal"];

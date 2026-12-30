@@ -11,6 +11,7 @@ export type Frame = {
   start: string;
   stage: "current" | "review" | "sealed" | "final";
   capturedAt: string;
+  activityKey?: string;
   serviceAt?: string;
   imported?: boolean;
   staff: Record<string, { person: TrophyPerson; week: Week; care?: ClientCare; leads?: string[] }>;
@@ -118,9 +119,10 @@ function calendar(frames: Frame[], kind: "months" | "quarters", today: string) {
   for (const frame of frames) {
     for (const fact of frame[kind]) {
       if (fact.start < HISTORY_START) continue;
-      if (frame.stage === "final") confirmed.set(fact.start, fact.value);
+      const live = kind === "months" && frame.stage !== "final" && !frame.imported;
+      if (frame.stage === "final" || live) confirmed.set(fact.start, fact.value);
       latest.set(fact.start, { ...fact, open: frame.stage !== "final" || fact.start === current,
-        confirmed: confirmed.get(fact.start) });
+        confirmed: confirmed.get(fact.start), ...(live && { live: true }) });
     }
   }
   return [...latest.values()].sort((a, b) => a.start.localeCompare(b.start));
@@ -145,6 +147,10 @@ export function compileProgress(source: Frame[], clock: TrophyClock, firstPoints
   const roster = new Map<string, TrophyPerson>();
   for (const frame of frames) for (const row of Object.values(frame.staff)) roster.set(row.person.id, row.person);
   const people = [...roster.values()];
+  const timing = (f: Frame) => ({
+    provisional: f.stage !== "final",
+    confirmedActivity: !f.imported && f.stage !== "final" && (f.start === clock.current || f.start === clock.prior),
+  });
   const weeksByPerson = new Map<string, Week[]>();
   for (const person of people) {
     weeksByPerson.set(person.id, frames.map((frame) => {
@@ -153,10 +159,10 @@ export function compileProgress(source: Frame[], clock: TrophyClock, firstPoints
       // Use the same confirmed or provisional total even after an audited firm correction.
       const values = week.handlesDisbursements
         ? { reviews: week.values.reviews, disbursement: frame.firm.values.disbursement } : week.values;
-      return { ...week, values, roles: seat?.person.roles, provisional: frame.stage !== "final" };
+      return { ...week, values, roles: seat?.person.roles, ...timing(frame) };
     }));
   }
-  const firmWeeks = frames.map((f) => ({ ...f.firm, provisional: f.stage !== "final" }));
+  const firmWeeks = frames.map((f) => ({ ...f.firm, ...timing(f) }));
   const quarters = calendar(frames, "quarters", clock.today);
   const signedMonths = calendar(frames, "months", clock.today);
   const { comparisons, individualRecords } = recordBook(people, weeksByPerson, clock.current);

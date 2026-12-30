@@ -14,7 +14,9 @@ The feature uses the existing Case Tracker accounts, staff directory, targets an
 
 Apply `supabase/sql/107_trophy_points.sql` once after 099 and 106. It sets the first eligible Chicago reporting week, saves the existing milestone levels and creates an empty catalog. Reapplying it preserves the original start. No new environment variables are required. Before the migration, publishing continues without points.
 
-The Monday publication saves verified points in the same transaction as personal trophy results. The first eligible week is the week of activation. Earlier reporting weeks, imported weeks, shared firm wins, replays and reveal clicks never earn credits. A monthly upgrade earns only the difference in the week the next threshold is met. Streaks earn a flat amount every qualifying week. A first positive record sets a baseline. A new group record includes the personal record points. Corrections recalculate the credits for affected results. They preserve purchase receipts. If a correction reduces the balance below zero, new purchases must wait until the balance covers the price.
+Apply `supabase/sql/110_trophy_live_activity.sql` before deploying the minute schedule. It updates the Trophy Room publication transaction, adds a read-only activity check and saves Slack readiness on the existing Trophy Room setting. It never turns on notifications. The first publication with Slack off establishes the baseline. Confirm that the current snapshot has an `activityKey` and that the production bot check is ready before enabling announcements.
+
+Each refresh saves verified points, trophy results and new notifications in the same transaction. Earlier reporting weeks before the points launch, imported weeks, shared firm wins and replays never earn credits. A monthly upgrade earns only the difference. Streaks earn a flat amount every qualifying week. A first positive record sets a baseline. The final group record includes the personal record points. Corrections reconcile balances without deleting purchases.
 
 **My Points** shows the signed-in person's balance and weekly breakdown, even for admins browsing a colleague's trophies.
 
@@ -30,7 +32,7 @@ Only `david@ramosjames.com` can change **Admin Awards → Slack announcements** 
 
 Publication queues new claimable wins and upgrades in the same transaction as the award ledger. An employee gets one mention per batch, with an image and link for each award. The firm gets one untagged post. Claims, replays, provisional results, and ordinary weeks between streak milestones do not generate posts. The links pass through sign-in and never claim automatically.
 
-If a post is missing, verify the week was finalized and the contact has a unique Slack ID. Check `trophy_slack_outbox` for the current settings generation. Pending items are checked at the next publication. Skipped awards were superseded. For a failed, uncertain or long-running sending entry, check the channel first. Delivery may have succeeded before the response was lost. The worker avoids automatically resending ambiguous results. A successful post stores its Slack timestamp.
+If a post is missing, check the award timing and `trophy_slack_settings.delivery_check` for bot access and unmatched eligible staff. Production checks daily without sending a post. A missing staff Slack ID can be resolved using a unique firm email. Never guess from names. Check `trophy_slack_outbox` for the current settings generation. Pending items are checked at the next publication. Skipped awards were superseded. For a failed, uncertain or long-running sending entry, check the channel first. Delivery may have succeeded before the response was lost. The worker avoids automatically resending ambiguous results. A successful post stores its Slack timestamp.
 
 The public PNGs under `public/trophy/slack` contain only the room’s figurines and jewels. When adding new artwork, include its matching Slack image and run `src/lib/trophy/slack.test.ts`. See Slack’s [posting API](https://docs.slack.dev/reference/methods/chat.postMessage/), [mentions](https://docs.slack.dev/messaging/formatting-message-text/) and [image elements](https://docs.slack.dev/reference/block-kit/block-elements/image-element/).
 
@@ -82,19 +84,22 @@ if (win.slot.window === 'prior_day' && firmCtx().id === firmStore.DEFAULT_FIRM_I
 
 ## Trophy Room schedule
 
-The production deployment registers these UTC schedules in `vercel.json` for `/api/cron/trophy-quo-facts`. Vercel uses the existing Case Tracker `CRON_SECRET`. The handler checks America/Chicago and ignores unused slots across daylight saving changes. No separate scheduler is needed.
+Vercel calls `/api/cron/trophy-quo-facts` every minute using the existing Case Tracker `CRON_SECRET`. A read-only database check compares the source data with the previous snapshot. An unchanged minute skips the full refresh. Hourly, daily at 8:30 PM Central and every five minutes during Monday review the full refresh runs regardless of changes.
 
-| Cron | Purpose |
+| Timing | Awards |
 | --- | --- |
-| `0 * * * *` | Refresh current progress hourly, including Monday's 8 AM service check and 1 PM close |
-| `5-55/5 13-19 * * 1` | Refresh every five minutes during Monday review, publish at 1:05 PM and check again at 1:10 PM |
-| `30 1 * * *` and `30 2 * * *` | Keep the daily 8:30 PM Central refresh |
+| On submission | Confirmed five-star reviews refresh the saved recipients and firm immediately. |
+| Next activity refresh | Settlements, disbursements and signed cases. Individual signings follow Intake Manager’s Intake field. |
+| When Done in Case Tracker | Demands, lawsuits filed, discovery responses and scheduled or completed litigation events. |
+| Monday | Scores, titles, group comparisons, phone results, client checks and the existing leadership Spotlight process. |
+
+The same period key survives review, sealing and final publication. A personal or firm volume record can update during a week. The group comparison and any extra points wait for final results. An unfinished week cannot break a streak. Removing qualifying work retracts its open award and points. Repeating a previously announced win never sends another message for that key.
 
 A forced refresh bypasses the schedule filter only. It cannot move the cutoff or replace a finalized snapshot.
 
 ## Monday review
 
-- Case Tracker assigns work to its reporting week. The new week starts Monday at midnight Central. Trophy Room scores and production for last week remain provisional until Monday at 1 PM Central. Case Tracker's automatic backdating of undated confirmations still ends at noon. For last week's completions entered after noon, supply the actual completion date.
+- Case Tracker assigns work to its reporting week. The new week starts Monday at midnight Central. Production corrections recalculate live awards until the review cutoff, normally 1 PM Central. The Trophy Room follows the Case Tracker meeting cutoff plus one hour. For late confirmations supply the actual completion date.
 - The first morning check from 8 AM freezes client contact, negative sentiment and responses due separately from performance. Verify the daily Needs Response report runs first. Missed checks cannot be reconstructed from the live queue. The client service strip continues to show the latest refresh.
 - Sum **Answered** and **Sent messages** across the final daily reports. For call coverage, evaluate **Available missed** by day. A reported miss confirms availability even if a merged seat lost its duty flag. Zero counts only on an assigned day. Five misses pass and six fail. A missing report leaves phone awards pending.
 - At 1 PM Central the job seals the prior week's inputs. At 1:05 PM it publishes that saved data, even if the original sources have changed. A missed 1 PM capture stays pending. A manager can recover the week with a reason under Admin Awards.
@@ -127,7 +132,7 @@ Results start in January 2026. Calendar totals include January 1 onward and week
 
 Personal record cards show the highest verified individual result in the matching group. **Firm Trophies** lists those individual records separately from the firm's combined totals. The public board shows the holder, winning week and result. A tie in the winning week lists each holder. A later equal result leaves the record in place.
 
-Starting the week of December 21, 2026, the designated legal assistant earns personal credit for the firm's completed disbursements. The Trophy Room matches the unique work email in `staff.ts` and saves the assignment with that week's snapshot. One credit per week keeps the streak going. Five and ten credits earn the monthly milestones. The weekly record is personal and stays outside the attorney competition. Use **Firm → Disbursements** for corrections. The assistant's trophies follow the corrected total automatically.
+Starting the week of December 21, 2026, the designated closing assistant gets credit for every firm disbursement and reviews dated after settlement. The Trophy Room matches the unique work email in `staff.ts` regardless of the paralegal or legal assistant label. The targets match the firm’s. Four disbursements keep the weekly streak going and twenty earn the monthly milestone. The weekly record stays outside the attorney competition. Use **Firm → Disbursements** for corrections.
 
 The interactive tour follows the seasonal entrance when both are due. The server records the first invitation with the separate key `tour:room:v1` for each signed-in account. Choose **Replay tour** in the sidebar to start again. The guide highlights actual trophies on the selected profile’s personal and firm shelves. It temporarily switches cabinets without changing the URL. Staff with multiple roles can choose a track at the beginning. Starting from Firm Trophies gives a team walkthrough, including the individual record book when available.
 

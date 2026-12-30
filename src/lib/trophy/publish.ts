@@ -12,7 +12,7 @@ import { compileProgress, correctFrame, eventRows, type Correction, type Frame }
 import { trophyStaff } from "./staff";
 
 type Action =
-  | { kind: "refresh" }
+  | { kind: "refresh"; activityKey?: string }
   | { kind: "recover"; week: string; actor: string; reason: string }
   | { kind: "phones"; week: string; actor: string; reason: string }
   | { kind: "correct"; change: Correction; actor: string }
@@ -102,6 +102,8 @@ async function publish(action: Action, now: Date) {
       }
     }
     ({ changes, diagnostics } = await collectFrames(stored, clock, now, action.kind === "recover" ? action.week : undefined));
+    const open = changes.find(f => f.start === clock.current);
+    if (open && action.kind === "refresh" && action.activityKey) open.activityKey = action.activityKey;
   }
   for (const frame of changes) frames.set(frame.start, frame);
   // Older installations can still publish trophies before the points migration.

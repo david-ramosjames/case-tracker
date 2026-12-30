@@ -69,7 +69,7 @@ describe("Points on confirmed personal results", () => {
     }
   });
 
-  it("does not credit a sealed, still-open or pre-launch week and never credits the firm", () => {
+  it("keeps completed disbursements through sealing and never pays pre-launch weeks or the firm", () => {
     const clock = trophyClock(new Date("2026-12-28T14:10:00-06:00"));
     const frames: Frame[] = starts.map((start, i) => ({
       start, stage: i === 3 ? "current" : i === 2 ? "sealed" : "final", capturedAt: start,
@@ -77,10 +77,14 @@ describe("Points on confirmed personal results", () => {
         week: { start, values: {}, handlesDisbursements: i >= 2 } } },
       firm: { start, values: { disbursement: 4 } }, quarters: [], months: [],
     }));
-    assert.deepEqual(compileProgress(frames, clock, first).credits, []);
+    const sealed = compileProgress(frames, clock, first).credits;
+    assert.deepEqual(sealed.map(c => [c.week_start, c.owner_key, c.achievement, c.points]), [
+      [starts[3], "a", "legal_assistant-run-disbursement", 100],
+      [starts[2], "a", "legal_assistant-run-disbursement", 100],
+    ]);
     frames[2].stage = "final";
     const once = compileProgress(frames, clock, first).credits;
-    assert.deepEqual(once.map(c => [c.owner_key, c.achievement, c.points]), [["a", "legal_assistant-run-disbursement", 100]]);
+    assert.deepEqual(once, sealed);
     assert.deepEqual(compileProgress(frames, clock, first).credits, once);
     assert.deepEqual(compileProgress(frames, clock).credits, []);
   });

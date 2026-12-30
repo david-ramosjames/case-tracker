@@ -115,8 +115,8 @@ it("starts every published leaderboard and streak in January 2026 without changi
   assert.equal(firm.historySince, HISTORY_START);
   assert.equal(firm.winners.length, 1);
   assert.equal(firm.individualRecords.find(r => r.metric === "demand_sent")?.best?.value, 10);
-  assert.equal(firm.firm.find(s => s.def.id === "firm-best-settlement")?.history[0].value, 10);
-  assert.equal(personal.get("one")!.personal.find(s => s.def.id === "paralegal-run-reviews")?.run, 1);
+  assert.deepEqual(firm.firm.find(s => s.def.id === "firm-best-settlement")?.history.map(w => w.value), [100, 10]);
+  assert.equal(personal.get("one")!.personal.find(s => s.def.id === "paralegal-run-reviews")?.run, 2);
   assert.ok([...firm.firm, ...personal.get("one")!.personal].every(s => s.history.every(w => w.start >= HISTORY_START)));
 });
 

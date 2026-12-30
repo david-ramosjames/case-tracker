@@ -32,11 +32,11 @@ export function pointCredits(owner: string, items: Sticker[], weeks: Week[], cur
     if (!prices.length) continue;
     const earliest = reportingStart(first, def.period);
     const facts = def.period === "week" ? [] : weeklyFacts(def, weeks, current)
-      .filter(w => !w.open && w.start >= earliest).sort((a, b) => a.start.localeCompare(b.start));
+      .filter(w => (!w.open || w.live) && w.start >= earliest).sort((a, b) => a.start.localeCompare(b.start));
     for (const win of item.history) {
       if (win.start < earliest) continue;
       const credit = (week: string, points: number, step = 0, milestone = win.milestone ?? 0) => {
-        if (points <= 0 || week < first || week >= current) return;
+        if (points <= 0 || week < first || week > current || (week === current && !win.live)) return;
         credits.push({ owner_key: owner, achievement: def.id, period_start: win.start, step,
           week_start: week, points, win_key: [def.id, win.start, milestone].join("/") });
       };

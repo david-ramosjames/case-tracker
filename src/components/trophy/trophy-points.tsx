@@ -133,7 +133,7 @@ export function TrophyPoints() {
       <header>
         <div className="tr-label"><Coins size={16} aria-hidden />Points guide</div>
         <h1>How points work</h1>
-        <p>Points go to your balance when new personal results are confirmed. Past trophies, replays and shared firm trophies earn no points.</p>
+        <p>Points post as you reach personal goals. Replays and shared firm trophies earn no points.</p>
       </header>
       {closings ? <p className="tr-points-periods">
         Your targets match the firm’s. Every completed disbursement counts. Five-star reviews count only when dated after settlement, regardless of who handled the case.
@@ -157,6 +157,13 @@ export function TrophyPoints() {
         <TrophyLookup key={String(closings)} closings={closings} />
         <aside>
           <StreakExample />
+          <section className="tr-points-examples">
+            <h2><Sparkles size={21} aria-hidden />When you earn points</h2>
+            <h3>During the week</h3>
+            <p>Settlements, disbursements, signed cases and confirmed five-star reviews count as they come in. Demands, lawsuits, discovery and litigation events count when marked Done in Case Tracker.</p>
+            <h3>After Monday review</h3>
+            <p>Scores, weekly titles, group records, call coverage, client checks and Spotlight follow the weekly review. Corrections update your balance automatically.</p>
+          </section>
           {closings ? <section className="tr-points-examples">
             <h2><Sparkles size={21} aria-hidden />How awards add up</h2>
             <h3>5 qualifying reviews in a week</h3>
