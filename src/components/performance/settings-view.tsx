@@ -17,6 +17,16 @@ import {
 } from "@/lib/performance/scoring";
 import { type PerformanceStaffDates } from "@/lib/performance/staff-dates";
 import { filterAttorneys, filterParalegals } from "@/lib/performance/staff-roles";
+import {
+  currentMonthPeriod,
+  currentQuarterPeriod,
+  monthLabel,
+  monthStartYmd,
+  quarterLabel,
+  quarterStartYmd,
+  settingsMonthOptions,
+  settingsQuarterOptions,
+} from "@/lib/performance/overview-periods";
 import { resolveTargetValue } from "@/lib/performance/target-resolve";
 import {
   type PerformanceAssumptions,
@@ -52,21 +62,30 @@ export function PerformanceSettingsView({
     paralegalLabel: "",
     effectiveFrom: weekStartMondayCt(),
   });
+  const today = chicagoTodayYmd();
+  const monthChoices = settingsMonthOptions(today);
+  const quarterChoices = settingsQuarterOptions(today);
+  const [signedMonth, setSignedMonth] = useState(currentMonthPeriod(today).key);
   const [signedGoal, setSignedGoal] = useState(() => {
-    const hit = initialTargets.find(
-      (t) => t.metricKey === "signed_case" && t.periodGrain === "month" && t.scope === "firm" && !t.effectiveTo,
-    );
-    return String(hit?.targetValue ?? 40);
+    const period = currentMonthPeriod(today);
+    const value = resolveTargetValue({
+      targets: initialTargets,
+      metricKey: "signed_case",
+      onDate: monthStartYmd(period.year, period.month),
+      periodGrain: "month",
+    });
+    return String(value || 40);
   });
+  const [feeQuarter, setFeeQuarter] = useState(currentQuarterPeriod(today).key);
   const [quarterlyFeesGoal, setQuarterlyFeesGoal] = useState(() => {
-    const hit = initialTargets.find(
-      (t) =>
-        t.metricKey === "attorney_fees_quarter" &&
-        t.periodGrain === "quarter" &&
-        t.scope === "firm" &&
-        !t.effectiveTo,
-    );
-    return String(hit?.targetValue ?? "");
+    const period = currentQuarterPeriod(today);
+    const value = resolveTargetValue({
+      targets: initialTargets,
+      metricKey: "attorney_fees_quarter",
+      onDate: quarterStartYmd(period.year, period.quarter),
+      periodGrain: "quarter",
+    });
+    return value ? String(value) : "";
   });
   const [lag, setLag] = useState(String(initialAssumptions.settlementToDisburseLagDays));
   const [agingTarget, setAgingTarget] = useState(String(initialAssumptions.agingTargetDays));
@@ -233,22 +252,28 @@ export function PerformanceSettingsView({
     setError(null);
     setMessage(null);
     try {
-      const effectiveFrom = `${chicagoTodayYmd().slice(0, 7)}-01`;
+      const [year, month] = signedMonth.split("-").map(Number);
+      const effectiveFrom = monthStartYmd(year, month);
+      const value = Number(signedGoal);
+      if (!Number.isFinite(value) || value < 0) throw new Error("Enter a valid signed-case goal.");
       const res = await fetch("/api/performance/targets", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           metricKey: "signed_case",
           periodGrain: "month",
-          targetValue: Number(signedGoal),
+          targetValue: value,
           scope: "firm",
           effectiveFrom,
+          periodScoped: true,
+          notes: `Firm monthly signed-case goal for ${signedMonth}`,
         }),
       });
-      const body = (await res.json()) as { target?: PerformanceTarget; error?: string };
+      const body = (await res.json()) as { target?: PerformanceTarget; targets?: PerformanceTarget[]; error?: string };
       if (!res.ok) throw new Error(body.error ?? "Save failed");
-      if (body.target) setTargets((prev) => [body.target!, ...prev]);
-      setMessage("Monthly signed-case goal saved.");
+      if (body.targets) setTargets(body.targets);
+      else if (body.target) setTargets((prev) => [body.target!, ...prev]);
+      setMessage(`Signed-case goal saved for ${signedMonth}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
     } finally {
@@ -261,11 +286,9 @@ export function PerformanceSettingsView({
     setError(null);
     setMessage(null);
     try {
-      const today = chicagoTodayYmd();
-      const [y, m] = today.split("-").map(Number);
-      const quarter = Math.floor(((m ?? 1) - 1) / 3) + 1;
-      const startMonth = (quarter - 1) * 3 + 1;
-      const effectiveFrom = `${y}-${String(startMonth).padStart(2, "0")}-01`;
+      const year = Number(feeQuarter.slice(0, 4));
+      const quarter = Number(feeQuarter.slice(6));
+      const effectiveFrom = quarterStartYmd(year, quarter);
       const value = Number(String(quarterlyFeesGoal).replace(/,/g, ""));
       if (!Number.isFinite(value) || value < 0) throw new Error("Enter a valid dollar goal.");
       const res = await fetch("/api/performance/targets", {
@@ -277,13 +300,15 @@ export function PerformanceSettingsView({
           targetValue: value,
           scope: "firm",
           effectiveFrom,
-          notes: `Firm Performance Overview attorney-fees goal for ${y} Q${quarter}`,
+          periodScoped: true,
+          notes: `Firm Performance Overview attorney-fees goal for ${year} Q${quarter}`,
         }),
       });
-      const body = (await res.json()) as { target?: PerformanceTarget; error?: string };
+      const body = (await res.json()) as { target?: PerformanceTarget; targets?: PerformanceTarget[]; error?: string };
       if (!res.ok) throw new Error(body.error ?? "Save failed");
-      if (body.target) setTargets((prev) => [body.target!, ...prev]);
-      setMessage(`Firm quarterly attorney-fees goal saved for ${y} Q${quarter}.`);
+      if (body.targets) setTargets(body.targets);
+      else if (body.target) setTargets((prev) => [body.target!, ...prev]);
+      setMessage(`Firm quarterly attorney-fees goal saved for ${year} Q${quarter}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
     } finally {
@@ -528,16 +553,46 @@ export function PerformanceSettingsView({
       <Card>
         <CardHeader>
           <CardTitle>Firm monthly signed-case goal</CardTitle>
-          <CardDescription>Effective from the first of the current month. Prior open rows are closed.</CardDescription>
+          <CardDescription>
+            Set a goal for a specific month, including a future month. Other months keep their own goals.
+          </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap items-end gap-3">
-          <label className="space-y-1 text-sm">
-            <span className="font-medium">Goal</span>
-            <Input value={signedGoal} onChange={(e) => setSignedGoal(e.target.value)} className="w-32" />
-          </label>
-          <Button disabled={busy} onClick={() => void saveSignedGoal()}>
-            Save signed goal
-          </Button>
+        <CardContent className="space-y-3">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="space-y-1 text-sm">
+              <span className="font-medium">Month</span>
+              <select
+                className="block min-w-[12rem] rounded-md border px-3 py-2"
+                value={signedMonth}
+                onChange={(e) => {
+                  const key = e.target.value;
+                  setSignedMonth(key);
+                  const year = Number(key.slice(0, 4));
+                  const month = Number(key.slice(5, 7));
+                  const value = resolveTargetValue({
+                    targets,
+                    metricKey: "signed_case",
+                    onDate: monthStartYmd(year, month),
+                    periodGrain: "month",
+                  });
+                  setSignedGoal(String(value || 40));
+                }}
+              >
+                {monthChoices.map((option) => (
+                  <option key={option.key} value={option.key}>
+                    {monthLabel(option)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1 text-sm">
+              <span className="font-medium">Goal</span>
+              <Input value={signedGoal} onChange={(e) => setSignedGoal(e.target.value)} className="w-32" />
+            </label>
+            <Button disabled={busy} onClick={() => void saveSignedGoal()}>
+              Save signed goal
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
@@ -545,24 +600,52 @@ export function PerformanceSettingsView({
         <CardHeader>
           <CardTitle>Firm quarterly attorney-fees goal</CardTitle>
           <CardDescription>
-            Goal bar on Performance Overview (Projected attainment). Separate from individual attorney /goals fee
-            targets. Effective from the first day of the current calendar quarter.
+            Goal bar on Performance Overview. Separate from individual attorney /goals fee targets. Choose the
+            quarter, including a future quarter such as 2027 Q1.
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap items-end gap-3">
-          <label className="space-y-1 text-sm">
-            <span className="font-medium">Quarterly goal ($)</span>
-            <Input
-              value={quarterlyFeesGoal}
-              onChange={(e) => setQuarterlyFeesGoal(e.target.value)}
-              className="w-44"
-              inputMode="decimal"
-              placeholder="e.g. 1619659"
-            />
-          </label>
-          <Button disabled={busy} onClick={() => void saveQuarterlyFeesGoal()}>
-            Save fees goal
-          </Button>
+        <CardContent className="space-y-3">
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="space-y-1 text-sm">
+              <span className="font-medium">Quarter</span>
+              <select
+                className="block min-w-[10rem] rounded-md border px-3 py-2"
+                value={feeQuarter}
+                onChange={(e) => {
+                  const key = e.target.value;
+                  setFeeQuarter(key);
+                  const year = Number(key.slice(0, 4));
+                  const quarter = Number(key.slice(6));
+                  const value = resolveTargetValue({
+                    targets,
+                    metricKey: "attorney_fees_quarter",
+                    onDate: quarterStartYmd(year, quarter),
+                    periodGrain: "quarter",
+                  });
+                  setQuarterlyFeesGoal(value ? String(value) : "");
+                }}
+              >
+                {quarterChoices.map((option) => (
+                  <option key={option.key} value={option.key}>
+                    {quarterLabel(option)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1 text-sm">
+              <span className="font-medium">Quarterly goal ($)</span>
+              <Input
+                value={quarterlyFeesGoal}
+                onChange={(e) => setQuarterlyFeesGoal(e.target.value)}
+                className="w-44"
+                inputMode="decimal"
+                placeholder="e.g. 1619659"
+              />
+            </label>
+            <Button disabled={busy} onClick={() => void saveQuarterlyFeesGoal()}>
+              Save fees goal
+            </Button>
+          </div>
         </CardContent>
       </Card>
 

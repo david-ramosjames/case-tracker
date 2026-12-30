@@ -1,4 +1,5 @@
 import { createPerformanceClient } from "@/lib/performance/db";
+import { planFirmPeriodTarget, type PeriodGrain } from "@/lib/performance/period-targets";
 import { resolveTargetValue } from "@/lib/performance/target-resolve";
 import { type PerformanceTarget } from "@/lib/performance/types";
 
@@ -71,6 +72,66 @@ export async function upsertPerformanceTarget(input: {
       scope_user_id: input.scopeUserId ?? null,
       effective_from: input.effectiveFrom,
       effective_to: input.effectiveTo ?? null,
+      notes: input.notes ?? null,
+      created_by: input.createdBy ?? null,
+    })
+    .select("*")
+    .single();
+  if (error) throw error;
+  return rowToTarget(data as UnknownRow);
+}
+
+/** Save one month or quarter goal without replacing goals for other periods. */
+export async function saveFirmPeriodTarget(input: {
+  metricKey: string;
+  periodGrain: PeriodGrain;
+  targetValue: number;
+  effectiveFrom: string;
+  notes?: string | null;
+  createdBy?: string | null;
+}) {
+  const client = await createPerformanceClient();
+  const existing = await listPerformanceTargets();
+  const plan = planFirmPeriodTarget({
+    targets: existing,
+    metricKey: input.metricKey,
+    periodGrain: input.periodGrain,
+    effectiveFrom: input.effectiveFrom,
+  });
+
+  for (const row of plan.closeEarlier) {
+    const { error } = await client
+      .from("performance_targets")
+      .update({ effective_to: row.effectiveTo })
+      .eq("id", row.id);
+    if (error) throw error;
+  }
+
+  if (plan.updateExistingId) {
+    const { data, error } = await client
+      .from("performance_targets")
+      .update({
+        target_value: input.targetValue,
+        notes: input.notes ?? null,
+      })
+      .eq("id", plan.updateExistingId)
+      .select("*")
+      .single();
+    if (error) throw error;
+    return rowToTarget(data as UnknownRow);
+  }
+
+  const { data, error } = await client
+    .from("performance_targets")
+    .insert({
+      metric_key: input.metricKey,
+      period_grain: input.periodGrain,
+      target_value: input.targetValue,
+      scope: "firm",
+      scope_role: null,
+      scope_user_id: null,
+      effective_from: plan.insert!.effectiveFrom,
+      effective_to: plan.insert!.effectiveTo,
       notes: input.notes ?? null,
       created_by: input.createdBy ?? null,
     })

@@ -1,4 +1,5 @@
 import { ExpectedThisQuarterTable } from "@/components/performance/expected-this-quarter-table";
+import { OverviewPeriodSelect } from "@/components/performance/overview-period-select";
 import { SettledUndisbursedTable } from "@/components/performance/settled-undisbursed-table";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -40,6 +41,13 @@ export function OverviewView({
   agingTargetDays,
   agingWarnDays,
   quarterLabel,
+  monthKey,
+  monthLabel,
+  monthComplete,
+  quarterClosed,
+  monthOptions,
+  quarterOptions,
+  quarterKey,
 }: {
   signed: SignedCasePacing;
   signedPending: Array<{ id: string; name: string; signedOn: string }>;
@@ -50,6 +58,13 @@ export function OverviewView({
   agingTargetDays: number;
   agingWarnDays: number;
   quarterLabel: string;
+  monthKey: string;
+  monthLabel: string;
+  monthComplete: boolean;
+  quarterClosed: boolean;
+  monthOptions: Array<{ value: string; label: string }>;
+  quarterOptions: Array<{ value: string; label: string }>;
+  quarterKey: string;
 }) {
   const settledUndisbursedTotal = sumFees(settledUndisbursed);
   const expectedThisQuarterTotal = sumFees(expectedThisQuarter);
@@ -62,16 +77,22 @@ export function OverviewView({
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Signed cases · firm-wide</CardDescription>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardDescription>Signed cases · firm-wide · {monthLabel}</CardDescription>
+              <OverviewPeriodSelect
+                label="Month"
+                name="month"
+                value={monthKey}
+                options={monthOptions}
+                month={monthKey}
+                quarter={quarterKey}
+              />
+            </div>
             <CardTitle className="text-2xl text-navy-950">
-              Month-end pacing {pct(signed.projectedAttainment)}
+              {monthComplete ? "Month result" : "Month-end pacing"} {pct(signed.projectedAttainment)}
             </CardTitle>
             <p className="text-sm text-muted-foreground">
               Variance {signed.variance != null ? signed.variance.toFixed(1) : "—"} vs goal
-            </p>
-            <p className="text-sm text-muted-foreground">
-              Actual counts signed cases by signing date. Blue already have a case.
-              Amber is signed and not yet a case number. Pacing uses the total.
             </p>
           </CardHeader>
           <CardContent>
@@ -87,7 +108,7 @@ export function OverviewView({
                     { label: "TBD", value: signedPending.length, color: BAR.pending },
                   ],
                 },
-                { label: "Pacing", value: signedProjected, color: BAR.projected, format: "number" },
+                { label: monthComplete ? "Result" : "Pacing", value: signedProjected, color: BAR.projected, format: "number" },
                 { label: "Goal", value: signed.monthlyGoal, color: BAR.goal, format: "number" },
               ]}
             />
@@ -96,19 +117,36 @@ export function OverviewView({
                 TBD: {signedPending.map((row) => row.name).join(", ")}
               </p>
             ) : null}
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              <LegendSwatch color={BAR.actual} label="Already have a case" />
+              <LegendSwatch color={BAR.pending} label="Signed, not yet a case number" />
+            </div>
+            <p className="mt-2 text-center text-xs text-muted-foreground">
+              Actual counts signed cases by signing date. Pacing uses the total.
+            </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="pb-2">
-            <CardDescription>Attorney fees ({quarterLabel}) · firm-wide</CardDescription>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardDescription>Attorney fees ({quarterLabel}) · firm-wide</CardDescription>
+              <OverviewPeriodSelect
+                label="Quarter"
+                name="quarter"
+                value={quarterKey}
+                options={quarterOptions}
+                month={monthKey}
+                quarter={quarterKey}
+              />
+            </div>
             <CardTitle className="text-2xl text-navy-950">
-              Projected attainment {pct(feeProjection.attainment)}
+              {quarterClosed ? "Attainment" : "Projected attainment"} {pct(feeProjection.attainment)}
             </CardTitle>
             <p className="text-sm text-muted-foreground">
-              Disbursed + settled planned this quarter (not yet disbursed) + unsettled expected this
-              quarter. Same firm totals for every role — goal from Performance Settings, not individual
-              /goals.
+              {quarterClosed
+                ? "Fees disbursed in this quarter, compared with that quarter's goal."
+                : "Disbursed + settled planned this quarter (not yet disbursed) + unsettled expected this quarter. Same firm totals for every role — goal from Performance Settings, not individual /goals."}
             </p>
           </CardHeader>
           <CardContent>
@@ -121,7 +159,7 @@ export function OverviewView({
                   format: "money",
                 },
                 {
-                  label: "Projected",
+                  label: quarterClosed ? "Result" : "Projected",
                   value: feeProjection.projectedQuarterlyFees,
                   color: BAR.projected,
                   format: "money",
@@ -181,12 +219,12 @@ export function OverviewView({
       <Card>
         <CardHeader>
           <CardDescription>
-            Expected disbursement this quarter ({quarterLabel}) · {tablesScopeLabel}
+            Expected disbursement ({quarterLabel}) · {tablesScopeLabel}
           </CardDescription>
           <CardTitle className="text-2xl">{money(expectedThisQuarterTotal)}</CardTitle>
           <p className="text-sm text-muted-foreground">
-            {expectedThisQuarter.length} unsettled cases with Expected disbursement quarter = current
-            quarter (settled outstanding is in the list above)
+            {expectedThisQuarter.length} unsettled cases with Expected disbursement quarter = {quarterLabel}{" "}
+            (settled outstanding is in the list above)
           </p>
         </CardHeader>
         <CardContent className="overflow-x-auto">
@@ -196,13 +234,14 @@ export function OverviewView({
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-5 py-4 shadow-soft">
         <div>
-          <p className="font-semibold text-navy-950">Current month signed cases</p>
+          <p className="font-semibold text-navy-950">{monthLabel} signed cases</p>
           <p className="text-sm text-muted-foreground">
-            CSV of the {signed.signedMtd} signed cases counted on this page, through today.
+            CSV of the {signed.signedMtd} signed cases counted on this page
+            {monthComplete ? "." : ", through today."}
           </p>
         </div>
         <a
-          href="/api/performance/signed-cases"
+          href={`/api/performance/signed-cases?month=${monthKey}`}
           className="inline-flex h-10 items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-navy-800"
         >
           Download CSV

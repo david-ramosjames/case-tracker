@@ -9,7 +9,7 @@ import {
   type SettledUndisbursedCase,
 } from "@/lib/performance/pacing";
 import { sortOutstandingByAge, withDaysOutstanding } from "@/lib/performance/outstanding";
-import { chicagoDateParts, chicagoTodayYmd } from "@/lib/performance/weeks";
+import { chicagoDateParts, chicagoTodayYmd, daysInMonth } from "@/lib/performance/weeks";
 import { escapeCsvCell } from "@/lib/csv/case-export";
 import { type CaseDisbursement, type CaseRecord } from "@/lib/types";
 
@@ -461,12 +461,55 @@ export function intakeSignedInMonth(
 
 export function buildSignedPacingFromCount(signedMtd: number, monthlyGoal: number) {
   const parts = chicagoDateParts();
-  return computeSignedCasePacing({
+  return buildSignedPacingForMonth({
     signedMtd,
+    monthlyGoal,
     year: parts.year,
     month1to12: parts.month,
-    dayOfMonth: parts.day,
-    monthlyGoal,
+    todayYmd: chicagoTodayYmd(),
+  });
+}
+
+/** Current month paces to today. A finished month uses the actual total. A future month has no pace yet. */
+export function buildSignedPacingForMonth(input: {
+  signedMtd: number;
+  monthlyGoal: number;
+  year: number;
+  month1to12: number;
+  todayYmd: string;
+}) {
+  const dim = daysInMonth(input.year, input.month1to12);
+  const start = `${input.year}-${String(input.month1to12).padStart(2, "0")}-01`;
+  const end = `${input.year}-${String(input.month1to12).padStart(2, "0")}-${String(dim).padStart(2, "0")}`;
+  if (input.todayYmd > end) {
+    const projectedMonthEnd = input.signedMtd;
+    return {
+      signedMtd: input.signedMtd,
+      daysElapsed: dim,
+      daysInMonth: dim,
+      monthlyGoal: input.monthlyGoal,
+      projectedMonthEnd,
+      projectedAttainment: input.monthlyGoal > 0 ? projectedMonthEnd / input.monthlyGoal : null,
+      variance: projectedMonthEnd - input.monthlyGoal,
+    };
+  }
+  if (input.todayYmd < start) {
+    return {
+      signedMtd: 0,
+      daysElapsed: 0,
+      daysInMonth: dim,
+      monthlyGoal: input.monthlyGoal,
+      projectedMonthEnd: null,
+      projectedAttainment: null,
+      variance: null,
+    };
+  }
+  return computeSignedCasePacing({
+    signedMtd: input.signedMtd,
+    year: input.year,
+    month1to12: input.month1to12,
+    dayOfMonth: Number(input.todayYmd.slice(8, 10)),
+    monthlyGoal: input.monthlyGoal,
   });
 }
 
@@ -497,15 +540,25 @@ export function buildSignedPacingForToday(records: CaseRecord[], monthlyGoal: nu
 function calendarQuarterBounds(date = new Date()) {
   const parts = chicagoDateParts(date);
   const q = Math.floor((parts.month - 1) / 3) + 1;
-  const startMonth = (q - 1) * 3 + 1;
+  return quarterBoundsFor(parts.year, q);
+}
+
+export function quarterBoundsFor(year: number, quarter1to4: number) {
+  const quarter = Math.max(1, Math.min(4, quarter1to4));
+  const startMonth = (quarter - 1) * 3 + 1;
   const endMonth = startMonth + 2;
-  const endDay = new Date(Date.UTC(parts.year, endMonth, 0)).getUTCDate();
+  const endDay = new Date(Date.UTC(year, endMonth, 0)).getUTCDate();
   return {
-    quarter: q,
-    year: parts.year,
-    startYmd: `${parts.year}-${String(startMonth).padStart(2, "0")}-01`,
-    endYmd: `${parts.year}-${String(endMonth).padStart(2, "0")}-${String(endDay).padStart(2, "0")}`,
+    quarter,
+    year,
+    startYmd: `${year}-${String(startMonth).padStart(2, "0")}-01`,
+    endYmd: `${year}-${String(endMonth).padStart(2, "0")}-${String(endDay).padStart(2, "0")}`,
   };
+}
+
+/** Noon UTC stays on the same Chicago calendar day for a YYYY-MM-DD. */
+function chicagoNoon(ymd: string) {
+  return new Date(`${ymd}T18:00:00.000Z`);
 }
 
 function feesDisbursedInCalendarQuarter(records: CaseRecord[], startYmd: string, endYmd: string) {
@@ -532,20 +585,26 @@ export function buildJonFeeProjection(input: {
   lagDays: number;
   /** Firm Performance quarterly attorney-fees goal (from Settings). */
   quarterlyGoal: number;
+  year?: number;
+  quarter?: number;
+  todayYmd?: string;
 }) {
-  const bounds = calendarQuarterBounds();
-  const settled = collectSettledUndisbursed(input.records, input.usersById);
-  const expectedThisQuarter = collectExpectedDisbursementThisQuarter(input.records, input.usersById);
+  const today = input.todayYmd ?? chicagoTodayYmd();
+  const bounds =
+    input.year && input.quarter ? quarterBoundsFor(input.year, input.quarter) : calendarQuarterBounds();
+  const closed = today > bounds.endYmd;
+  const asOf = today >= bounds.startYmd && today <= bounds.endYmd ? new Date() : chicagoNoon(bounds.startYmd);
+  const settled = collectSettledUndisbursed(input.records, input.usersById, today);
+  const expectedThisQuarter = collectExpectedDisbursementThisQuarter(input.records, input.usersById, asOf);
   const feesDisbursed = feesDisbursedInCalendarQuarter(input.records, bounds.startYmd, bounds.endYmd);
-  const unsettledExpectedFees = expectedThisQuarter.reduce(
-    (sum, row) => sum + row.expectedAttorneyFees,
-    0,
-  );
+  const unsettledExpectedFees = closed
+    ? 0
+    : expectedThisQuarter.reduce((sum, row) => sum + row.expectedAttorneyFees, 0);
 
-  const currentQuarter = currentExpectedDisbursementQuarterLabel();
+  const currentQuarter = currentExpectedDisbursementQuarterLabel(asOf);
   const projection = computeJonQuarterlyFeeProjection({
     feesDisbursedInQuarter: feesDisbursed,
-    settledUndisbursed: settled,
+    settledUndisbursed: closed ? [] : settled,
     unsettledExpectedFees,
     quarterlyGoal: input.quarterlyGoal,
     quarterEndYmd: bounds.endYmd,
@@ -555,6 +614,7 @@ export function buildJonFeeProjection(input: {
 
   return {
     bounds,
+    closed,
     projection,
     settledUndisbursed: sortOutstandingByAge(settled),
     oldest: sortOutstandingByAge(settled),
