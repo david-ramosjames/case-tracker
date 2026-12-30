@@ -6,11 +6,13 @@ import { shiftWeekStart } from "@/lib/performance/weeks";
 import { CATALOG, CATEGORIES, type TrophyViewId } from "@/lib/trophy/catalog";
 import { fmt, totals, weekSeries, type Bank, type StoreAction, type StoreItem } from "@/lib/trophy/bank";
 import { weekLabel } from "@/lib/trophy/compute";
+import { periodLabel } from "@/lib/trophy/achievements";
 import { figureForDefinition } from "@/lib/trophy/showcase";
 import { Figurine, Modal } from "./sticker";
 import { useTrophyWall } from "./trophy-wall-context";
 import { PointCounter, useAccount } from "./trophy-account";
 import { RewardPreviews } from "./reward-previews";
+import { TermsLink } from "./terms-link";
 
 const day = (ymd: string) => new Date(ymd + "T12:00:00Z").toLocaleDateString("en-US", {
   month: "short", day: "numeric", timeZone: "UTC",
@@ -101,6 +103,22 @@ function Earnings({ bank, visit }: { bank: Bank; visit: (view: TrophyViewId) => 
         <button type="button" className="tb-link" onClick={() => visit("home")}>View My Trophies <ArrowRight size={15} /></button>
       </div>}
     </section>
+    {!!bank.adjustments?.length && <section className="tb-panel tb-activity" aria-label="Recent point corrections">
+      <h2><History size={21} aria-hidden />Recent point corrections</h2>
+      <p>Your balance and weekly totals already include these changes.
+        {totals(bank).balance < 0 && " An administrator can review your purchases. Your receipts are still in Purchase history."}</p>
+      <ul>{bank.adjustments.map(change => {
+        const def = CATALOG.find(d => d.id === change.achievement);
+        return <li key={change.id}>
+          {def && <Figurine index={figureForDefinition(def)} />}
+          <div><h3>{def?.title ?? "Personal trophy"}</h3>
+            <p>{def ? CATEGORIES[def.kind] + " · " + periodLabel(change.period, def.period) : change.period}</p>
+            <p>Updated {receiptDate(change.date)}</p>
+          </div>
+          <b data-reversal={change.delta < 0}>{change.delta > 0 && "+"}{fmt(change.delta)} pts</b>
+        </li>;
+      })}</ul>
+    </section>}
     {bank.firstWeek && <p className="tb-foot">Points started the week of {weekLabel(bank.firstWeek)}. Earlier trophies stay in your collection.</p>}
   </>;
 }
@@ -166,6 +184,7 @@ function Store({ bank, visit }: { bank: Bank; visit: (view: TrophyViewId) => voi
       <ArrowRight size={17} aria-hidden />
     </button>
     {message && <p role="status" className="tb-notice">{message}</p>}
+    <TermsLink separate />
     {!order && error && <p role="alert" className="tb-notice">{error}</p>}
     {items.length > 0 && <div className="tb-list">{items.map(item => (
       <section className="tb-panel tb-offer" key={item.id}>
@@ -191,6 +210,7 @@ function Store({ bank, visit }: { bank: Bank; visit: (view: TrophyViewId) => voi
         <h2 id="tr-title">Redeem {order.item.name}?</h2>
         <p>Spend <b>{fmt(order.item.price)} points</b> from your balance of {fmt(balance)}.</p>
         {order.item.price <= balance && <p>Remaining balance · <b>{fmt(balance - order.item.price)} pts</b></p>}
+        <TermsLink separate />
         {error && <p role="alert">{error}</p>}
         <button type="button" className="tr-gold" disabled={busy || order.item.price > balance}
           onClick={() => submit({ action: "buy", item: order.item.id, price: order.item.price, request: order.request })}>

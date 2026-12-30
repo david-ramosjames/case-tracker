@@ -3,6 +3,7 @@ import { HISTORY_START } from "./catalog";
 import { trophyClock } from "./clock";
 import { collectFrames } from "./collect";
 import { pages } from "./paging";
+import { changedFinalWeeks, correctionReasons, type SourceChanges } from "./reconcile";
 import { recoverPhoneResults } from "./quo-facts";
 import { dailyQuoReports, listFiveStarReviewsSince, listSpotlightsSince, trophyDb } from "./repository";
 import { applyReviewCredits } from "./reviews";
@@ -12,7 +13,7 @@ import { compileProgress, correctFrame, eventRows, type Correction, type Frame }
 import { trophyStaff } from "./staff";
 
 type Action =
-  | { kind: "refresh"; activityKey?: string }
+  | { kind: "refresh"; activityKey?: string; checkOnly?: boolean }
   | { kind: "recover"; week: string; actor: string; reason: string }
   | { kind: "phones"; week: string; actor: string; reason: string }
   | { kind: "correct"; change: Correction; actor: string }
@@ -70,6 +71,16 @@ async function publish(action: Action, now: Date) {
   const { data: head, error: headError } = await db.from("trophy_progress").select("revision")
     .eq("owner_key", "firm").maybeSingle();
   if (headError) throw headError;
+  let sources: SourceChanges = {};
+  async function sourceChanges(): Promise<SourceChanges> {
+    const result = await db.rpc("trophy_source_changes", { p_current: clock.current });
+    if (result.error) throw result.error;
+    return result.data;
+  }
+  if (action.kind === "refresh" && action.checkOnly) {
+    sources = await sourceChanges();
+    if (!Object.keys(sources).length) return { skipped: true };
+  }
   const rows = await pages((from, to) => db.from("trophy_weekly_snapshots").select("snapshot")
     .gte("week_start", HISTORY_START).order("week_start").range(from, to));
   const stored: Frame[] = rows.map((r) => r.snapshot);
@@ -92,6 +103,7 @@ async function publish(action: Action, now: Date) {
     changes = await updateRecognition(stored);
   } else if (action.kind === "refresh" && clock.publish && frames.get(clock.prior)?.stage === "sealed") {
     // Publication is independent of live systems. The sealed 1 PM batch includes the new week.
+    sources = {};
     changes = [{ ...frames.get(clock.prior)!, stage: "final" }];
   } else {
     if (action.kind === "recover") {
@@ -101,7 +113,16 @@ async function publish(action: Action, now: Date) {
         throw new Error("Only a missed close can be recovered.");
       }
     }
-    ({ changes, diagnostics } = await collectFrames(stored, clock, now, action.kind === "recover" ? action.week : undefined));
+    // The scheduled publication of a sealed week above needs no live source query.
+    if (action.kind === "refresh" && !action.checkOnly) sources = await sourceChanges();
+    // Never acknowledge a version for a missed or sealed week we did not read.
+    for (const week of Object.keys(sources)) {
+      const frame = frames.get(week);
+      if (frame?.stage !== "final" && week !== clock.current &&
+        !(week === clock.prior && (clock.seal || clock.reviewing) && frame?.stage !== "sealed")) delete sources[week];
+    }
+    ({ changes, diagnostics } = await collectFrames(stored, clock, now,
+      action.kind === "recover" ? action.week : undefined, sources));
     const open = changes.find(f => f.start === clock.current);
     if (open && action.kind === "refresh" && action.activityKey) open.activityKey = action.activityKey;
   }
@@ -132,8 +153,11 @@ async function publish(action: Action, now: Date) {
   const generation = head?.revision && await liveSlackGeneration();
   const notifications = generation ? publicationNotices(room, clock, action.kind === "recognition") : [];
   const delivery = { p_generation: generation ?? null, p_notifications: notifications };
+  const corrected = changedFinalWeeks(stored, sources);
   const { data: revision, error } = firstWeek
-    ? await db.rpc("trophy_publish_points", { ...args, ...delivery, p_credits: room.credits })
+    ? await db.rpc("trophy_reconcile_publish", { ...args, ...delivery, p_credits: room.credits,
+      p_sources: sources, p_causes: correctionReasons(stored, changes),
+      p_reason: args.p_reason ?? (corrected.length ? "Case Tracker correction for " + corrected.join(", ") : null) })
     : generation ? await db.rpc("trophy_publish_with_slack", { ...args, ...delivery })
       : await db.rpc("trophy_publish", args);
   if (error) throw error;

@@ -13,6 +13,7 @@ export type Bank = {
   manage: boolean;
   canBuy: boolean;
   credits: Credit[];
+  adjustments?: { id: number; date: string; achievement: string; period: string; delta: number }[];
   items: StoreItem[];
   purchases: Purchase[];
 };

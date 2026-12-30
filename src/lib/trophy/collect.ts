@@ -14,6 +14,7 @@ import { phoneWeek } from "./quo-facts";
 import { dailyQuoReports, listFiveStarReviewsSince, listHygieneSnapshotsSince, listSpotlightsSince } from "./repository";
 import { applyReviewCredits } from "./reviews";
 import { scoreData } from "./score-data";
+import { reconcileFrame, scoringRoster, type SourceChanges } from "./reconcile";
 import { advanceFrame, type Frame } from "./snapshots";
 import { disbursementAssistantId, trophyPeopleFromUsers, trophyStaff } from "./staff";
 import { reportingStart, type Week } from "./wall";
@@ -39,18 +40,19 @@ function scoreValues(card?: WeekMetricBag): Week["values"] {
   };
 }
 
-// Only the first import or an explicit repair reads historical source data.
-// All subsequent refreshes work on the current week and, on Monday, the review week.
-export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Date, recover?: string) {
+export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Date, recover?: string,
+  sources: SourceChanges = {}) {
   const old = new Map(stored.map((f) => [f.start, f]));
   const initial = !stored.length;
   const prior = old.get(clock.prior);
   const needPrior = (clock.reviewing || clock.seal) && prior?.stage !== "sealed" && prior?.stage !== "final";
-  const since = initial ? HISTORY_START : recover ?? (needPrior ? clock.prior : clock.current);
+  const rechecks = stored.filter(f => f.stage === "final" && sources[f.start]?.scopes.length);
+  const since = initial ? HISTORY_START : [recover ?? (needPrior ? clock.prior : clock.current),
+    ...rechecks.map(f => f.start)].sort()[0];
   const directory = await trophyStaff();
   const [recordsRaw, scoring, signings, stars, spots, daily, legacy, assumptions] = await Promise.all([
     getCases({ includeQuo: false, includeSignFlow: false }),
-    scoreData(trophyPeopleFromUsers(directory), clock.current, since),
+    scoreData(scoringRoster(trophyPeopleFromUsers(directory), rechecks), clock.current, since, rechecks),
     readSignings(directory, since, clock.today),
     listFiveStarReviewsSince(since, clock.current), listSpotlightsSince(since, clock.current),
     dailyQuoReports(since, clock.today),
@@ -73,6 +75,7 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
     weeks.splice(0, 1, ...listWeekStartsInclusive(FIRST_REPORTING_WEEK, clock.current));
   } else if (needPrior) weeks.push(clock.prior);
   if (recover && !weeks.includes(recover)) weeks.push(recover);
+  for (const frame of rechecks) if (!weeks.includes(frame.start)) weeks.push(frame.start);
   for (const frame of stored) {
     if (frame.stage === "sealed" && (frame.start < clock.prior || clock.publish)) {
       changes.push({ ...frame, stage: "final" });
@@ -93,7 +96,12 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
     missingDays: [] as string[], missingCoverage: [] as string[], invalidPhoneDays: [] as string[],
   };
   for (const start of weeks) {
-    const disbursementAssistant = disbursementAssistantId(directory, people, start);
+    const saved = old.get(start);
+    const recheck = saved?.stage === "final" && sources[start] ? saved : undefined;
+    const roster = recheck ? Object.values(recheck.staff).map(row => row.person) : people;
+    const disbursementAssistant = recheck
+      ? Object.keys(recheck.staff).find(id => recheck.staff[id].week.handlesDisbursements)
+      : disbursementAssistantId(directory, people, start);
     const current = start === clock.current;
     const historic = start < clock.prior;
     const end = current ? clock.today : weekEndFromStart(start);
@@ -135,14 +143,14 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
           ? { ...fact, projectedRatio: projection.attainment } : fact;
       }),
     };
-    for (const person of people) {
+    for (const person of roster) {
       const id = person.id;
       if (id === disbursementAssistant) {
         // Disbursements are read from the firm frame at publication, including any corrections.
         frame.staff[id] = { person, week: { start, eligible: eligible(id, start), handlesDisbursements: true, values: {} } };
         continue;
       }
-      const cards = bagsByPerson.get(id)?.filter((c) => c.weekStart === start) ?? [];
+      const cards = bagsByPerson.get(id)?.filter((c) => c.weekStart === start && c.role && person.roles.includes(c.role)) ?? [];
       const card = cards.find((c) => c.role === "paralegal") ?? cards[0];
       const second = cards.length > 1 ? cards.find((c) => c.role === "attorney") : undefined;
       const care = current || (clock.captureService && start === clock.prior) ? checks.get(id) : undefined;
@@ -161,7 +169,12 @@ export async function collectFrames(stored: Frame[], clock: TrophyClock, now: Da
       frame.staff[id] = { person, week, care, leads: leads.length ? leads : undefined };
     }
     applyReviewCredits(frame, reviews, cases);
-    changes.push(advanceFrame(old.get(start), frame, clock, initial || recover === start));
+    if (recheck) {
+      const corrected = reconcileFrame(recheck, frame, sources[start].scopes);
+      if (JSON.stringify(corrected) !== JSON.stringify(recheck)) changes.push(corrected);
+    } else {
+      changes.push(advanceFrame(saved, frame, clock, initial || recover === start));
+    }
   }
   return { changes, diagnostics };
 }

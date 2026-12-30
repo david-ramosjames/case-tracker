@@ -21,6 +21,7 @@ import {
   getSpotlightForWeek,
   listFiveStarReviewsSince,
   submissionHistory,
+  trophyDb,
 } from "@/lib/trophy/repository";
 
 export const dynamic = "force-dynamic";
@@ -49,12 +50,14 @@ export default async function TrophyAdminPage({
   }
 
   const controls = canControlTrophySlack(sessionUser) && process.env.VERCEL_ENV === "production";
-  const [staff, spotlight, fiveStars, frame, slack] = await Promise.all([
+  const [staff, spotlight, fiveStars, frame, slack, reviews] = await Promise.all([
     trophyStaff(),
     getSpotlightForWeek(weekStart).catch(() => undefined),
     listFiveStarReviewsSince(weekStart, weekStart).catch(() => []),
     readFrame(weekStart).catch(() => undefined),
     controls ? readSlackSettings().catch(() => null) : null,
+    showHistory ? trophyDb().from("trophy_redemption_reviews").select("id", { head: true, count: "exact" })
+      .is("reviewed_at", null) : null,
   ]);
 
   const clock = trophyClock();
@@ -71,6 +74,7 @@ export default async function TrophyAdminPage({
     <TrophyAdminView
       key={weekStart}
       showHistory={showHistory}
+      reviewCount={reviews?.count ?? undefined}
       slack={controls && <TrophySlackSetting initial={slack} />}
       weekStart={weekStart}
       weekLabel={formatWeekRangeLabel(weekStart)}

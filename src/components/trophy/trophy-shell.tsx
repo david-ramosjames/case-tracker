@@ -22,9 +22,10 @@ import "./shelf-effects.css";
 import { useTrophyTour } from "./trophy-tour";
 import "./trophy-tour.css";
 import { PointCounter, TrophyAccount, useAccount } from "./trophy-account";
+import { TermsLink } from "./terms-link";
 import "./trophy-bank.css";
 
-const icons = { home: Trophy, team: Landmark, bank: Wallet, store: ShoppingBag, points: Coins, admin: Settings2 };
+const icons = { home: Trophy, team: Landmark, bank: Wallet, store: ShoppingBag, points: Coins, admin: Settings2, terms: Gavel };
 const valueIcons = { Integrity: Gavel, Compassion: Heart, Trust: Handshake, Advocacy: Megaphone, Results: Goal };
 type SeasonChoice = Season | "auto";
 const RoomContext = createContext<{
@@ -95,7 +96,7 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
             aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}>
             {mobileOpen ? <X /> : <Menu />}
           </button>
-          <span>{currentView === "home" ? "Trophy Room" : TROPHY_NAV.find(item => item.id === currentView)?.label}</span>
+          <span>{currentView === "home" ? "Trophy Room" : currentView === "terms" ? "Rewards terms" : TROPHY_NAV.find(item => item.id === currentView)?.label}</span>
           <div className="tr-mobile-audio">
             <button type="button" aria-label="Sound effects" title="Clicks and award fanfares"
               aria-pressed={effects} onClick={toggleEffects}>
@@ -174,7 +175,10 @@ export function TrophyShellChrome({ preview = false, sessionUser, children }: {
           </div>}
         </aside>
         {mobileOpen && <button aria-label="Dismiss menu" type="button" className="tr-shade" onClick={() => setMobileOpen(false)} />}
-        <main className="tr-main" aria-busy={entrance.checking}>{children}</main>
+        <div className="tr-main" aria-busy={entrance.checking}>
+          <main>{children}</main>
+          <footer className="tr-program-footer"><TermsLink /></footer>
+        </div>
         {wall && entrance.scene && !testing && <SeasonalEntrance season={entrance.scene} wall={wall}
           hushMusic={hushMusic} close={entrance.close} />}
         {canPreview && testing && <RevealPreview play={playReveal} stop={stopReveal} unavailable={unavailable}

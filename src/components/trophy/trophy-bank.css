@@ -121,6 +121,7 @@
 .tb-activity li div { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .tb-activity h3 { font-size: 16px; color: #fff7e4; font-weight: 800; }
 .tb-activity li b { font-size: 15px; font-weight: 800; color: #8ce5c8; white-space: nowrap; }
+.tb-activity li b[data-reversal="true"] { color: #ffb3ac; }
 .tb-activity li p, .tb-foot { font-size: 13px; }
 .tb-blank { margin-top: 14px; color: var(--soft); }
 .tb-blank button { margin-top: 6px; }

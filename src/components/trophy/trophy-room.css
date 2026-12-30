@@ -25,6 +25,11 @@
   outline-offset: 3px;
 }
 .tr-room svg { flex-shrink: 0; }
+.tr-program-footer { margin: 32px var(--pad) 0; border-top: 1px solid var(--line); padding: 12px 0; text-align: center; }
+.tr-terms-link { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 44px;
+  color: var(--gold); line-height: 1.4; font-weight: 700; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.tr-room[data-admin="true"] .tr-terms-link { color: #233660; }
+.tr-terms-link:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .tr-main {
   min-width: 0;
   width: 100%;

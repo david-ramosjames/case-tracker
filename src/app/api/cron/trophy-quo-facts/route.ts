@@ -28,8 +28,8 @@ export async function GET(request: Request) {
       try { await checkTrophyDelivery(clock.current); }
       catch { console.warn("Trophy Slack readiness check unavailable."); }
     });
-    if (!full && !data?.changed && !data?.retry) return NextResponse.json({ skipped: true });
-    const result = await publishTrophies({ kind: "refresh", activityKey: data?.token }, now);
+    const checkOnly = !full && !data?.changed && !data?.retry;
+    const result = await publishTrophies({ kind: "refresh", activityKey: data?.token, checkOnly }, now);
     return NextResponse.json({ ok: true, ...result });
   } catch (e) {
     console.error("Trophy publish failed", (e as { code?: string }).code ?? "source unavailable");

@@ -103,8 +103,9 @@ function SpotlightEntry({ weekStart, weekLabel, people, closingId, spotlight, bu
   );
 }
 
-export function TrophyAdminView({ weekStart, weekLabel, people, closingId, spotlight, fiveStars, operations, slack, showHistory }: {
+export function TrophyAdminView({ weekStart, weekLabel, people, closingId, spotlight, fiveStars, operations, slack, showHistory, reviewCount }: {
   showHistory: boolean;
+  reviewCount?: number;
   closingId?: string;
   slack?: React.ReactNode;
   operations: React.ReactNode;
@@ -165,6 +166,11 @@ export function TrophyAdminView({ weekStart, weekLabel, people, closingId, spotl
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-extrabold">Admin Awards</h1>
           <div className="flex flex-wrap items-center gap-2">
+            {showHistory && <Link href="/trophy/admin/reconciliation" prefetch={false}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-amber-200/50 px-3 py-2 text-sm font-bold text-amber-100 hover:bg-white/10">
+              Reward corrections
+              {!!reviewCount && <span className="rounded-full bg-amber-100 px-2 py-1 text-xs text-[#121e43]">{reviewCount} to review</span>}
+            </Link>}
             {showHistory && <Link href={historyUrl(weekStart)} prefetch={false}
               className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-amber-100 px-3 py-2 text-sm font-extrabold text-[#121e43] hover:bg-amber-200">
               <History size={17} aria-hidden />Submission history

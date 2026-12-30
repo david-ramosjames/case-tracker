@@ -18,11 +18,23 @@ Apply `supabase/sql/110_trophy_live_activity.sql` before deploying the minute sc
 
 Each refresh saves verified points, trophy results and new notifications in the same transaction. Earlier reporting weeks before the points launch, imported weeks, shared firm wins and replays never earn credits. A monthly upgrade earns only the difference. Streaks earn a flat amount every qualifying week. A first positive record sets a baseline. The final group record includes the personal record points. Corrections reconcile balances without deleting purchases.
 
-**My Points** shows the signed-in person's balance and weekly breakdown, even for admins browsing a colleague's trophies.
+**My Points** shows the signed-in person's balance and weekly breakdown, even for admins browsing a colleague's trophies. The ten most recent point corrections are already included in that balance.
 
 **Points Store** groups upcoming rewards into Everyday Wins, Signature Perks and Grand Rewards. Open a preview to explore options. Dollar amounts on gift cards and donations show their face value. These previews have no point prices or purchase IDs. They cannot spend points, create orders or change the award tiers.
 
 Under **Manage rewards**, admins can save a draft and list it when the name and price are approved. A listed reward replaces the preview with the same name. Listing `$25 gift card` leaves the $25 charity donation and both higher denominations visible. Unlisting keeps earlier receipts. A purchase uses the current catalog price and a unique confirmation ID. Purchases are recorded in `trophy_purchases` for manual fulfillment. They send no Slack messages. The development sample room uses isolated sample credits and never writes purchases.
+
+## Reward corrections and draft terms
+
+Apply `supabase/sql/111_trophy_reconciliation.sql` after 110 and before deploying this version. It records current input fingerprints and opening credits once. Installation does not re-score old weeks or create new points. Existing discrepancies from before installation still need an audited correction. There are no new environment variables, scheduled jobs or writes to shared Case Tracker tables.
+
+The minute check compares Case Tracker activity by reporting week, metric and owner. Reopening a Done item, deleting it or moving its week, category or assignee changes the relevant fingerprints. A refresh reads the affected results and recomputes the full sequence of streaks, tiers, weekly titles and records. It preserves the saved staff, goals, eligibility, service checks and reporting stages. Sealed data publishes first. The next check processes later changes. A failed source read or stale revision cannot acknowledge the new inputs.
+
+The current awards and credits are replaceable projections. `trophy_reward_journal` preserves point entries and changes with a reason, original period, before and after values, signed amount and batch. `trophy_corrections` keeps the before and after snapshots for finalized weeks. Never subtract the journal from the current balance a second time.
+
+**Admin Awards → Reward corrections** shows reversals and restorations. Points are pooled. Any debit for a participant with prior purchases opens one review per publication, even if other credits cover the difference. Compare the debit with receipts and enter a review note. The balance can be negative. Reviews never cancel a purchase, change fulfillment or issue another debit.
+
+The footer, reward previews and redemption dialog link to `/trophy/terms`. Edit the version, approval status and copy in `src/lib/trophy/rewards-terms.ts` and redeploy. The draft does not require acceptance or change earning, waiting periods, expiration or departure rules.
 
 ## Slack announcements
 
@@ -104,7 +116,7 @@ A forced refresh bypasses the schedule filter only. It cannot move the cutoff or
 - Sum **Answered** and **Sent messages** across the final daily reports. For call coverage, evaluate **Available missed** by day. A reported miss confirms availability even if a merged seat lost its duty flag. Zero counts only on an assigned day. Five misses pass and six fail. A missing report leaves phone awards pending.
 - At 1 PM Central the job seals the prior week's inputs. At 1:05 PM it publishes that saved data, even if the original sources have changed. A missed 1 PM capture stays pending. A manager can recover the week with a reason under Admin Awards.
 - If last week's final results have no phone figures, verify **Intake eligibility** and use **Recover phone awards**. This requires seven complete Quo reports and consistent staff matches. It applies confirmed Intake membership to reported staff in that week's roster and logs the correction. It cannot overwrite existing phone results.
-- Review corrections with **Admin Awards → Correct a finalized result**. Choose the actual week, person or firm, metric and corrected number. Enter performance as a percentage. A production correction does not overwrite a separately scored percentage or the firm's independent totals. Correct each affected result if needed. The before and after snapshots, actor ID and reason are saved in `trophy_corrections`.
+- Correct underlying activity in Case Tracker first. Use **Admin Awards → Correct a finalized result** for an audited manual adjustment. Choose the week, person or firm, metric and corrected number. Enter performance as a percentage. A manual correction only changes the selected field. The next Case Tracker change to that activity can supersede it.
 
 ## Trophy reveals
 
@@ -157,5 +169,7 @@ Weekly streaks earn Sapphire at 5, Emerald at 10 and Diamond at 15 confirmed wee
 - Consider rare, leadership-awarded RJL Core Value trophies with personal notes for Integrity, Compassion, Trust, Advocacy and Results. Deferred pending a decision on recognition criteria.
 
 ## Verification
+
+Run `supabase/tests/trophy_reconciliation.sql` only in an empty, disposable local database with the Trophy Room migrations installed. The test exercises a purchase, repeated reversal and restoration, account privacy and an administrator review, then rolls back. Use the TypeScript tests for the effects on collections, rankings, streaks and monthly totals.
 
 Use the sample-only `/trophy-preview` route in development to switch roles and preview Monday review. Run `node node_modules/tsx/dist/cli.mjs --test src/lib/trophy/*.test.ts` and `node node_modules/typescript/bin/tsc --noEmit --incremental false`. Confirm scheduled diagnostics show no missing Quo days, missing availability, invalid staff rows or unmatched signings before treating the affected results as complete.

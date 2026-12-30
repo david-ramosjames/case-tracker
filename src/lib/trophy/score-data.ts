@@ -12,6 +12,7 @@ import { rowToWeekPair, rowToWeekPairMetric } from "@/lib/performance/week-pairs
 import { shiftWeekStart, weekEndFromStart, weekStartMondayCt } from "@/lib/performance/weeks";
 import { listWeekStartsInclusive, type WeekMetricBag } from "./compute";
 import { type TrophyPerson } from "./wall";
+import type { Frame } from "./snapshots";
 
 // The shared resolver can fall through to workbook defaults. A reward based on
 // an employee goal must have an actual effective target in Case Tracker.
@@ -79,7 +80,7 @@ export function eligibilityFor(rows: PerformanceStaffDates[]) {
 // The firm rollup needs case_id to avoid counting a sheet closing again as a completed task.
 export const COMPLETION_FIELDS = "id,case_id,assignee_user_id,attorney_user_id,deliverable_type,completed_at,workflow_status,client_name_snapshot,identity_key,identity_label,document_label,hearing_type";
 
-export async function scoreData(people: TrophyPerson[], currentWeek: string, since = "0001-01-01") {
+export async function scoreData(people: TrophyPerson[], currentWeek: string, since = "0001-01-01", rechecks: Frame[] = []) {
   const db = await createPerformanceClient();
   const [pairs, done, targets, dates] = await Promise.all([
     pages((from, to) => db.from("performance_week_pairs").select("*")
@@ -98,7 +99,7 @@ export async function scoreData(people: TrophyPerson[], currentWeek: string, sin
       .in("week_pair_id", pairs.slice(i * 50, i * 50 + 50).map((p) => p.id)).order("id").range(from, to))
   )).then((batches) => batches.flat().map(rowToWeekPairMetric)).catch(() => null));
   if (!pairs || !done || !metrics || !targets || !dates) throw new Error("Case Tracker performance data is incomplete.");
-  const oldest = [...pairs.map((p) => p.weekStart), ...done.map((d) => d.completedAt?.slice(0, 10))]
+  const oldest = [...rechecks.map(f => f.start), ...pairs.map((p) => p.weekStart), ...done.map((d) => d.completedAt?.slice(0, 10))]
     .reduce<string>((date, candidate) => candidate && candidate < date ? candidate : date, shiftWeekStart(currentWeek, -1));
   const firstWeek = weekStartMondayCt(new Date(oldest + "T12:00:00Z"));
   const count = listWeekStartsInclusive(firstWeek, currentWeek).length;
@@ -115,7 +116,9 @@ export async function scoreData(people: TrophyPerson[], currentWeek: string, sin
         (role === "attorney" ? d.attorneyUserId : d.assigneeUserId) === personId) ?? null;
       const cards = scoreWeeks({
         personId, role, currentWeek, count, deliverables, targets, historic,
-        seatedWeeks: new Set(seats.map((p) => p.weekStart)),
+        // A previously scored week is still known when its last Done row is deleted.
+        seatedWeeks: new Set([...seats.map((p) => p.weekStart),
+          ...rechecks.filter(f => f.staff[personId]?.person.roles.includes(role)).map(f => f.start)]),
       });
       bags.push(...cards);
     }

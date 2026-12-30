@@ -6,6 +6,7 @@ import type { StoreItem } from "@/lib/trophy/bank";
 import { previewName, rewardShelves, type RewardPreview, type RewardShelf } from "@/lib/trophy/reward-shelves";
 import { Modal } from "./sticker";
 import { RewardArt } from "./reward-art";
+import { TermsLink } from "./terms-link";
 
 function Prize({ item }: { item: RewardPreview }) {
   return <span className="tb-plinth" aria-hidden><RewardArt art={item.art} amount={item.amount} /></span>;
@@ -26,6 +27,7 @@ function RewardDetail({ item, shelf }: { item: RewardPreview; shelf: RewardShelf
       <p className="tb-option" aria-live="polite">{item.options[selected].detail}</p>
     </>}
     <p className="tb-preview-note">{item.limitPending ? "Spending limit and point price pending." : "Point price pending."} This reward isn’t available to redeem yet.</p>
+    <TermsLink separate />
   </div>;
 }
 
