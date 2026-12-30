@@ -1,8 +1,5 @@
-// Edit the copy here and increment the draft version. No redemption rules read this document.
+// Edit the copy here. No redemption rules read this document.
 export const rewardsTerms = {
-  version: "Draft 1",
-  status: "Pending leadership and legal approval",
-  introduction: "This draft is for review. It does not change your current rewards or require you to accept new terms.",
   sections: [
     {
       title: "Eligibility and participation",
@@ -13,8 +10,8 @@ export const rewardsTerms = {
       text: "Case Tracker supplies performance results. Completed work can earn a personal trophy and points as soon as you reach a goal. Weekly comparisons and scorecards wait for Monday review. Your balance updates automatically. Opening a trophy, replaying it or sharing a firm win adds no extra points.",
     },
     {
-      title: "Corrections and restorations",
-      text: "If work is corrected, removed, reassigned or reclassified, the firm recalculates affected trophies, streaks and points. For example, moving a demand to a different week can change a monthly milestone. If the corrected work qualifies again, the corresponding credit is restored. Administrators review affected redemptions. A correction does not automatically cancel a fulfilled reward.",
+      title: "Corrections can be made at any time",
+      text: "There is no deadline for correcting an award. If the firm finds that credited work was incomplete or an award was miscalculated, it will issue a correction, even after the reporting period has closed. When work is corrected, removed, reassigned or reclassified in Case Tracker, the firm recalculates affected trophies, streaks, milestones and point balances. If the work qualifies again, the firm restores the credit. Administrators review affected redemptions. A correction does not automatically cancel a fulfilled reward.",
     },
     {
       title: "Choosing and redeeming rewards",
@@ -22,11 +19,11 @@ export const rewardsTerms = {
     },
     {
       title: "No cash redemption",
-      text: "Under this proposal, unused points have no cash redemption value. Points can be used for available rewards in the Points Store.",
+      text: "Unused points have no cash redemption value. Points can be used for available rewards in the Points Store.",
     },
     {
       title: "When employment or participation ends",
-      text: "The firm will review unused points and pending redemptions under applicable law and any approved written agreements. Leadership and legal counsel have not decided how remaining points will be handled. This draft does not cause a balance to expire or be forfeited.",
+      text: "The firm will review unused points and pending redemptions under applicable law and any approved written agreements. These terms do not provide for automatic expiration or forfeiture of unused points.",
     },
     {
       title: "Taxes and reporting",

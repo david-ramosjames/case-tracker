@@ -3,8 +3,7 @@
 .tr-terms a { min-height: 44px; text-underline-offset: 4px; text-decoration: underline; }
 .tr-terms header { margin: 12px 0 6px; padding: clamp(18px, 3vw, 34px); border-radius: 18px; border: 1px solid var(--line);
   background: radial-gradient(ellipse at 100% 0, #71385855, transparent 66%), linear-gradient(130deg, #222d52, #151b35); }
-.tr-terms h1 { margin: 14px 0 18px; font: 500 clamp(30px, 4vw, 52px)/1.09 var(--serif); text-wrap: balance; }
-.tr-terms strong { color: var(--gold); font-weight: 800; }
+.tr-terms h1 { margin: 14px 0 0; font: 500 clamp(30px, 4vw, 52px)/1.09 var(--serif); text-wrap: balance; }
 .tr-terms p { margin-top: 7px; color: #d3d9ee; line-height: 1.65; font-size: 16px; }
 .tr-terms ol { padding-inline-start: 26px; list-style: decimal-leading-zero; }
 .tr-terms li { border-bottom: 1px solid var(--line); padding: 22px 0 22px 8px; }

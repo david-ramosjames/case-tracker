@@ -24,7 +24,7 @@ Each refresh saves verified points, trophy results and new notifications in the 
 
 Under **Manage rewards**, admins can save a draft and list it when the name and price are approved. A listed reward replaces the preview with the same name. Listing `$25 gift card` leaves the $25 charity donation and both higher denominations visible. Unlisting keeps earlier receipts. A purchase uses the current catalog price and a unique confirmation ID. Purchases are recorded in `trophy_purchases` for manual fulfillment. They send no Slack messages. The development sample room uses isolated sample credits and never writes purchases.
 
-## Reward corrections and draft terms
+## Reward corrections and program terms
 
 Apply `supabase/sql/111_trophy_reconciliation.sql` after 110 and before deploying this version. It records current input fingerprints and opening credits once. Installation does not re-score old weeks or create new points. Existing discrepancies from before installation still need an audited correction. There are no new environment variables, scheduled jobs or writes to shared Case Tracker tables.
 
@@ -34,7 +34,7 @@ The current awards and credits are replaceable projections. `trophy_reward_journ
 
 **Admin Awards → Reward corrections** shows reversals and restorations. Points are pooled. Any debit for a participant with prior purchases opens one review per publication, even if other credits cover the difference. Compare the debit with receipts and enter a review note. The balance can be negative. Reviews never cancel a purchase, change fulfillment or issue another debit.
 
-The footer, reward previews and redemption dialog link to `/trophy/terms`. Edit the version, approval status and copy in `src/lib/trophy/rewards-terms.ts` and redeploy. The draft does not require acceptance or change earning, waiting periods, expiration or departure rules.
+The footer, reward previews and redemption dialog link to `/trophy/terms`. Edit the copy in `src/lib/trophy/rewards-terms.ts` and redeploy. The terms explain that corrections have no deadline, including after a reporting period closes. Editing the text does not change how points are earned or redeemed.
 
 ## Slack announcements
 

@@ -103,9 +103,14 @@ it("corrects a later closing review after a settlement moves, keeping the origin
   assert.deepEqual(corrected.quarters, [{ start: "2026-10-01", goal: 500, value: 400 }]);
 });
 
-it("routes the draft and admin log outside the trophy shelves", () => {
+it("routes the terms and admin log outside the trophy shelves", () => {
   assert.equal(trophyDestination("/trophy/terms").view, "terms");
   assert.equal(trophyDestination("/trophy/admin/reconciliation").view, "admin");
-  assert.match(rewardsTerms.status, /pending leadership and legal approval/i);
   assert.equal(rewardsTerms.sections.length, 8);
+});
+
+it("explains that incomplete work and miscalculated awards are corrected even after close", () => {
+  const corrections = rewardsTerms.sections.find(section => section.title.startsWith("Corrections"))!;
+  assert.match(corrections.text, /no deadline/i);
+  assert.match(corrections.text, /incomplete.*miscalculated.*will issue a correction.*after the reporting period has closed/i);
 });

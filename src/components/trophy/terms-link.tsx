@@ -1,6 +1,6 @@
 import { ExternalLink, ScrollText } from "lucide-react";
 
-// Keep a pending redemption and its request ID intact while reading the draft.
+// Keep a pending redemption and its request ID intact while reading the terms.
 export function TermsLink({ separate = false }: { separate?: boolean }) {
   return <a className="tr-terms-link" href="/trophy/terms" target={separate ? "_blank" : undefined}
     rel={separate ? "noopener noreferrer" : undefined}>
