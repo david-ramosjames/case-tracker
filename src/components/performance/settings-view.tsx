@@ -18,12 +18,17 @@ import {
 import { type PerformanceStaffDates } from "@/lib/performance/staff-dates";
 import { filterAttorneys, filterParalegals } from "@/lib/performance/staff-roles";
 import {
+  coveringFirmPeriodGoal,
   currentMonthPeriod,
   currentQuarterPeriod,
   monthLabel,
   monthStartYmd,
+  parseMonthKey,
+  parseQuarterKey,
+  periodKeyFromStart,
   quarterLabel,
   quarterStartYmd,
+  savedFirmPeriodGoal,
   settingsMonthOptions,
   settingsQuarterOptions,
 } from "@/lib/performance/overview-periods";
@@ -554,10 +559,41 @@ export function PerformanceSettingsView({
         <CardHeader>
           <CardTitle>Firm monthly signed-case goal</CardTitle>
           <CardDescription>
-            Set a goal for a specific month, including a future month. Other months keep their own goals.
+            Every month is listed below. Saved means that month has its own goal. A month without its own goal can still use an earlier open goal.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-4">
+          <PeriodGoalTable
+            rows={monthChoices.map((option) => {
+              const start = monthStartYmd(option.year, option.month);
+              const saved = savedFirmPeriodGoal(targets, "signed_case", "month", start);
+              const covering = coveringFirmPeriodGoal(targets, "signed_case", "month", start);
+              return {
+                key: option.key,
+                label: monthLabel(option),
+                saved: saved ? String(saved.targetValue) : "Not saved",
+                note: periodGoalNote({
+                  saved: Boolean(saved),
+                  coveringFrom: covering?.effectiveFrom ?? null,
+                  periodStart: start,
+                  grain: "month",
+                  fallback: covering ? null : "Overview uses 40",
+                }),
+              };
+            })}
+            selectedKey={signedMonth}
+            onSelect={(key) => {
+              setSignedMonth(key);
+              const period = parseMonthKey(key, currentMonthPeriod(today));
+              const value = resolveTargetValue({
+                targets,
+                metricKey: "signed_case",
+                onDate: monthStartYmd(period.year, period.month),
+                periodGrain: "month",
+              });
+              setSignedGoal(String(value || 40));
+            }}
+          />
           <div className="flex flex-wrap items-end gap-3">
             <label className="space-y-1 text-sm">
               <span className="font-medium">Month</span>
@@ -600,11 +636,42 @@ export function PerformanceSettingsView({
         <CardHeader>
           <CardTitle>Firm quarterly attorney-fees goal</CardTitle>
           <CardDescription>
-            Goal bar on Performance Overview. Separate from individual attorney /goals fee targets. Choose the
-            quarter, including a future quarter such as 2027 Q1.
+            Every quarter is listed below. Saved means that quarter has its own goal. Separate from individual attorney
+            /goals fee targets.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-4">
+          <PeriodGoalTable
+            rows={quarterChoices.map((option) => {
+              const start = quarterStartYmd(option.year, option.quarter);
+              const saved = savedFirmPeriodGoal(targets, "attorney_fees_quarter", "quarter", start);
+              const covering = coveringFirmPeriodGoal(targets, "attorney_fees_quarter", "quarter", start);
+              return {
+                key: option.key,
+                label: quarterLabel(option),
+                saved: saved ? moneyGoal(saved.targetValue) : "Not saved",
+                note: periodGoalNote({
+                  saved: Boolean(saved),
+                  coveringFrom: covering?.effectiveFrom ?? null,
+                  periodStart: start,
+                  grain: "quarter",
+                  fallback: covering ? null : "No goal saved",
+                }),
+              };
+            })}
+            selectedKey={feeQuarter}
+            onSelect={(key) => {
+              setFeeQuarter(key);
+              const period = parseQuarterKey(key, currentQuarterPeriod(today));
+              const value = resolveTargetValue({
+                targets,
+                metricKey: "attorney_fees_quarter",
+                onDate: quarterStartYmd(period.year, period.quarter),
+                periodGrain: "quarter",
+              });
+              setQuarterlyFeesGoal(value ? String(value) : "");
+            }}
+          />
           <div className="flex flex-wrap items-end gap-3">
             <label className="space-y-1 text-sm">
               <span className="font-medium">Quarter</span>
@@ -1025,6 +1092,66 @@ export function PerformanceSettingsView({
       {message ? <p className="text-sm text-emerald-700">{message}</p> : null}
       {error ? <p className="text-sm text-rose-700">{error}</p> : null}
       <p className="text-xs text-muted-foreground">Current lag setting: {assumptions.settlementToDisburseLagDays} days</p>
+    </div>
+  );
+}
+
+function moneyGoal(value: number) {
+  return value.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+}
+
+function periodGoalNote(input: {
+  saved: boolean;
+  coveringFrom: string | null;
+  periodStart: string;
+  grain: "month" | "quarter";
+  fallback: string | null;
+}) {
+  if (input.saved) return "Saved for this period";
+  if (input.coveringFrom && input.coveringFrom !== input.periodStart) {
+    const key = periodKeyFromStart(input.coveringFrom, input.grain);
+    const label =
+      input.grain === "month"
+        ? monthLabel(parseMonthKey(key, { year: 2026, month: 1, key: "2026-01" }))
+        : quarterLabel(parseQuarterKey(key, { year: 2026, quarter: 1, key: "2026-Q1" }));
+    return `Uses ${label} goal`;
+  }
+  return input.fallback ?? "Not saved";
+}
+
+function PeriodGoalTable({
+  rows,
+  selectedKey,
+  onSelect,
+}: {
+  rows: Array<{ key: string; label: string; saved: string; note: string }>;
+  selectedKey: string;
+  onSelect: (key: string) => void;
+}) {
+  return (
+    <div className="max-h-72 overflow-auto rounded-md border">
+      <table className="w-full text-sm">
+        <thead className="sticky top-0 bg-white text-left text-xs text-muted-foreground">
+          <tr>
+            <th className="px-3 py-2 font-medium">Period</th>
+            <th className="px-3 py-2 font-medium">Saved goal</th>
+            <th className="px-3 py-2 font-medium">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr
+              key={row.key}
+              className={`cursor-pointer border-t ${row.key === selectedKey ? "bg-slate-50" : ""}`}
+              onClick={() => onSelect(row.key)}
+            >
+              <td className="px-3 py-1.5 font-medium text-navy-950">{row.label}</td>
+              <td className="px-3 py-1.5">{row.saved}</td>
+              <td className="px-3 py-1.5 text-muted-foreground">{row.note}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

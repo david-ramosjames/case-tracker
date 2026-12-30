@@ -6,6 +6,58 @@ export const OVERVIEW_HISTORY_START_MONTH = "2026-01";
 export type MonthPeriod = { year: number; month: number; key: string };
 export type QuarterPeriod = { year: number; quarter: number; key: string };
 
+function firmTargets(
+  targets: PerformanceTarget[],
+  metricKey: string,
+  periodGrain: PerformanceTarget["periodGrain"],
+) {
+  return targets.filter(
+    (target) =>
+      target.metricKey === metricKey && target.periodGrain === periodGrain && target.scope === "firm",
+  );
+}
+
+function coversDate(target: PerformanceTarget, onDate: string) {
+  if (target.effectiveFrom > onDate) return false;
+  if (target.effectiveTo && target.effectiveTo <= onDate) return false;
+  return true;
+}
+
+/** Goal row saved specifically for this period start, if one exists. */
+export function savedFirmPeriodGoal(
+  targets: PerformanceTarget[],
+  metricKey: string,
+  periodGrain: PerformanceTarget["periodGrain"],
+  effectiveFrom: string,
+) {
+  return (
+    firmTargets(targets, metricKey, periodGrain)
+      .filter((target) => target.effectiveFrom === effectiveFrom)
+      .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0] ?? null
+  );
+}
+
+/** Goal that currently applies on this date, including a goal carried forward from an earlier period. */
+export function coveringFirmPeriodGoal(
+  targets: PerformanceTarget[],
+  metricKey: string,
+  periodGrain: PerformanceTarget["periodGrain"],
+  onDate: string,
+) {
+  return (
+    firmTargets(targets, metricKey, periodGrain)
+      .filter((target) => coversDate(target, onDate))
+      .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0] ?? null
+  );
+}
+
+export function periodKeyFromStart(effectiveFrom: string, grain: "month" | "quarter") {
+  if (grain === "month") return effectiveFrom.slice(0, 7);
+  const year = Number(effectiveFrom.slice(0, 4));
+  const month = Number(effectiveFrom.slice(5, 7));
+  return quarterKey(year, Math.floor((month - 1) / 3) + 1);
+}
+
 function hasFirmTargetStarting(
   targets: PerformanceTarget[],
   metricKey: string,

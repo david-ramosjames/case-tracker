@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { overviewMonthOptions, overviewQuarterOptions } from "./overview-periods";
+import {
+  coveringFirmPeriodGoal,
+  overviewMonthOptions,
+  overviewQuarterOptions,
+  savedFirmPeriodGoal,
+} from "./overview-periods";
 import { nextPeriodStart, planFirmPeriodTarget } from "./period-targets";
 import { type PerformanceTarget } from "./types";
 import { buildSignedPacingForMonth } from "./overview-data";
@@ -118,6 +123,21 @@ describe("overview periods", () => {
       target({ id: "q1", effectiveFrom: "2027-01-01", targetValue: 1_400_000 }),
     ]);
     assert.ok(withGoal.some((option) => option.key === "2027-Q1"));
+  });
+
+  it("separates a saved month goal from a later month that only inherits it", () => {
+    const targets = [
+      target({
+        id: "jan",
+        metricKey: "signed_case",
+        periodGrain: "month",
+        effectiveFrom: "2027-01-01",
+        targetValue: 40,
+      }),
+    ];
+    assert.equal(savedFirmPeriodGoal(targets, "signed_case", "month", "2027-01-01")?.targetValue, 40);
+    assert.equal(savedFirmPeriodGoal(targets, "signed_case", "month", "2027-02-01"), null);
+    assert.equal(coveringFirmPeriodGoal(targets, "signed_case", "month", "2027-02-01")?.effectiveFrom, "2027-01-01");
   });
 
   it("uses the finished-month total instead of a partial-month pace", () => {
