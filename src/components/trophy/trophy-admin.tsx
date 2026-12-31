@@ -3,7 +3,7 @@
 import { CheckCircle2, FileCheck2, History, PartyPopper, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useRoom } from "./trophy-shell";
-import { FIRST_REPORTING_WEEK, ROLE_LABEL } from "@/lib/trophy/catalog";
+import { canReceiveSpotlight, FIRST_REPORTING_WEEK, ROLE_LABEL } from "@/lib/trophy/catalog";
 import { submissionTime } from "@/lib/trophy/submissions";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -79,7 +79,7 @@ function SpotlightEntry({ weekStart, weekLabel, people, closingId, spotlight, bu
       <label>Recipient<select className={field} disabled={busy} value={contactId}
         onChange={e => setDraft({ contactId: e.target.value, note })}>
         <option value="">Choose staff</option>
-        {people.filter(p => p.id !== closingId).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        {people.filter(p => canReceiveSpotlight(p.roles, p.id === closingId)).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select></label>
       <label className="min-w-48 flex-1">Leadership note (optional)
         <input className={field} disabled={busy} value={note} onChange={e => setDraft({ contactId, note: e.target.value })} />

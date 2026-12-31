@@ -1,5 +1,5 @@
 import { displayValue, milestoneAfter, type Sticker, type Win } from "./achievements";
-import type { Metric } from "./catalog";
+import { milestoneKey, type Metric } from "./catalog";
 import { chicagoDateParts } from "@/lib/performance/weeks";
 
 export const SEASONS = ["winter", "spring", "summer", "autumn"] as const;
@@ -152,7 +152,7 @@ export function revealWin(item: Sticker): Win | undefined {
 
 export function winKey(item: Sticker) {
   const win = revealWin(item);
-  return win ? [item.def.id, win.start, win.milestone ?? 0].join("/") : undefined;
+  return win ? [item.def.id, win.start, milestoneKey(item.def, win.start, win.milestone ?? 0)].join("/") : undefined;
 }
 
 export function claimScope(viewer: string, person: string, firm: boolean, preview: boolean) {

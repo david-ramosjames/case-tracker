@@ -14,7 +14,7 @@ import { allowedCorrections } from "@/lib/trophy/snapshots";
 import { reviewRecipients } from "@/lib/trophy/reviews";
 import { TrophyOperations } from "@/components/trophy/trophy-operations";
 import { canControlTrophySlack, canManageTrophyAwards, canViewSubmissionHistory } from "@/lib/trophy/access";
-import { readSlackSettings } from "@/lib/trophy/slack-delivery";
+import { adminSlackSettings } from "@/lib/trophy/slack-delivery";
 import { TrophySlackSetting } from "@/components/trophy/trophy-slack-setting";
 import { FIRST_REPORTING_WEEK } from "@/lib/trophy/catalog";
 import {
@@ -57,7 +57,7 @@ export default async function TrophyAdminPage({
     getSpotlightForWeek(weekStart).catch(() => undefined),
     listFiveStarReviewsSince(weekStart, weekStart).catch(() => []),
     readFrame(weekStart).catch(() => undefined),
-    controls ? readSlackSettings().catch(() => null) : null,
+    controls ? adminSlackSettings().catch(() => null) : null,
     showHistory ? trophyDb().from("trophy_redemption_reviews").select("id", { head: true, count: "exact" })
       .is("reviewed_at", null) : null,
     showHistory ? submissionHistory(query).catch(() => null) : null,

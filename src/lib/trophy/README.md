@@ -40,7 +40,9 @@ Apply `supabase/sql/112_trophy_terms_acceptances.sql` before deploying the first
 
 ## Slack announcements
 
-Apply `supabase/sql/106_trophy_slack.sql` after the history migration. It installs an off-by-default switch and a service-only queue. It does not enable Slack or send earlier wins. Case Tracker already provides the bot token, site URL and contact Slack IDs. The app uses the existing bot in `#team-meeting` (`C07PFCV64F3`). It must have permission to read channel info and post, and must already be a channel member.
+Apply `supabase/sql/106_trophy_slack.sql` after the history migration. It installs an off-by-default switch and a service-only queue. It does not enable Slack or send earlier wins. Case Tracker already provides the bot token, site URL and contact Slack IDs. The existing bot sends by channel ID `C07PFCV64F3`. Renaming the channel is safe. Admin Awards reads the current name from Slack. The bot needs channel membership, permission to read channel info and permission to post.
+
+Personal announcements show points credited for each win in that publication. The outbox and points journal share a PostgreSQL transaction timestamp. A retry uses the original credit, and an upgrade shows only the additional points. Firm wins carry no points.
 
 Only `david@ramosjames.com` can change **Admin Awards → Slack announcements** in production. Wait for approval before enabling. Switching off stops new deliveries and invalidates queued messages. A post already submitted to Slack cannot be recalled by this switch. Local and preview deployments cannot enable or send.
 
@@ -143,6 +145,10 @@ Firm Trophies shows actual progress and the quarter-end projection from the Perf
 Results start in January 2026. Calendar totals include January 1 onward and weekly results start on Monday, January 5. The existing older snapshots and archived events are retained. A wall from an earlier version can be rebuilt from Trophy Room snapshots until the next publication. No new tables are required.
 
 **Milestones** covers recurring weekly, monthly and quarterly goals. A five-star review gives one credit to each confirmed team member, including the attorney, paralegal and legal assistant, and one credit to the firm. A single credited review keeps the weekly review streak going. The monthly review thresholds are five and ten.
+
+Starting in December 2026, attorneys qualify for scheduled litigation events at 16 and 25 per month. Paralegals still qualify at 15 and 25. Earlier months retain their original thresholds. December's first attorney tier keeps its existing claim, credit and notification key so the update cannot pay or announce it twice.
+
+Only paralegals, legal assistants and intake staff can receive Bud Light Spotlight. Attorneys remain ineligible even with an additional role. The designated disbursement specialist keeps the separate disbursements and reviews catalog.
 
 Personal record cards show the highest verified individual result in the matching group. **Firm Trophies** lists those individual records separately from the firm's combined totals. The public board shows the holder, winning week and result. A tie in the winning week lists each holder. A later equal result leaves the record in place.
 

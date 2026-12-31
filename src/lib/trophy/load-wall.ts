@@ -1,6 +1,6 @@
 import type { SessionUser } from "@/lib/auth/types";
 import { canBrowseTrophyRooms, trophyOwnerId } from "./access";
-import { HISTORY_START, METRICS } from "./catalog";
+import { ATTORNEY_SCHEDULED_MONTH, HISTORY_START, METRICS } from "./catalog";
 import { trophyClock } from "./clock";
 import { pages } from "./paging";
 import { trophyDb } from "./repository";
@@ -30,7 +30,8 @@ export function wallFromProgress(
     viewerId: viewer.id, person, people: selectable, currentWeek: firm.currentWeek, refreshedAt,
     individualRecords: firm.individualRecords.map(record => record.metric === "lawsuit_filed"
       ? { ...record, title: METRICS.lawsuit_filed } : record),
-    score: account?.score, care: account?.care, personal: account?.personal.map(displaySticker) ?? [],
+    score: account?.score, care: account?.care, personal: account?.personal
+      .filter(item => item.def.metric !== "spotlight" || !person.roles.includes("attorney")).map(displaySticker) ?? [],
     lastWeekScore: stale || firm.prior !== clock.prior ? undefined : account?.lastWeekScore,
     winners: firm.winners, quarter: firm.quarter, firm: firm.firm.map(displaySticker), historySince: firm.historySince,
     review: !firm.published || stale ? {
@@ -69,7 +70,9 @@ export async function loadTrophyWall(input: { sessionUser: SessionUser; personId
   // from the Trophy Room snapshots only. Never write from a page request.
   const oldClosingShelf = account?.personal.some(item =>
     item.def.id === "legal_assistant-run-disbursement" && !item.def.closingOnly);
-  if (oldClosingShelf || !firm.individualRecords || firm.historySince < HISTORY_START) {
+  const oldSchedulingGoals = account?.personal.some(item =>
+    item.def.id === ATTORNEY_SCHEDULED_MONTH && item.def.thresholds?.[0] === 15);
+  if (oldSchedulingGoals || oldClosingShelf || !firm.individualRecords || firm.historySince < HISTORY_START) {
     const rows = await pages((from, to) => db.from("trophy_weekly_snapshots").select("snapshot")
       .gte("week_start", HISTORY_START).lte("week_start", firm.currentWeek).order("week_start").range(from, to));
     const compiled = compileProgress(rows.map(row => row.snapshot as Frame), trophyClock(new Date(shared.refreshed_at)));

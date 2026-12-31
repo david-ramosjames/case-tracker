@@ -2,7 +2,7 @@ import { recognitionLocked, refreshRecognition } from "@/lib/trophy/publish";
 import { NextResponse } from "next/server";
 import { trophyViewer } from "@/lib/trophy/terms-access";
 import { canManageTrophyAwards } from "@/lib/trophy/access";
-import { FIRST_REPORTING_WEEK } from "@/lib/trophy/catalog";
+import { canReceiveSpotlight, FIRST_REPORTING_WEEK } from "@/lib/trophy/catalog";
 import { removeSubmission, upsertSpotlight } from "@/lib/trophy/repository";
 import { weekStartMondayCt } from "@/lib/performance/weeks";
 import { disbursementAssistantId, trophyPeopleFromUsers, trophyStaff, uniqueContact } from "@/lib/trophy/staff";
@@ -38,12 +38,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true, cleared: true });
   }
   const people = trophyPeopleFromUsers(staff);
-  if (body.contactId === disbursementAssistantId(staff, people, weekStart) || !people.some((p) => p.id === body.contactId)) {
+  const recipient = people.find(p => p.id === body.contactId);
+  if (!recipient || !canReceiveSpotlight(recipient.roles, recipient.id === disbursementAssistantId(staff, people, weekStart))) {
     return NextResponse.json({ error: "Select an eligible employee." }, { status: 400 });
   }
   await upsertSpotlight({
     weekStart,
-    contactId: String(body.contactId),
+    contactId: recipient.id,
     note: body.note ?? null,
     assignedBy: actor ?? null,
   });

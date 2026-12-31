@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { awardTiming, CATALOG } from "./catalog";
+import { awardTiming, canReceiveSpotlight, CATALOG, definitionsFor } from "./catalog";
 import { trophyClock } from "./clock";
 import { compileProgress, type Frame } from "./snapshots";
 import { publicationNotices } from "./slack";
@@ -24,6 +24,57 @@ const atGoal = { settlement: 5, disbursement: 5, reviews: 5, signed: 10, demand_
 const past = ["2026-12-07", "2026-12-14", launch].map(start => frame(start, { ...atGoal, reviews: 0,
   settlement: 0, disbursement: 0, signed: 0, demand_sent: 3, lit_completed_combined: 0 }));
 const live = frame(now.current, { ...atGoal, overall: 1.3, calls: 80, texts: 70, sentiment: 0, contact: 0, coverage: 0 }, "current");
+
+it("excludes attorneys from Spotlight even when they also have Intake or paralegal access", () => {
+  for (const role of ["paralegal", "legal_assistant", "intake"] as const) {
+    assert.ok(canReceiveSpotlight([role]));
+    assert.ok(definitionsFor([role]).some(d => d.metric === "spotlight"));
+    assert.ok(!canReceiveSpotlight(["attorney", role]));
+    assert.ok(!definitionsFor(["attorney", role]).some(d => d.metric === "spotlight"));
+  }
+  assert.ok(!canReceiveSpotlight(["paralegal"], true));
+  const room = compileProgress([...past, live], now, launch);
+  assert.equal(room.firm.winners[0].spotlight.status, "pending");
+  assert.ok(!room.personal.get("a")!.personal.some(item => item.def.metric === "spotlight"));
+  assert.ok(!room.credits.some(c => c.achievement.includes("spotlight")));
+  assert.ok(!publicationNotices(room, now, true).some(n => n.win_key.includes("spotlight")));
+});
+
+it("changes only attorneys' monthly scheduling award and preserves the existing December claim and credit", () => {
+  const key = "attorney-month-lit_event_scheduled";
+  const calculate = (count: number) => {
+    const room = compileProgress([...past, frame(now.current, { lit_event_scheduled: count - 12 }, "current")], now, launch);
+    const items = room.personal.get("a")!.personal;
+    return { item: items.find(s => s.def.id === key)!, items, paid: room.credits.filter(c => c.achievement === key) };
+  };
+  const entry = calculate(15);
+  assert.equal(entry.item.target, 16);
+  assert.equal(entry.item.history.length, 0);
+  assert.equal(entry.paid.length, 0);
+  assert.equal(entry.items.find(s => s.def.id === "paralegal-month-lit_event_scheduled")?.history[0].milestone, 15);
+  assert.deepEqual(entry.items.find(s => s.def.id === "attorney-run-lit_event_scheduled")?.def.thresholds, [4]);
+  assert.deepEqual(entry.items.find(s => s.def.id === "attorney-month-lit_completed_combined")?.def.thresholds, [15, 25]);
+  const first = calculate(16);
+  assert.equal(first.item.history[0].milestone, 16);
+  assert.equal(first.item.target, 25);
+  assert.equal(first.item.remaining, 9);
+  assert.match(first.item.criteria, /16\+.*25/);
+  assert.equal(winKey(first.item), key + "/2026-12-01/15");
+  assert.deepEqual(first.paid.map(c => [c.points, c.step, c.win_key]), [[500, 15, winKey(first.item)]]);
+  assert.equal(calculate(24).item.history[0].milestone, 16);
+  const top = calculate(25);
+  assert.equal(top.item.history[0].milestone, 25);
+  assert.equal(winKey(top.item), key + "/2026-12-01/25");
+  assert.deepEqual(top.paid.map(c => c.points), [500, 500]);
+  const history = compileProgress([
+    frame("2026-11-02", { lit_event_scheduled: 15 }),
+    frame(next.current, { lit_event_scheduled: 16 }, "current"),
+  ], next, launch);
+  const scheduled = history.personal.get("a")!.personal.find(s => s.def.id === key)!;
+  assert.deepEqual(scheduled.history.map(h => h.milestone), [16, 15]);
+  assert.equal(winKey(scheduled), key + "/2027-01-01/16");
+  assert.deepEqual(history.credits.filter(c => c.achievement === key).map(c => c.step), [16]);
+});
 
 it("uses completed counts immediately, keeps rankings and end-of-week checks out of open results", () => {
   const room = compileProgress([...past, live], now, launch);

@@ -1,4 +1,4 @@
-import { earnsDuringWeek, METRICS, ROLE_LABEL, type Definition, type Metric, type Period } from "./catalog";
+import { earnsDuringWeek, METRICS, periodThresholds, ROLE_LABEL, type Definition, type Metric, type Period } from "./catalog";
 import { formatPct, weekLabel } from "./compute";
 
 export type Fact = {
@@ -121,7 +121,7 @@ function isKnown(fact: Fact | undefined): fact is Fact & { value: number } {
 function threshold(def: Definition, fact: Fact) {
   // The signing threshold is shared by all credited handlers, even in older snapshots.
   if (def.goal || def.rule === "perfect") return fact.goal && fact.goal > 0 ? fact.goal : undefined;
-  return def.thresholds?.[0];
+  return periodThresholds(def, fact.start, fact.open)?.[0];
 }
 
 function qualifies(def: Definition, fact: Fact) {
@@ -244,7 +244,7 @@ export function evaluate(def: Definition, input: Fact[], comparison: Fact[] = []
       longest = Math.max(longest, run);
       if (run % 5 === 0 && !uncertain) win.milestone = run;
     } else if (def.thresholds?.length) {
-      win.milestone = def.thresholds.filter((t) => t <= value).at(-1);
+      win.milestone = periodThresholds(def, fact.start, fact.open)?.filter((t) => t <= value).at(-1);
       sticker.highest = Math.max(sticker.highest ?? 0, win.milestone ?? 0);
     }
     sticker.history.push(win);

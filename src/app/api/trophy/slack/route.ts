@@ -17,7 +17,7 @@ export async function PATCH(request: Request) {
     return fail("Choose on or off.", 400);
   }
   if (input.enabled && !await checkTrophyChannel().catch(() => false)) {
-    return fail("Couldn’t verify the Case Tracker bot in #team-meeting. Check its membership and channel access.", 409);
+    return fail("Couldn’t verify the Case Tracker bot in the linked Slack channel. Check its membership and channel access.", 409);
   }
   // Changing generation discards unsent posts from the previous session.
   // A stale browser cannot switch the bot back on after another tab disabled it.

@@ -117,7 +117,27 @@ const service: Role[] = [...score, "legal_assistant", "intake"];
 const para: Role[] = ["paralegal"];
 const atty: Role[] = ["attorney"];
 const assistant: Role[] = ["legal_assistant", "intake"];
+const spotlightRoles: Role[] = [...para, ...assistant];
 const firm: Scope[] = ["firm"];
+
+// Adding Intake access to an attorney must not make them eligible for Spotlight.
+export function canReceiveSpotlight(roles: readonly string[], handlesDisbursements = false) {
+  return !handlesDisbursements && !roles.includes("attorney") && spotlightRoles.some(role => roles.includes(role));
+}
+
+export const ATTORNEY_SCHEDULED_MONTH = "attorney-month-lit_event_scheduled";
+const revisedMonth = "2026-12-01";
+
+export function periodThresholds(def: Definition, start: string, open = false) {
+  // A refresh replays the entire collection. Keep closed months on their original goals.
+  return !open && def.id === ATTORNEY_SCHEDULED_MONTH && start < revisedMonth ? [15, 30] : def.thresholds;
+}
+
+export function milestoneKey(def: Definition, start: string, tier: number) {
+  // December's first tier was already paid under 15. Reuse that key for
+  // claims, credits and Slack deduplication while displaying the new goal.
+  return def.id === ATTORNEY_SCHEDULED_MONTH && start === revisedMonth && tier === 16 ? 15 : tier;
+}
 
 function streak(roles: Scope[], metric: Metric, target: number | "goal", title = String(METRICS[metric])): Definition {
   return {
@@ -149,7 +169,7 @@ function title(role: Role, titleKey: string, metric: Metric, name: string): Defi
 
 // One definition per collectible. Role records and threshold upgrades live inside the same sticker.
 const baseCatalog: Definition[] = [
-  award(service, "spotlight", [], "Bud Light Spotlight", "week"),
+  award(spotlightRoles, "spotlight", [], "Bud Light Spotlight", "week"),
   streak(score, "overall", 1, "Weekly performance"),
   award(score, "overall", [], "Perfect month"),
   award(score, "overall", [], "Perfect quarter", "quarter"),
@@ -184,7 +204,7 @@ const baseCatalog: Definition[] = [
   award(atty, "settlement", [5, 10]),
   award(atty, "disbursement", [5, 10]),
   award(atty, "lit_completed_combined", [15, 25]),
-  award(atty, "lit_event_scheduled", [15, 30]),
+  award(atty, "lit_event_scheduled", [16, 25]),
   award(atty, "lit_completed_combined", [5], "Exceptional lit events week", "week"),
   title("attorney", "score-attorney", "overall", "Top attorney"),
 
@@ -236,8 +256,9 @@ export function supportsPhones(roles: readonly string[]) {
 export function definitionsFor(roles: Scope[], creditedSigner = false, handlesDisbursements = false) {
   if (handlesDisbursements && !roles.includes("firm")) return closingAwards;
   // Intake Manager credits the saved handler, independent of their login role.
-  return baseCatalog.filter((def) =>
-    def.roles.some((role) => roles.includes(role)) ||
-    (creditedSigner && !roles.includes("firm") && def.metric === "signed" && !def.roles.includes("firm"))
-  );
+  return baseCatalog.filter((def) => {
+    if (def.metric === "spotlight") return canReceiveSpotlight(roles);
+    return def.roles.some((role) => roles.includes(role)) ||
+      (creditedSigner && !roles.includes("firm") && def.metric === "signed" && !def.roles.includes("firm"));
+  });
 }

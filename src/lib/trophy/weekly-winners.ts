@@ -1,4 +1,4 @@
-import { supportsPhones } from "./catalog";
+import { canReceiveSpotlight, supportsPhones } from "./catalog";
 import { shiftWeekStart } from "@/lib/performance/weeks";
 import { formatPct, weekLabel, type WeekMetricBag } from "@/lib/trophy/compute";
 
@@ -90,11 +90,12 @@ export function buildWeeklyWinners(input: {
       ranked({ key: "texts", title: "Most texts sent", metric: "texts", roles: ["legal_assistant", "intake"] }, candidates("legal_assistant", "texts")),
     ];
     const spot = input.spotlightsByWeek.get(weekStart);
+    const recipient = spot && input.people.find(person => person.id === spot.contactId);
     out.push({
       weekStart,
       label: weekLabel(weekStart),
       rows,
-      spotlight: spot
+      spotlight: spot && recipient && canReceiveSpotlight(recipient.roles)
         ? { status: "won", holderId: spot.contactId, holder: spot.name, note: spot.note ?? undefined }
         : { status: "pending" },
     });

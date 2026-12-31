@@ -1,4 +1,5 @@
 import type { Sticker, Win } from "./achievements";
+import { milestoneKey, periodThresholds } from "./catalog";
 import { pointLevels } from "./points-guide";
 import { reportingStart, weeklyFacts, type Week } from "./wall";
 
@@ -37,8 +38,8 @@ export function pointCredits(owner: string, items: Sticker[], weeks: Week[], cur
       if (win.start < earliest) continue;
       const credit = (week: string, points: number, step = 0, milestone = win.milestone ?? 0) => {
         if (points <= 0 || week < first || week > current || (week === current && !win.live)) return;
-        credits.push({ owner_key: owner, achievement: def.id, period_start: win.start, step,
-          week_start: week, points, win_key: [def.id, win.start, milestone].join("/") });
+        credits.push({ owner_key: owner, achievement: def.id, period_start: win.start, step: milestoneKey(def, win.start, step),
+          week_start: week, points, win_key: [def.id, win.start, milestoneKey(def, win.start, milestone)].join("/") });
       };
       if (def.kind === "record") {
         credit(win.start, recordPoints(item, win, prices));
@@ -57,7 +58,7 @@ export function pointCredits(owner: string, items: Sticker[], weeks: Week[], cur
           continue;
         }
         let total = 0;
-        const targets = def.thresholds ?? [];
+        const targets = periodThresholds(def, win.start, win.start === reportingStart(current, def.period)) ?? [];
         for (const week of period) {
           if (week.eligible === false || week.value == null) continue;
           const before = total;

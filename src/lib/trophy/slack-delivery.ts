@@ -2,15 +2,16 @@ import { getConfiguredSiteOrigin } from "@/lib/auth/redirect-url";
 import { getSlackBotToken, isSlackEnabled } from "@/lib/slack/config";
 import { lookupSlackUserIdByEmail, postSlackMessage } from "@/lib/slack/client";
 import { trophyDb } from "./repository";
+import { pages } from "./paging";
 import { winKey } from "./showcase";
-import { noticeGroups, TROPHY_CHANNEL, trophyPost, type Notice } from "./slack";
+import { noticeGroups, noticePoints, TROPHY_CHANNEL, trophyPost, type Notice } from "./slack";
 import type { Progress } from "./snapshots";
 import { trophyStaff } from "./staff";
 import { trophyRecipient } from "./slack-recipient";
 
 export type SlackSettings = { enabled: boolean; generation: string };
 
-export async function readSlackSettings(): Promise<SlackSettings | null> {
+async function readSlackSettings(): Promise<SlackSettings | null> {
   const { data, error } = await trophyDb().from("trophy_slack_settings")
     .select("enabled,generation").eq("singleton", true).single();
   return error ? null : data;
@@ -24,22 +25,29 @@ export async function liveSlackGeneration() {
 }
 
 // Read-only check. Never fall back to a different channel or post a test.
-async function channelStatus() {
-  if (!isSlackEnabled()) return "missing_token";
+async function channelInfo(): Promise<{ status: string; name?: string }> {
+  if (!isSlackEnabled()) return { status: "missing_token" };
   const response = await fetch("https://slack.com/api/conversations.info?channel=" + TROPHY_CHANNEL, {
     headers: { Authorization: "Bearer " + getSlackBotToken() }, cache: "no-store", signal: AbortSignal.timeout(6000),
   });
   const { ok, channel, error } = await response.json();
-  if (!response.ok || !ok) return error === "missing_scope" ? "missing_scope" : "unavailable";
-  if (channel?.id !== TROPHY_CHANNEL || channel.is_archived || channel.is_ext_shared) return "unavailable";
-  if (!channel.is_member) return "not_in_channel";
+  if (!response.ok || !ok) return { status: error === "missing_scope" ? "missing_scope" : "unavailable" };
+  if (channel?.id !== TROPHY_CHANNEL || channel.is_archived || channel.is_ext_shared) return { status: "unavailable" };
+  if (!channel.is_member) return { status: "not_in_channel" };
   const scopes = response.headers.get("x-oauth-scopes");
-  if (scopes && !scopes.split(",").some(s => s.trim() === "chat:write")) return "missing_write";
-  return "ready";
+  if (scopes && !scopes.split(",").some(s => s.trim() === "chat:write")) return { status: "missing_write" };
+  return { status: "ready", name: channel.name };
+}
+
+export async function adminSlackSettings() {
+  const [settings, name] = await Promise.all([
+    readSlackSettings(), channelInfo().then(info => info.name).catch(() => undefined),
+  ]);
+  return settings && { ...settings, channelName: name };
 }
 
 export async function checkTrophyChannel() {
-  return await channelStatus() === "ready";
+  return (await channelInfo()).status === "ready";
 }
 
 // Check the actual production bot without revealing a token or contacting users.
@@ -47,7 +55,7 @@ export async function checkTrophyChannel() {
 export async function checkTrophyDelivery(week: string) {
   if (process.env.VERCEL_ENV !== "production") return;
   const db = trophyDb();
-  const channel = await channelStatus().catch(() => "unavailable");
+  const channel = await channelInfo().then(info => info.status).catch(() => "unavailable");
   const { data, error } = await db.from("trophy_weekly_snapshots")
     .select("snapshot").eq("week_start", week).maybeSingle();
   if (error || !data?.snapshot?.staff) return;
@@ -66,14 +74,22 @@ export async function checkTrophyDelivery(week: string) {
 export async function deliverTrophyPosts(room: Progress, generation: string, revision: string) {
   if (await liveSlackGeneration() !== generation) return;
   const db = trophyDb();
-  const { data, error } = await db.from("trophy_slack_outbox").select("id,owner_key,win_key,attempts")
+  const { data, error } = await db.from("trophy_slack_outbox").select("id,owner_key,win_key,attempts,created_at")
     .eq("generation", generation).eq("state", "pending").order("created_at");
   if (error) throw error;
   if (!data?.length) return;
   if (!await checkTrophyChannel()) throw new Error("Trophy channel unavailable");
+  // Read only the committed credits for pending personal notifications.
+  // A failed lookup leaves the outbox pending for the next delivery attempt.
+  const pending = data as Notice[];
+  const times = [...new Set(pending.filter(n => n.owner_key !== "firm").map(n => n.created_at))];
+  const points = noticePoints(pending, times.length ? await pages((from, to) => db.from("trophy_reward_journal")
+    .select("owner_key,occurred_at,points_delta,win_key:after_entry->>win_key")
+    .eq("entry_type", "points").gt("points_delta", 0).in("occurred_at", times)
+    .order("id").range(from, to)) : []);
   const staff = await trophyStaff();
   const origin = getConfiguredSiteOrigin() || "https://rjl-case-tracker.vercel.app";
-  for (const [owner, notices] of noticeGroups(data as Notice[])) {
+  for (const [owner, notices] of noticeGroups(pending)) {
     // A newer publication will process pending rows against its own awards.
     const head = await db.from("trophy_progress").select("revision").eq("owner_key", "firm").single();
     if (head.data?.revision !== revision || await liveSlackGeneration() !== generation) return;
@@ -100,7 +116,7 @@ export async function deliverTrophyPosts(room: Progress, generation: string, rev
     if (!ids.length) continue;
     const batch = usable.filter(n => ids.includes(n.id));
     const attempts = Math.max(...batch.map(n => n.attempts)) + 1;
-    const payload = trophyPost(origin, batch.map(n => ({ id: n.id, item: claimable.get(n.win_key)! })),
+    const payload = trophyPost(origin, batch.map(n => ({ id: n.id, item: claimable.get(n.win_key)!, points: points.get(n.id) })),
       firm ? undefined : { person: person!.person, slackId: slackId! });
     if (await liveSlackGeneration() !== generation) return;
     let state = "failed";

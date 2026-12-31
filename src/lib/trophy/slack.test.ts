@@ -6,7 +6,7 @@ import { CATALOG } from "./catalog";
 import { trophyClock } from "./clock";
 import { trophyFixture } from "./fixtures";
 import { figure, hasStreakUpgrades, revealWin, STREAK_TIERS, streakTier, winKey } from "./showcase";
-import { noticeDestination, noticeGroups, publicationNotices, trophyPost } from "./slack";
+import { noticeDestination, noticeGroups, noticePoints, publicationNotices, trophyPost } from "./slack";
 import type { Progress } from "./snapshots";
 
 const origin = "https://rjl-case-tracker.vercel.app";
@@ -39,13 +39,35 @@ it("uses the same confirmed win as Claim and skips historic imports, unconfirmed
 
 it("groups wins by person and keeps the firm announcement separate", () => {
   const rows = ["first","second","first","firm"].map((owner_key, i) =>
-    ({ id: String(i), owner_key, win_key: "sample", attempts: 0 }));
+    ({ id: String(i), owner_key, win_key: "sample", attempts: 0, created_at: "2026-12-31T10:00:00Z" }));
   const groups = noticeGroups(rows);
   assert.equal(groups.size, 3);
   assert.deepEqual(groups.get("first"), [rows[0], rows[2]]);
   assert.equal(noticeDestination(rows[0], "second"), "/trophy");
   assert.equal(noticeDestination(rows[0], "first"), "/trophy?award=sample");
   assert.equal(noticeDestination(rows[3]), "/trophy/team?award=sample");
+});
+
+it("shows only newly credited points per trophy in both Slack blocks and notifications", () => {
+  const items = personal.filter(s => winKey(s)).slice(0, 3);
+  const notices = items.map((item, i) => ({ id: String(i), owner_key: person.id, win_key: winKey(item)!,
+    attempts: 1, created_at: "2026-12-31T14:15:16.123456+00:00" }));
+  const first = { owner_key: person.id, win_key: notices[0].win_key, occurred_at: notices[0].created_at, points_delta: 500 };
+  const second = { ...first, win_key: notices[1].win_key };
+  const points = noticePoints(notices, [
+    first, { ...first, occurred_at: "2026-12-31T14:15:16.123123+00:00" }, { ...first, owner_key: "someone-else" },
+    second, second, { ...second, win_key: "another-award" },
+  ]);
+  assert.deepEqual([...points.values()], [500, 1000, 0]);
+  const post = trophyPost(origin, items.map((item, i) => ({ item, id: String(i), points: points.get(String(i)) })),
+    { person, slackId: "U12345678" })!;
+  assert.equal(post.text.match(/<@U12345678>/g)?.length, 1);
+  for (const [index, amount] of [[1, "+500 points"], [2, "+1,000 points"]] as const) {
+    assert.ok(post.text.split("\n")[index].includes(amount));
+    assert.ok(JSON.stringify(post.blocks[index]).includes(amount));
+  }
+  assert.doesNotMatch(JSON.stringify(post.blocks[3]), /points/);
+  assert.doesNotMatch(post.text, /\+0 points/);
 });
 
 it("sends an explicit Slack mention and an illustration and claim link for every win, never a note or score", () => {
@@ -71,9 +93,9 @@ it("sends an explicit Slack mention and an illustration and claim link for every
 });
 
 it("keeps shared posts free of mentions and covers every illustration including the Spotlight", () => {
-  const awards = firm.filter(s => winKey(s)).map((item, i) => ({ id: String(i), item }));
+  const awards = firm.filter(s => winKey(s)).map((item, i) => ({ id: String(i), item, points: 500 }));
   const post = trophyPost(origin, awards)!;
-  assert.doesNotMatch(JSON.stringify(post), /<[@!]/);
+  assert.doesNotMatch(JSON.stringify(post), /<[@!]|points/);
   assert.match(post.text, /Claim for the firm/);
   for (const def of CATALOG) {
     const item = { ...personal[0], def };

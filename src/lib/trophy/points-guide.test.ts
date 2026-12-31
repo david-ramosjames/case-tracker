@@ -23,12 +23,20 @@ describe("How points work", () => {
       const entries = all(role);
       assert.ok(entries.some(entry => entry.id === "legal_assistant-run-signed"));
       assert.ok(entries.some(entry => entry.id === "paralegal-month-reviews"));
+      assert.equal(entries.some(entry => entry.id === "paralegal-week-spotlight"), role !== "attorney");
       assert.equal(entries.some(entry => entry.id === "calls"), role === "legal_assistant" || role === "intake");
       assert.equal(entries.some(entry => entry.id === "proposed-completed-events"), role === "attorney");
     }
     for (const item of pointExamples("champion", "intake")) {
       assert.match(item.levels[0].rule, /No minimum/);
       assert.equal(item.levels[0].points, 500);
+    }
+  });
+
+  it("shows the two scheduled event levels for each role at the existing prices", () => {
+    for (const [role, target] of [["attorney", 16], ["paralegal", 15]] as const) {
+      const entry = pointExamples("award", role).find(e => e.id === role + "-month-lit_event_scheduled");
+      assert.deepEqual(entry?.levels, [{ rule: target + "+ in a month", points: 500 }, { rule: "25+ in a month", points: 1000 }]);
     }
   });
 

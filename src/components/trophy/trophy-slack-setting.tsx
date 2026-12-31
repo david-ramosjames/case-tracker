@@ -5,13 +5,14 @@ import { MessageSquare } from "lucide-react";
 import type { SlackSettings } from "@/lib/trophy/slack-delivery";
 import { heading, panel } from "./sticker";
 
-export function TrophySlackSetting({ initial }: { initial: SlackSettings | null }) {
-  const [settings, set] = useState(initial);
+export function TrophySlackSetting({ initial }: { initial: (SlackSettings & { channelName?: string }) | null }) {
+  const [settings, set] = useState<SlackSettings | null>(initial);
+  const destination = initial?.channelName ? "#" + initial.channelName : "the linked Slack channel";
   const [saving, save] = useState(false);
   const [error, report] = useState("");
   async function toggle() {
     if (!settings || saving) return;
-    if (!settings.enabled && !window.confirm("Announce new trophies in #team-meeting? Winners will be tagged. Past awards will stay private.")) return;
+    if (!settings.enabled && !window.confirm("Announce new trophies in " + destination + "? Winners will be tagged. Past awards will stay private.")) return;
     save(true);
     report("");
     try {
@@ -31,7 +32,7 @@ export function TrophySlackSetting({ initial }: { initial: SlackSettings | null 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className={heading + " flex items-center gap-2"}><MessageSquare size={19} />Slack announcements</h2>
         {settings && <button type="button" role="switch" aria-checked={settings.enabled} disabled={saving}
-          aria-label="Announce trophies in #team-meeting" onClick={toggle}
+          aria-label={"Announce trophies in " + destination} onClick={toggle}
           className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-300 px-3 text-sm font-extrabold text-slate-800 disabled:opacity-60">
           {saving ? "Saving…" : settings.enabled ? "On" : "Off"}
           <span className={"flex h-6 w-11 items-center rounded-full p-1 " + (settings.enabled ? "justify-end bg-emerald-700" : "bg-slate-400")}>
@@ -40,7 +41,7 @@ export function TrophySlackSetting({ initial }: { initial: SlackSettings | null 
         </button>}
       </div>
       <p className="mt-2 text-sm text-slate-600">{settings
-        ? <>New awards go to <strong>#team-meeting</strong>. Each winner gets one mention per update with trophy images and claim links. Shared wins get one firm post without tagging everyone.</>
+        ? <>New awards go to <strong>{destination}</strong>. Each winner gets one mention per update with trophy images, points earned and claim links. Shared wins get one firm post without tagging everyone.</>
         : "Slack controls are unavailable. Check the production Trophy Room setup."}</p>
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
     </section>
