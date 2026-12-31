@@ -34,7 +34,9 @@ The current awards and credits are replaceable projections. `trophy_reward_journ
 
 **Admin Awards → Reward corrections** shows reversals and restorations. Points are pooled. Any debit for a participant with prior purchases opens one review per publication, even if other credits cover the difference. Compare the debit with receipts and enter a review note. The balance can be negative. Reviews never cancel a purchase, change fulfillment or issue another debit.
 
-The footer, reward previews and redemption dialog link to `/trophy/terms`. Edit the copy in `src/lib/trophy/rewards-terms.ts` and redeploy. The terms explain that corrections have no deadline, including after a reporting period closes. Editing the text does not change how points are earned or redeemed.
+Apply `supabase/sql/112_trophy_terms_acceptances.sql` before deploying the first-visit checkbox. Every account, including existing staff and admins, accepts once on the next production visit. Reading the terms, signing in and earning a trophy never record acceptance. Previews skip the prompt and cannot create agreements. The user’s original destination, including an award link, survives acceptance. Cron jobs can continue to award points before a visit.
+
+**Admin Awards → Terms log** shows the signed-in name, email, Central time, version, checkbox statement and exact terms saved on first acceptance. Retrying or switching devices leaves the original record intact. The footer, reward previews and redemption dialog link to `/trophy/terms`. Update the copy and version in `src/lib/trophy/rewards-terms.ts` and redeploy. Editing the text does not prompt existing participants again or change how points are earned or redeemed.
 
 ## Slack announcements
 

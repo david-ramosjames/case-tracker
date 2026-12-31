@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireSessionUser } from "@/lib/auth/session";
+import { trophyViewer } from "@/lib/trophy/terms-access";
 import { isMonday, trophyClock } from "@/lib/trophy/clock";
 import { loadWeeklyWinnersForWeek } from "@/lib/trophy/load-winners";
 
@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 /** GET /api/trophy/winners?week=YYYY-MM-DD — winners for one closed Monday-start week. */
 export async function GET(request: Request) {
   try {
-    await requireSessionUser();
+    const user = await trophyViewer();
+    if (user instanceof NextResponse) return user;
     const week = new URL(request.url).searchParams.get("week") ?? "";
     if (!isMonday(week)) return NextResponse.json({ error: "Enter a Monday." }, { status: 400 });
     const clock = trophyClock();

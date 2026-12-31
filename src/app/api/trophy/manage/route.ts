@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireSessionUser } from "@/lib/auth/session";
+import { trophyViewer } from "@/lib/trophy/terms-access";
 import { canManageTrophyAwards } from "@/lib/trophy/access";
 import { HISTORY_START } from "@/lib/trophy/catalog";
 import { isMonday } from "@/lib/trophy/clock";
@@ -12,7 +12,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 export async function POST(request: Request) {
-  const user = await requireSessionUser();
+  const user = await trophyViewer();
+  if (user instanceof NextResponse) return user;
   if (!canManageTrophyAwards(user.role)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const bad = (error: string) => NextResponse.json({ error }, { status: 400 });
   const body = await request.json().catch(() => null);

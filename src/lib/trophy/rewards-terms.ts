@@ -1,5 +1,7 @@
-// Edit the copy here. No redemption rules read this document.
+// Increment the version with copy changes. Each acceptance saves the complete text shown.
 export const rewardsTerms = {
+  version: "1.0",
+  agreement: "I agree to the Rewards Program Terms & Conditions.",
   sections: [
     {
       title: "Eligibility and participation",

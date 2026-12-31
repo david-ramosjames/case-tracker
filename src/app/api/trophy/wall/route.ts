@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { trophyViewer } from "@/lib/trophy/terms-access";
 import { loadTrophyWall } from "@/lib/trophy/load-wall";
 
 export const dynamic = "force-dynamic";
@@ -8,8 +8,8 @@ const headers = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: Request) {
   try {
-    const sessionUser = await getSessionUser();
-    if (!sessionUser) return NextResponse.json({ error: "Sign in to continue." }, { status: 401, headers });
+    const sessionUser = await trophyViewer();
+    if (sessionUser instanceof NextResponse) return sessionUser;
     const url = new URL(request.url);
     const personId = url.searchParams.get("person");
     const wall = await loadTrophyWall({

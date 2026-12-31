@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { trophyViewer } from "@/lib/trophy/terms-access";
 import { trophyDb } from "@/lib/trophy/repository";
 import { newInvitations, seasonVisit, TOUR_KEY } from "@/lib/trophy/showcase";
 
@@ -11,8 +11,8 @@ const headers = { "Cache-Control": "private, no-store" };
 // independently. Older clients can still request just their seasonal visit.
 export async function POST(request: Request) {
   try {
-    const user = await getSessionUser();
-    if (!user) return NextResponse.json({ error: "Sign in to continue." }, { status: 401, headers });
+    const user = await trophyViewer();
+    if (user instanceof NextResponse) return user;
     const body = await request.json().catch(() => null);
     if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json" || body?.action !== "enter") {
       return NextResponse.json({ error: "Invalid visit." }, { status: 400, headers });

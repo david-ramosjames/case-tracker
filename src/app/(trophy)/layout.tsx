@@ -1,6 +1,10 @@
 import { Nunito } from "next/font/google";
 import { redirect } from "next/navigation";
 import { TrophyShell } from "@/components/trophy/trophy-shell";
+import { TermsEntry } from "@/components/trophy/terms-entry";
+import { hasAcceptedTerms } from "@/lib/trophy/terms-access";
+import { termsRevision } from "@/lib/trophy/terms-acceptance";
+import { austinSeason } from "@/lib/trophy/showcase";
 import { ensureProvisionedSessionUser } from "@/lib/auth/session";
 
 const trophyFont = Nunito({
@@ -19,9 +23,12 @@ export default async function TrophyLayout({ children }: { children: React.React
     redirect("/login?next=/trophy");
   }
 
+  const accepted = await hasAcceptedTerms(sessionUser.id).catch(() => null);
   return (
     <div className={trophyFont.className}>
-      <TrophyShell sessionUser={sessionUser}>{children}</TrophyShell>
+      {accepted ? <TrophyShell sessionUser={sessionUser}>{children}</TrophyShell> :
+        <TermsEntry email={sessionUser.email} season={austinSeason(new Date())}
+          revision={accepted === null ? null : termsRevision(sessionUser.id)} />}
     </div>
   );
 }

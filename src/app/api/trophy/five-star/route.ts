@@ -1,6 +1,6 @@
 import { recognitionLocked, refreshRecognition } from "@/lib/trophy/publish";
 import { NextResponse } from "next/server";
-import { requireSessionUser } from "@/lib/auth/session";
+import { trophyViewer } from "@/lib/trophy/terms-access";
 import { cleanCaseNumber } from "@/lib/csv/parse";
 import { getCases } from "@/lib/supabase/services";
 import { canManageTrophyAwards } from "@/lib/trophy/access";
@@ -13,7 +13,8 @@ import { chicagoTodayYmd, weekStartMondayCt } from "@/lib/performance/weeks";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
-  const sessionUser = await requireSessionUser();
+  const sessionUser = await trophyViewer();
+  if (sessionUser instanceof NextResponse) return sessionUser;
   if (!canManageTrophyAwards(sessionUser.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -69,7 +70,8 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const sessionUser = await requireSessionUser();
+  const sessionUser = await trophyViewer();
+  if (sessionUser instanceof NextResponse) return sessionUser;
   if (!canManageTrophyAwards(sessionUser.role)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }

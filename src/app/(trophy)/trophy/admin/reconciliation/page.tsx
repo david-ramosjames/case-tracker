@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { ArrowLeft, History, ReceiptText } from "lucide-react";
 import { requireSessionUser } from "@/lib/auth/session";
 import { canViewSubmissionHistory } from "@/lib/trophy/access";
+import { hasAcceptedTerms } from "@/lib/trophy/terms-access";
 import { CATALOG, CATEGORIES } from "@/lib/trophy/catalog";
 import { periodLabel } from "@/lib/trophy/achievements";
 import { fmt } from "@/lib/trophy/bank";
@@ -21,7 +22,8 @@ const pageSize = 30;
 async function markReviewed(input: FormData) {
   "use server";
   const user = await requireSessionUser();
-  if (!canViewSubmissionHistory(user.role) || process.env.VERCEL_ENV !== "production") redirect("/trophy");
+  if (!canViewSubmissionHistory(user.role) || process.env.VERCEL_ENV !== "production" ||
+    !await hasAcceptedTerms(user.id)) redirect("/trophy");
   const note = String(input.get("note") ?? "").trim();
   if (!note || note.length > 500) redirect(path + "?error=note");
   const { error } = await trophyDb().from("trophy_redemption_reviews").update({

@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, History, PartyPopper, Pencil } from "lucide-react";
+import { CheckCircle2, FileCheck2, History, PartyPopper, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useRoom } from "./trophy-shell";
 import { FIRST_REPORTING_WEEK, ROLE_LABEL } from "@/lib/trophy/catalog";
@@ -170,6 +170,10 @@ export function TrophyAdminView({ weekStart, weekLabel, people, closingId, spotl
               className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-amber-200/50 px-3 py-2 text-sm font-bold text-amber-100 hover:bg-white/10">
               Reward corrections
               {!!reviewCount && <span className="rounded-full bg-amber-100 px-2 py-1 text-xs text-[#121e43]">{reviewCount} to review</span>}
+            </Link>}
+            {showHistory && <Link href={"/trophy/admin?agreements=1&week=" + weekStart} prefetch={false}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-amber-200/50 px-3 py-2 text-sm font-bold text-amber-100 hover:bg-white/10">
+              <FileCheck2 size={16} aria-hidden />Terms log
             </Link>}
             {showHistory && <Link href={historyUrl(weekStart)} prefetch={false}
               className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-amber-100 px-3 py-2 text-sm font-extrabold text-[#121e43] hover:bg-amber-200">

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { trophyViewer } from "@/lib/trophy/terms-access";
 import { eligibleClaim, parseClaimRequest } from "@/lib/trophy/claims";
 import { loadTrophyWall } from "@/lib/trophy/load-wall";
 import { trophyDb } from "@/lib/trophy/repository";
@@ -14,8 +14,8 @@ function reply(data: { keys: string[] } | { error: string }, status = 200) {
 // load during a migration or a temporary outage of the claim service.
 export async function POST(request: Request) {
   try {
-    const user = await getSessionUser();
-    if (!user) return reply({ error: "Sign in to continue." }, 401);
+    const user = await trophyViewer();
+    if (user instanceof NextResponse) return user;
     if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") {
       return reply({ error: "Expected JSON." }, 415);
     }

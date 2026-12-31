@@ -2,6 +2,7 @@ import { disbursementAssistantId, trophyPeopleFromUsers, trophyStaff } from "@/l
 import { redirect } from "next/navigation";
 import { TrophyAdminView } from "@/components/trophy/trophy-admin";
 import { SubmissionHistory } from "@/components/trophy/submission-history";
+import { TermsLog } from "@/components/trophy/terms-log";
 import { historyQuery } from "@/lib/trophy/submissions";
 import { requireSessionUser } from "@/lib/auth/session";
 import { formatWeekRangeLabel, shiftWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
@@ -29,7 +30,7 @@ export const dynamic = "force-dynamic";
 export default async function TrophyAdminPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ week?: string; history?: string; page?: string }>;
+  searchParams?: Promise<{ week?: string; history?: string; page?: string; agreements?: string }>;
 }) {
   const sessionUser = await requireSessionUser();
   if (!canManageTrophyAwards(sessionUser.role)) redirect("/trophy");
@@ -42,6 +43,10 @@ export default async function TrophyAdminPage({
   if (weekStart > current) redirect(`/trophy/admin?week=${shiftWeekStart(current, -1)}`);
 
   const showHistory = canViewSubmissionHistory(sessionUser.role);
+  if (params.agreements === "1") {
+    if (!showHistory) redirect("/trophy/admin");
+    return <TermsLog week={weekStart} page={params.page} />;
+  }
   if (params?.history) {
     if (!showHistory) redirect("/trophy/admin");
     const query = historyQuery(params.history, params.page);

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { trophyViewer } from "@/lib/trophy/terms-access";
 import { isAdminRole } from "@/lib/auth/access";
 import { weekStartMondayCt } from "@/lib/performance/weeks";
 import { storeAction, type Bank } from "@/lib/trophy/bank";
@@ -12,8 +12,8 @@ const reply = (body: Bank | { error: string } | { saved: true }, status = 200) =
 
 async function handle(request?: Request) {
   try {
-    const viewer = await getSessionUser();
-    if (!viewer) return reply({ error: "Sign in to see your points." }, 401);
+    const viewer = await trophyViewer();
+    if (viewer instanceof NextResponse) return viewer;
     const live = process.env.VERCEL_ENV === "production";
     const admin = live && isAdminRole(viewer.role);
     // Account ownership always comes from the authenticated viewer. Admin room

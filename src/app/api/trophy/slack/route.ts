@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { trophyViewer } from "@/lib/trophy/terms-access";
 import { canControlTrophySlack } from "@/lib/trophy/access";
 import { trophyDb } from "@/lib/trophy/repository";
 import { checkTrophyChannel } from "@/lib/trophy/slack-delivery";
 
 export async function PATCH(request: Request) {
-  const user = await getSessionUser();
+  const user = await trophyViewer();
+  if (user instanceof NextResponse) return user;
   const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
-  if (!user || !canControlTrophySlack(user) || process.env.VERCEL_ENV !== "production") {
+  if (!canControlTrophySlack(user) || process.env.VERCEL_ENV !== "production") {
     return fail("Forbidden", 403);
   }
   if (!request.headers.get("content-type")?.startsWith("application/json")) return fail("JSON required.", 415);
