@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { canManageTrophyAwards, canViewSubmissionHistory } from "./access";
 import { uniqueContact } from "./staff";
-import { historyQuery, historyUrl, submissionStatus, submissionTime, type Submission } from "./submissions";
+import { historyQuery, historyUrl, olderHistoryQuery, submissionStatus, submissionTime, type Submission } from "./submissions";
 
 it("restricts cross-week submission history to admins while keeping manager entry access", () => {
   for (const role of ["admin", "super_admin"] as const) assert.equal(canViewSubmissionHistory(role), true);
@@ -25,6 +25,20 @@ it("keeps week selection when paging the history and bounds invalid inputs", () 
   assert.deepEqual(historyQuery("bad", "-1"), historyQuery());
   assert.deepEqual(historyQuery("all", "9999999999999"), historyQuery());
   assert.equal(historyUrl("2026-12-21", "spotlight", 3), "/trophy/admin?week=2026-12-21&history=spotlight&page=3");
+});
+
+it("loads older entries across all weeks without moving the start of the list as new awards arrive", () => {
+  const through = "2026-12-28T23:58:27.123456+00:00";
+  const params = new URLSearchParams({ history: "review", page: "2", through, week: "2026-12-07" });
+  assert.deepEqual(olderHistoryQuery(params), { ...historyQuery("review", "2"), through });
+  params.delete("history");
+  params.set("page", "3");
+  assert.deepEqual(olderHistoryQuery(params), { ...historyQuery("all", "3"), through });
+  for (const page of ["1", "0", "-2", "garbage"]) {
+    assert.equal(olderHistoryQuery(new URLSearchParams({ page, through })), null);
+  }
+  assert.equal(olderHistoryQuery(new URLSearchParams({ page: "2" })), null);
+  assert.equal(olderHistoryQuery(new URLSearchParams({ page: "2", through: "invalid" })), null);
 });
 
 it("shows the Central submission day and distinguishes a live award from an open week", () => {

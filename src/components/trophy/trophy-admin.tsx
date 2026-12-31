@@ -4,7 +4,7 @@ import { CheckCircle2, FileCheck2, History, PartyPopper, Pencil } from "lucide-r
 import Link from "next/link";
 import { useRoom } from "./trophy-shell";
 import { FIRST_REPORTING_WEEK, ROLE_LABEL } from "@/lib/trophy/catalog";
-import { historyUrl, submissionTime } from "@/lib/trophy/submissions";
+import { submissionTime } from "@/lib/trophy/submissions";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { chicagoTodayYmd, formatWeekRangeLabel, shiftWeekStart, weekStartMondayCt } from "@/lib/performance/weeks";
@@ -103,8 +103,8 @@ function SpotlightEntry({ weekStart, weekLabel, people, closingId, spotlight, bu
   );
 }
 
-export function TrophyAdminView({ weekStart, weekLabel, people, closingId, spotlight, fiveStars, operations, slack, showHistory, reviewCount }: {
-  showHistory: boolean;
+export function TrophyAdminView({ weekStart, weekLabel, people, closingId, spotlight, fiveStars, operations, slack, submissionLog, reviewCount }: {
+  submissionLog: React.ReactNode;
   reviewCount?: number;
   closingId?: string;
   slack?: React.ReactNode;
@@ -166,30 +166,34 @@ export function TrophyAdminView({ weekStart, weekLabel, people, closingId, spotl
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-extrabold">Admin Awards</h1>
           <div className="flex flex-wrap items-center gap-2">
-            {showHistory && <Link href="/trophy/admin/reconciliation" prefetch={false}
+            {submissionLog && <Link href="/trophy/admin/reconciliation" prefetch={false}
               className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-amber-200/50 px-3 py-2 text-sm font-bold text-amber-100 hover:bg-white/10">
               Reward corrections
               {!!reviewCount && <span className="rounded-full bg-amber-100 px-2 py-1 text-xs text-[#121e43]">{reviewCount} to review</span>}
             </Link>}
-            {showHistory && <Link href={"/trophy/admin?agreements=1&week=" + weekStart} prefetch={false}
+            {submissionLog && <Link href={"/trophy/admin?agreements=1&week=" + weekStart} prefetch={false}
               className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-amber-200/50 px-3 py-2 text-sm font-bold text-amber-100 hover:bg-white/10">
               <FileCheck2 size={16} aria-hidden />Terms log
             </Link>}
-            {showHistory && <Link href={historyUrl(weekStart)} prefetch={false}
+            {submissionLog && <a href="#submission-history"
               className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-amber-100 px-3 py-2 text-sm font-extrabold text-[#121e43] hover:bg-amber-200">
               <History size={17} aria-hidden />Submission history
-            </Link>}
+            </a>}
             {previewReveals && <button type="button" onClick={previewReveals}
               className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-amber-200/50 px-3 py-2 text-sm font-bold text-amber-100 hover:bg-white/10">
               <PartyPopper size={16} aria-hidden />Preview reveals
             </button>}
           </div>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-4 text-sm font-bold">
-          <button className="disabled:opacity-40" disabled={weekStart <= FIRST_REPORTING_WEEK}
+        <div className="mt-3 flex items-center justify-between gap-2 text-sm font-bold sm:justify-start sm:gap-4">
+          <button className="whitespace-nowrap disabled:opacity-40" disabled={weekStart <= FIRST_REPORTING_WEEK}
             onClick={() => changeWeek(shiftWeekStart(weekStart, -1))}>← Older</button>
-          <span>{weekLabel}</span>
-          <button className="disabled:opacity-40" disabled={weekStart >= current} onClick={() => changeWeek(shiftWeekStart(weekStart, 1))}>Newer →</button>
+          <span className="text-center">
+            <span className="block text-amber-100 sm:inline">Award week<span className="hidden sm:inline"> · </span></span>
+            {weekLabel}
+          </span>
+          <button className="whitespace-nowrap disabled:opacity-40" disabled={weekStart >= current}
+            onClick={() => changeWeek(shiftWeekStart(weekStart, 1))}>Newer →</button>
         </div>
       </header>
       {slack}
@@ -276,6 +280,7 @@ export function TrophyAdminView({ weekStart, weekLabel, people, closingId, spotl
           </div>
         ))}
       </section>
+      {submissionLog}
       {operations}
     </div>
   );

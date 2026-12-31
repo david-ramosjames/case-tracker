@@ -47,15 +47,12 @@ export default async function TrophyAdminPage({
     if (!showHistory) redirect("/trophy/admin");
     return <TermsLog week={weekStart} page={params.page} />;
   }
-  if (params?.history) {
-    if (!showHistory) redirect("/trophy/admin");
-    const query = historyQuery(params.history, params.page);
-    const result = await submissionHistory(query).catch(() => null);
-    return <SubmissionHistory week={weekStart} query={query} result={result} />;
-  }
+  if (params.history && !showHistory) redirect("/trophy/admin");
 
+  // The selected week is for editing awards. The log always spans all weeks.
+  const query = historyQuery(params.history, params.page);
   const controls = canControlTrophySlack(sessionUser) && process.env.VERCEL_ENV === "production";
-  const [staff, spotlight, fiveStars, frame, slack, reviews] = await Promise.all([
+  const [staff, spotlight, fiveStars, frame, slack, reviews, history] = await Promise.all([
     trophyStaff(),
     getSpotlightForWeek(weekStart).catch(() => undefined),
     listFiveStarReviewsSince(weekStart, weekStart).catch(() => []),
@@ -63,6 +60,7 @@ export default async function TrophyAdminPage({
     controls ? readSlackSettings().catch(() => null) : null,
     showHistory ? trophyDb().from("trophy_redemption_reviews").select("id", { head: true, count: "exact" })
       .is("reviewed_at", null) : null,
+    showHistory ? submissionHistory(query).catch(() => null) : null,
   ]);
 
   const clock = trophyClock();
@@ -78,7 +76,7 @@ export default async function TrophyAdminPage({
   return (
     <TrophyAdminView
       key={weekStart}
-      showHistory={showHistory}
+      submissionLog={showHistory && <SubmissionHistory week={weekStart} query={query} result={history} />}
       reviewCount={reviews?.count ?? undefined}
       slack={controls && <TrophySlackSetting initial={slack} />}
       weekStart={weekStart}

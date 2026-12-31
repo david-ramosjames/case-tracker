@@ -25,6 +25,15 @@ export function historyUrl(week: string, filter: SubmissionFilter = "all", page 
   return "/trophy/admin?week=" + week + "&history=" + filter + (page > 1 ? "&page=" + page : "");
 }
 
+// Pin scrolling to the first row of this visit. Keep the database's timestamp
+// precision so a new submission can't shift the next page by one entry.
+export function olderHistoryQuery(params: URLSearchParams) {
+  const query = historyQuery(params.get("history") ?? undefined, params.get("page") ?? undefined);
+  const through = params.get("through");
+  if (query.number < 2 || !through || through.length > 40 || !Number.isFinite(Date.parse(through))) return null;
+  return { ...query, through };
+}
+
 export function submissionTime(value: string) {
   return new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Chicago", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",

@@ -1,5 +1,9 @@
+"use client";
+
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight, Clock3, History } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useRef, useState } from "react";
+import { ArrowUpRight, History } from "lucide-react";
 import { formatWeekRangeLabel } from "@/lib/performance/weeks";
 import {
   HISTORY_PAGE_SIZE, historyUrl, submissionStatus, submissionTime,
@@ -8,8 +12,8 @@ import {
 import { Figurine } from "./sticker";
 import "./submission-history.css";
 
-const filters: [SubmissionFilter, string][] = [
-  ["all", "All entries"], ["spotlight", "Spotlights"], ["review", "Five-star reviews"],
+const filters: [SubmissionFilter, string, string][] = [
+  ["all", "All entries", "All"], ["spotlight", "Spotlights", "Spotlights"], ["review", "Five-star reviews", "Reviews"],
 ];
 
 const action = { imported: "Saved", submitted: "Submitted", updated: "Updated", removed: "Removed" };
@@ -25,7 +29,7 @@ function Entry({ row }: { row: Submission }) {
       <div className="tr-submissions-award">
         <span className="tr-submissions-icon"><Figurine index={review ? "reviews" : "spotlight"} /></span>
         <div>
-          <h2>{review ? "Five-star review" : "Bud Light Spotlight"}</h2>
+          <h3>{review ? "Five-star review" : "Bud Light Spotlight"}</h3>
           <p>{row.recipients.join(", ") || "Credit not recorded"}</p>
           {review && <small>Case {row.case_number}{reviewDate && " · Reviewed " + reviewDate}</small>}
         </div>
@@ -52,48 +56,85 @@ function Entry({ row }: { row: Submission }) {
   );
 }
 
+type HistoryPage = { entries: Submission[]; total: number };
+
+function HistoryList({ first, total, filter }: { first: Submission[]; total: number; filter: SubmissionFilter }) {
+  const [older, setOlder] = useState<Submission[]>([]);
+  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  const pending = useRef(false);
+  const entries = first.concat(older);
+  const more = entries.length < total;
+
+  async function loadOlder() {
+    if (pending.current || !more) return;
+    pending.current = true;
+    setState("loading");
+    try {
+      const params = new URLSearchParams({
+        history: filter, page: String(1 + entries.length / HISTORY_PAGE_SIZE), through: first[0].occurred_at,
+      });
+      const response = await fetch("/api/trophy/submissions?" + params, { cache: "no-store" });
+      if (!response.ok) throw new Error();
+      const batch: HistoryPage = await response.json();
+      if (!batch.entries.length) throw new Error();
+      setOlder(rows => rows.concat(batch.entries));
+      setState("idle");
+    } catch {
+      setState("error");
+    } finally {
+      pending.current = false;
+    }
+  }
+
+  return (
+    <div className="tr-submissions-scroll" role="region" aria-label="Submissions across all weeks" tabIndex={0}
+      onScroll={({ currentTarget: list }) => {
+        if (state === "idle" && list.scrollHeight - list.scrollTop - list.clientHeight < 180) void loadOlder();
+      }}>
+      <div className="tr-submissions-head" aria-hidden="true">
+        <span>Award and staff</span><span>Submission</span><span>Award week</span><span>Status</span>
+      </div>
+      <ol>{entries.map(row => <Entry key={row.id} row={row} />)}</ol>
+      {more && <div className="tr-submissions-more" aria-live="polite">
+        {state === "error" && <span>Couldn’t load older entries.</span>}
+        <button type="button" disabled={state === "loading"} onClick={loadOlder}>
+          {state === "error" ? "Try again" : state === "loading" ? "Loading…" : "Load older entries"}
+        </button>
+      </div>}
+    </div>
+  );
+}
+
 export function SubmissionHistory({ week, query, result }: {
   week: string;
   query: ReturnType<typeof historyQuery>;
-  result: { entries: Submission[]; total: number } | null;
+  result: HistoryPage | null;
 }) {
   const { filter, number, from } = query;
-  const totalPages = Math.ceil((result?.total ?? 0) / HISTORY_PAGE_SIZE);
+  const router = useRouter();
   return (
-    <article className="tr-submissions">
-      <header>
-        <Link href={"/trophy/admin?week=" + week} prefetch={false}><ArrowLeft size={16} aria-hidden />Admin Awards</Link>
-        <div className="tr-submissions-title">
-          <h1><History size={26} aria-hidden />Submission history</h1>
-          <span><Clock3 size={15} aria-hidden />Central time</span>
+    <section className="tr-submissions tr-submissions-inline" id="submission-history" aria-labelledby="submission-title" tabIndex={-1}>
+      <div className="tr-submissions-tools">
+        <div>
+          <h2 id="submission-title"><History size={19} aria-hidden />Submission history
+            {result && <span>{result.total} {result.total === 1 ? "entry" : "entries"}</span>}
+          </h2>
+          <p>All weeks · Newest first · Central time</p>
         </div>
-        <p>All weeks, newest first. Select an award week to open its entries.</p>
-      </header>
-      <section aria-label="Manual award submissions">
-        <div className="tr-submissions-tools">
-          <nav aria-label="Filter submission history">
-            {filters.map(([key, label]) => <Link key={key} href={historyUrl(week, key)} prefetch={false}
-              aria-current={key === filter ? "page" : undefined}>{label}</Link>)}
-          </nav>
-          {result && <span>{result.total} {result.total === 1 ? "entry" : "entries"}</span>}
-        </div>
-        {!result ? <p className="tr-submissions-empty" role="alert">Submission history couldn’t load. <a href={historyUrl(week, filter, number)}>Try again</a></p>
-          : !result.entries.length ? <p className="tr-submissions-empty">{number > 1
-            ? <>No more entries. <Link href={historyUrl(week, filter)}>Return to the latest</Link></>
-            : "No submissions to show yet."}</p>
-          : <>
-            <div className="tr-submissions-head" aria-hidden="true"><span>Award and staff</span><span>Submission</span><span>Award week</span><span>Status</span></div>
-            <ol>{result.entries.map(row => <Entry key={row.id} row={row} />)}</ol>
-            {totalPages > 1 && <footer>
-              <span>{from + 1}–{from + result.entries.length} of {result.total}</span>
-              <div>
-                {number > 1 && <Link prefetch={false} href={historyUrl(week, filter, number - 1)}><ChevronLeft size={16} aria-hidden />Newer</Link>}
-                {number < totalPages && <Link prefetch={false} href={historyUrl(week, filter, number + 1)}>Older<ChevronRight size={16} aria-hidden /></Link>}
-              </div>
-            </footer>}
-          </>}
-      </section>
-      <p className="tr-submissions-note">A five-star review counts toward weekly progress as soon as it’s recorded. Streaks and points update when the week closes.</p>
-    </article>
+        <nav aria-label="Filter submission history">
+          {filters.map(([key, label, short]) => <Link key={key} href={historyUrl(week, key) + "#submission-history"}
+            prefetch={false} scroll={false} aria-label={label} aria-current={key === filter ? "true" : undefined}>
+            <span>{label}</span><span>{short}</span>
+          </Link>)}
+        </nav>
+      </div>
+      {number > 1 && <Link className="tr-submissions-latest" prefetch={false}
+        href={historyUrl(week, filter) + "#submission-history"}>Return to latest entries</Link>}
+      {!result ? <p className="tr-submissions-empty" role="alert">Submission history couldn’t load.{" "}
+        <button type="button" onClick={() => router.refresh()}>Try again</button></p>
+        : !result.entries.length ? <p className="tr-submissions-empty">{number > 1
+          ? "No more entries." : "No submissions to show yet."}</p>
+        : <HistoryList key={filter + "-" + result.entries[0].id} filter={filter} first={result.entries} total={result.total - from} />}
+    </section>
   );
 }

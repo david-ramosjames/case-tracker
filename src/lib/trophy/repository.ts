@@ -12,10 +12,11 @@ export function trophyDb() {
 }
 
 // The admin route checks the viewer's role before calling this service-only view.
-export async function submissionHistory({ filter, from, to }: ReturnType<typeof historyQuery>) {
+export async function submissionHistory({ filter, from, to, through }: ReturnType<typeof historyQuery> & { through?: string }) {
   let query = trophyDb().from("trophy_submission_history")
     .select("id,kind,action,occurred_at,week_start,reviewed_on,case_number,submitted_by,recipients,status", { count: "exact" });
   if (filter !== "all") query = query.eq("kind", filter);
+  if (through) query = query.lte("occurred_at", through);
   const { data, count, error } = await query.order("occurred_at", { ascending: false })
     .order("id", { ascending: false }).range(from, to);
   if (error || !data || count == null) throw error ?? new Error("Submission history unavailable");
