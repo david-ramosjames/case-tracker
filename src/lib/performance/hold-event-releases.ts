@@ -85,7 +85,7 @@ async function loadEventsByIds(ids: string[]): Promise<DocketFlowScheduledEvent[
   const { data, error } = await admin
     .from("case_events")
     .select(
-      "id, case_id, title, date, deadline_end_date, start_date_time, end_date_time, category, event_kind, schedule_kind, included, completed, calendar_origin, created_at, updated_at",
+      "id, case_id, title, date, deadline_end_date, start_date_time, end_date_time, category, event_kind, schedule_kind, included, completed, calendar_origin, created_at, updated_at, extra_internal_contact_ids",
     )
     .in("id", ids);
   if (error) return [];

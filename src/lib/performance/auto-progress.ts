@@ -15,6 +15,7 @@ import {
 import { classifyStageSuggestionTiming } from "@/lib/stage-suggestion-timing";
 import { normalizeDiscoveryText } from "@/lib/performance/discovery-text";
 import { demandNotesText, demandPartyKey, demandSignalCoveredByDone } from "@/lib/performance/demand-credit";
+import { coveringAttorneyForLitEvent } from "@/lib/performance/lit-event-credit";
 import { type CaseRecord, type DocketFlowScheduledEvent, type StageSuggestion } from "@/lib/types";
 
 import { currentSignals, workDay } from "./live-work";
@@ -671,6 +672,17 @@ export function buildAutoProgress(input: {
   dismissedDocketEventIds?: Set<string> | null;
   /** Edit day for events changed from HOLD to a non-HOLD status. */
   holdReleaseDayByEventId?: Record<string, string> | null;
+  /**
+   * Docket events that already have attendance credit for any attorney.
+   * A covering attorney's completion must hide the confirm on the assigned attorney's board.
+   */
+  creditedAttendanceDocketIds?: Set<string> | null;
+  /** Cases still assigned to an attorney who has left the firm. */
+  coveringRecords?: CaseRecord[];
+  departedAttorneyIds?: Set<string>;
+  departedInitials?: Set<string>;
+  currentAttorneyIdsByInitials?: Map<string, string>;
+  currentAttorneyIds?: Set<string>;
 }): { candidates: AutoProgressCandidate[]; autoCompletes: AutoCompleteAction[] } {
   const signalSince = asYmdPrefix(input.signalSince) || input.weekStart;
   const open = openPlannedItems(input.deliverables).filter(d => !isExcludedDiscoveryCredit(d));
@@ -739,6 +751,7 @@ export function buildAutoProgress(input: {
       )
       .map((d) => d.docketEventId as string),
   );
+  for (const id of input.creditedAttendanceDocketIds ?? []) attendanceDoneDocketIds.add(id);
   // Cancelled rows with a docket id mean the calendar signal was dismissed.
   const dismissedDocketIds = new Set(
     input.deliverables
@@ -756,6 +769,26 @@ export function buildAutoProgress(input: {
       ? r.shared.attorneyId === input.personId
       : r.shared.paralegalId === input.personId,
   );
+
+  function litCreditAttorneyId(record: CaseRecord, event: DocketFlowScheduledEvent) {
+    if (
+      input.role !== "attorney" ||
+      !input.departedAttorneyIds ||
+      !input.departedInitials ||
+      !input.currentAttorneyIdsByInitials ||
+      !input.currentAttorneyIds
+    ) {
+      return record.shared.attorneyId;
+    }
+    return coveringAttorneyForLitEvent({
+      assignedAttorneyId: record.shared.attorneyId,
+      departedAttorneyIds: input.departedAttorneyIds,
+      departedInitials: input.departedInitials,
+      currentAttorneyIdsByInitials: input.currentAttorneyIdsByInitials,
+      currentAttorneyIds: input.currentAttorneyIds,
+      event,
+    });
+  }
 
   for (const record of assigned) {
     const events = input.eventsByCaseId[record.shared.id] ?? [];
@@ -824,6 +857,8 @@ export function buildAutoProgress(input: {
           inSignalWindow(litEventDay(e), input.weekStart, signalSince),
         );
         if (!event) continue;
+        const creditAttorneyId = litCreditAttorneyId(record, event);
+        if (creditAttorneyId !== input.personId) continue;
         const eventDay = litEventDay(event);
         const type = classifyLitDeliverableType(event.title, event.eventKind);
         const matched = matchDeliverable({
@@ -850,7 +885,7 @@ export function buildAutoProgress(input: {
           deliverableId: matched?.id ?? null,
           docketEventId: event.id,
           stageSuggestionId: null,
-          attorneyUserId: record.shared.attorneyId,
+          attorneyUserId: creditAttorneyId,
           assigneeUserId: record.shared.paralegalId,
           reason: matched
             ? "DocketFlow event matches a planned lit item — confirm it occurred."
@@ -1524,6 +1559,55 @@ export function buildAutoProgress(input: {
             record.shared.id,
             closedDay ? `Case closed / Disengaged on ${closedDay}` : "Case stage is Disengaged",
           ),
+        });
+      }
+    }
+  }
+
+  if (input.role === "attorney") {
+    for (const record of input.coveringRecords ?? []) {
+      if (record.shared.attorneyId === input.personId) continue;
+      const events = input.eventsByCaseId[record.shared.id] ?? [];
+      const attorneyLitEvents = events.filter(
+        (e) =>
+          isLitigationCalendarEvent(e) &&
+          e.included &&
+          e.calendarOrigin !== "google_ics_mirror" &&
+          !titleLooksLikeHold(e.title),
+      );
+      for (const group of groupLitEventsPerEvent(attorneyLitEvents)) {
+        if (group.some((e) => attendanceDoneDocketIds.has(e.id) || dismissedDocketIds.has(e.id))) {
+          continue;
+        }
+        const event = group.find((e) => inSignalWindow(litEventDay(e), input.weekStart, signalSince));
+        if (!event) continue;
+        const creditAttorneyId = litCreditAttorneyId(record, event);
+        if (creditAttorneyId !== input.personId) continue;
+        const eventDay = litEventDay(event);
+        const type = classifyLitDeliverableType(event.title, event.eventKind);
+        candidates.push({
+          id: `lit-completed:${event.id}`,
+          kind: "lit_completed",
+          deliverableType: type,
+          caseId: record.shared.id,
+          caseNumber: record.shared.caseNumber,
+          clientName: record.shared.clientName,
+          label: event.title || "Litigation event",
+          signalDate: eventDay,
+          eventDate: eventDay || null,
+          requiresVerification: true,
+          timing: "completed",
+          deliverableId: null,
+          docketEventId: event.id,
+          stageSuggestionId: null,
+          attorneyUserId: creditAttorneyId,
+          assigneeUserId: record.shared.paralegalId,
+          reason: "DocketFlow lit event on a case whose assigned attorney has left — confirm to count.",
+          ...evidenceFromDocket({
+            caseId: record.shared.id,
+            event,
+            createdOrEventDay: eventDay,
+          }),
         });
       }
     }

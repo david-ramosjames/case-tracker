@@ -510,6 +510,61 @@ describe("auto-progress", () => {
     assert.equal(lit?.requiresVerification, true);
   });
 
+  it("hides attorney attendance confirm after another attorney already received the credit", () => {
+    const event: DocketFlowScheduledEvent = {
+      id: "ev-covered",
+      caseId: "c1",
+      title: "D's Huerta's Deposition - TW",
+      date: "2026-12-29",
+      deadlineEndDate: null,
+      startDateTime: null,
+      endDateTime: null,
+      category: "Litigation",
+      eventKind: "deposition",
+      scheduleKind: "meeting",
+      included: true,
+      completed: false,
+      calendarOrigin: "docketflow",
+      createdAt: "2026-10-23T15:00:00.000Z",
+    };
+    const record = {
+      shared: { id: "c1", caseNumber: "1570", clientName: "Mara Hernandez", attorneyId: "travis", paralegalId: "para" },
+      tracker: {
+        caseStage: "Lit",
+        result: { settlementDate: null, disburseDate: null },
+        disbursements: [],
+        closedAt: null,
+        detectedStageSignals: [],
+      },
+    } as unknown as CaseRecord;
+
+    const open = buildAutoProgress({
+      role: "attorney",
+      personId: "travis",
+      weekStart: "2026-12-28",
+      records: [record],
+      deliverables: [],
+      commitments: [],
+      eventsByCaseId: { c1: [event] },
+    });
+    assert.ok(open.candidates.some((c) => c.docketEventId === "ev-covered"));
+
+    const credited = buildAutoProgress({
+      role: "attorney",
+      personId: "travis",
+      weekStart: "2026-12-28",
+      records: [record],
+      deliverables: [],
+      commitments: [],
+      eventsByCaseId: { c1: [event] },
+      creditedAttendanceDocketIds: new Set(["ev-covered"]),
+    });
+    assert.equal(
+      credited.candidates.some((c) => c.docketEventId === "ev-covered" && c.kind === "lit_completed"),
+      false,
+    );
+  });
+
   it("skips HOLD calendar events from attorney lit confirmation signals", () => {
     const event: DocketFlowScheduledEvent = {
       id: "ev-hold",
@@ -1822,5 +1877,89 @@ describe("live case work", () => {
     const sent = { ...base, excerpt: "Petition filed", metadata: meta };
     assert.deepEqual(run([draft, sent]).candidates.map(c => c.stageSuggestionId), ["live"]);
     assert.equal(run([{ ...sent, dismissedAt: base.detectedAt }]).candidates.length, 0);
+  });
+});
+
+describe("covering attorney lit progress", () => {
+  const credit = {
+    departedAttorneyIds: new Set(["travis"]),
+    departedInitials: new Set(["TW"]),
+    currentAttorneyIdsByInitials: new Map([
+      ["EH", "erin"],
+      ["RT", "ryan"],
+    ]),
+    currentAttorneyIds: new Set(["erin", "ryan"]),
+  };
+  const travisCase = {
+    shared: {
+      id: "c1318",
+      caseNumber: "1318",
+      clientName: "Client",
+      attorneyId: "travis",
+      paralegalId: "para",
+    },
+    tracker: {
+      caseStage: "Lit",
+      result: { settlementDate: "2026-12-29", disburseDate: null },
+      disbursements: [],
+      closedAt: null,
+      detectedStageSignals: [],
+    },
+  } as unknown as CaseRecord;
+  const ehEvent: DocketFlowScheduledEvent = {
+    id: "ev-eh",
+    caseId: "c1318",
+    title: "Plaintiff's Deposition Via Zoom - EH",
+    date: "2026-12-29",
+    deadlineEndDate: null,
+    startDateTime: null,
+    endDateTime: null,
+    category: "Litigation",
+    eventKind: "deposition",
+    scheduleKind: "meeting",
+    included: true,
+    completed: false,
+    calendarOrigin: "docketflow",
+    createdAt: "2026-12-20T12:00:00.000Z",
+    extraInternalContactIds: ["erin", "ryan"],
+  };
+  const twEvent: DocketFlowScheduledEvent = {
+    ...ehEvent,
+    id: "ev-tw",
+    title: "D's Huerta's Deposition - TW",
+    extraInternalContactIds: ["ryan"],
+  };
+
+  it("offers a covering EH depo on the covering attorney's own weekly progress", () => {
+    const erin = buildAutoProgress({
+      role: "attorney",
+      personId: "erin",
+      weekStart: "2026-12-28",
+      records: [],
+      coveringRecords: [travisCase],
+      deliverables: [],
+      commitments: [],
+      eventsByCaseId: { c1318: [ehEvent, twEvent] },
+      ...credit,
+    });
+    const travis = buildAutoProgress({
+      role: "attorney",
+      personId: "travis",
+      weekStart: "2026-12-28",
+      records: [travisCase],
+      coveringRecords: [travisCase],
+      deliverables: [],
+      commitments: [],
+      eventsByCaseId: { c1318: [ehEvent, twEvent] },
+      ...credit,
+    });
+    const coveringConfirm = erin.candidates.find((c) => c.docketEventId === "ev-eh");
+    assert.ok(coveringConfirm);
+    assert.equal(coveringConfirm?.attorneyUserId, "erin");
+    assert.equal(erin.candidates.some((c) => c.docketEventId === "ev-tw"), false);
+    assert.equal(erin.candidates.some((c) => c.kind === "settlement"), false);
+    assert.equal(travis.candidates.some((c) => c.docketEventId === "ev-eh"), false);
+    assert.equal(travis.candidates.some((c) => c.docketEventId === "ev-tw"), true);
+    assert.equal(travis.candidates.some((c) => c.kind === "settlement"), true);
   });
 });

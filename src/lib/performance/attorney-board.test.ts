@@ -6,7 +6,8 @@ import {
   isNotCompletedBoardDismiss,
 } from "./attorney-board";
 import { type PerformanceDeliverable } from "@/lib/performance/types";
-import { type CaseRecord, type DocketFlowScheduledEvent } from "@/lib/types";
+import { litCreditContext } from "@/lib/performance/lit-event-credit";
+import { type AppUser, type CaseRecord, type DocketFlowScheduledEvent } from "@/lib/types";
 
 function record(partial: {
   id: string;
@@ -659,5 +660,117 @@ describe("buildAttorneyBoardBuckets", () => {
     assert.equal(row!.updatedAt, "2026-12-07T16:24:49.295Z");
     // Pinned after open/done rows.
     assert.equal(buckets.committed[buckets.committed.length - 1]?.id, "docket:39ef70df");
+  });
+
+  it("hides a calendar depo from the assigned attorney after credit moved to the covering attorney", () => {
+    const weekStart = "2026-12-28";
+    const personId = "travis";
+    const buckets = buildAttorneyBoardBuckets({
+      weekStart,
+      lastWeekStart: "2026-12-21",
+      currentWeekStart: weekStart,
+      personId,
+      deliverables: [],
+      commitments: [],
+      records: [record({ id: "c1570", caseNumber: "1570", attorneyId: personId })],
+      eventsByCaseId: {
+        c1570: [
+          event({
+            id: "ev-huerta",
+            date: "2026-12-29",
+            title: "D's Huerta's Deposition - TW",
+            caseId: "c1570",
+          }),
+        ],
+      },
+      creditedAttendanceDocketIds: new Set(["ev-huerta"]),
+    });
+    assert.equal(buckets.committed.some((row) => row.docketEventId === "ev-huerta"), false);
+  });
+
+  it("puts a DocketFlow EH depo from a departed attorney's case on the covering attorney's board", () => {
+    const weekStart = "2026-12-28";
+    const users: AppUser[] = [
+      {
+        id: "erin",
+        name: "Erin",
+        email: "erin@example.test",
+        role: "attorney",
+        roles: ["attorney"],
+        avatarInitials: "E",
+        active: true,
+        listed: true,
+      },
+      {
+        id: "ryan",
+        name: "Ryan Toomey",
+        email: "ryan@example.test",
+        role: "attorney",
+        roles: ["attorney"],
+        avatarInitials: "RT",
+        active: true,
+        listed: true,
+      },
+      {
+        id: "travis",
+        name: "Travis Witherspoon",
+        email: "travis@example.test",
+        role: "attorney",
+        roles: ["attorney"],
+        avatarInitials: "TW",
+        active: false,
+        listed: false,
+      },
+    ];
+    const credit = litCreditContext(users);
+    const travisCase = record({
+      id: "c1318",
+      caseNumber: "1318",
+      attorneyId: "travis",
+      settlementDate: "2026-12-29",
+    });
+    const eventsByCaseId = {
+      c1318: [
+        event({
+          id: "ev-eh",
+          date: "2026-12-29",
+          title: "Plaintiff's Deposition Via Zoom - EH",
+          caseId: "c1318",
+          extraInternalContactIds: ["erin", "ryan"],
+        }),
+        event({
+          id: "ev-tw",
+          date: "2026-12-29",
+          title: "D's Huerta's Deposition - TW",
+          caseId: "c1318",
+        }),
+      ],
+    };
+    const shared = {
+      weekStart,
+      lastWeekStart: "2026-12-21",
+      currentWeekStart: weekStart,
+      deliverables: [],
+      commitments: [],
+      eventsByCaseId,
+      coveringRecords: [travisCase],
+      ...credit,
+    };
+    const erin = buildAttorneyBoardBuckets({
+      ...shared,
+      personId: "erin",
+      records: [],
+    });
+    const travis = buildAttorneyBoardBuckets({
+      ...shared,
+      personId: "travis",
+      records: [travisCase],
+    });
+    assert.equal(erin.committed.some((row) => row.docketEventId === "ev-eh" && row.attorneyUserId === "erin"), true);
+    assert.equal(erin.committed.some((row) => row.docketEventId === "ev-tw"), false);
+    assert.equal(erin.committed.some((row) => row.deliverableType === "settlement"), false);
+    assert.equal(travis.committed.some((row) => row.docketEventId === "ev-eh"), false);
+    assert.equal(travis.committed.some((row) => row.docketEventId === "ev-tw" && row.attorneyUserId === "travis"), true);
+    assert.equal(travis.committed.some((row) => row.deliverableType === "settlement"), true);
   });
 });

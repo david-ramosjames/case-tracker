@@ -3,6 +3,7 @@ import { requireSessionUser } from "@/lib/auth/session";
 import { AttorneyView } from "@/components/performance/attorney-view";
 import { PERSON_SWITCHER_ALL } from "@/lib/performance/person-switcher-all";
 import { canBrowsePerformancePeople } from "@/lib/performance/access";
+import { litCreditContext } from "@/lib/performance/lit-event-credit";
 import {
   attorneyBoardDateWindow,
   buildAttorneyBoardBuckets,
@@ -11,6 +12,7 @@ import {
 import {
   listCommitmentsSince,
   listDeliverablesForPerson,
+  listDoneLitAttendanceDocketEventIds,
 } from "@/lib/performance/deliverables";
 import { listProgressDismissalsForPerson } from "@/lib/performance/progress-dismissals";
 import { historicActualsByWeekForPerson } from "@/lib/performance/person-historic-actuals";
@@ -37,7 +39,11 @@ export default async function PerformanceAttorneysPage({
 }) {
   const sessionUser = await requireSessionUser();
   const params = searchParams ? await searchParams : {};
-  const { records, users } = await loadViewerCaseBundle();
+  const { records, allRecords, users } = await loadViewerCaseBundle();
+  const litCredit = litCreditContext(users);
+  const departedCaseRecords = allRecords.filter((record) =>
+    litCredit.departedAttorneyIds.has(record.shared.attorneyId),
+  );
   const contact = findContactForSession(users, sessionUser);
   // Page chrome / scorecard stay on the current week. The Committed table browses
   // prior weeks in the client without a full navigation.
@@ -70,7 +76,8 @@ export default async function PerformanceAttorneysPage({
     const all = await buildAllStaffBoard({
       role: "attorney",
       people: attorneys,
-      records,
+      records: allRecords,
+      users,
       weekStart,
       lastWeekStart,
       currentWeekStart,
@@ -139,7 +146,7 @@ export default async function PerformanceAttorneysPage({
   const [historyMetrics, events, progressDismissals] = await Promise.all([
     listWeekPairMetricsForPairs(historyPairs.map((p) => p.id)).catch(() => []),
     listDocketFlowCaseEventsForCases({
-      caseIds: attorneyRecords.map((r) => r.shared.id),
+      caseIds: [...new Set([...attorneyRecords, ...departedCaseRecords].map((r) => r.shared.id))],
       dateFrom: window.dateFrom,
       dateTo: window.dateTo,
     }).catch(() => []),
@@ -185,6 +192,9 @@ export default async function PerformanceAttorneysPage({
     list.push(event);
     eventsByCaseId[event.caseId] = list;
   }
+  const creditedAttendanceDocketIds = await listDoneLitAttendanceDocketEventIds(
+    events.map((event) => event.id),
+  ).catch(() => new Set<string>());
 
   let boardBuckets: AttorneyBoardBuckets | null = null;
   if (selectedAttorney) {
@@ -200,6 +210,9 @@ export default async function PerformanceAttorneysPage({
         currentWeekStart,
         dismissedDocketEventIds: progressDismissals.docketEventIds,
         dismissedAtByDocketId: progressDismissals.docketDismissedAt,
+        creditedAttendanceDocketIds,
+        coveringRecords: departedCaseRecords,
+        ...litCredit,
       });
     } catch {
       // Keep the board up even if calendar/settlement board assembly fails.

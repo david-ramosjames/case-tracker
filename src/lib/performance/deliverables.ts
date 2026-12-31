@@ -7,6 +7,7 @@ import {
   type PerformanceDeliverable,
   type PerformanceDeliverableEvent,
 } from "@/lib/performance/types";
+import { LIT_ATTENDANCE_TYPES } from "@/lib/performance/lit-event-credit";
 import { resolveCompletionIso, weekStartMondayCt } from "@/lib/performance/weeks";
 
 type UnknownRow = Record<string, unknown>;
@@ -905,4 +906,60 @@ export async function getDeliverableById(id: string) {
   const { data, error } = await client.from("performance_deliverables").select("*").eq("id", id).maybeSingle();
   if (error) throw error;
   return data ? rowToDeliverable(data as UnknownRow) : null;
+}
+
+/** Done attendance credit already recorded for a DocketFlow event, whoever received it. */
+export async function findDoneLitAttendanceForDocketEvent(docketEventId: string) {
+  const client = await createPerformanceClient();
+  const { data, error } = await client
+    .from("performance_deliverables")
+    .select("*")
+    .eq("docket_event_id", docketEventId)
+    .eq("workflow_status", "done")
+    .in("deliverable_type", LIT_ATTENDANCE_TYPES)
+    .order("completed_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? rowToDeliverable(data as UnknownRow) : null;
+}
+
+/** Docket events that already have attendance credit, so another attorney's board does not offer them again. */
+export async function listDoneLitAttendanceDocketEventIds(docketEventIds: string[]) {
+  const ids = [...new Set(docketEventIds.filter(Boolean))];
+  const credited = new Set<string>();
+  if (ids.length === 0) return credited;
+  const client = await createPerformanceClient();
+  const chunkSize = 100;
+  for (let i = 0; i < ids.length; i += chunkSize) {
+    const chunk = ids.slice(i, i + chunkSize);
+    const { data, error } = await client
+      .from("performance_deliverables")
+      .select("docket_event_id")
+      .eq("workflow_status", "done")
+      .in("deliverable_type", LIT_ATTENDANCE_TYPES)
+      .in("docket_event_id", chunk);
+    if (error) throw error;
+    for (const row of data ?? []) {
+      const id = asString((row as UnknownRow).docket_event_id);
+      if (id) credited.add(id);
+    }
+  }
+  return credited;
+}
+
+/** Point an open attendance row at the attorney who will receive credit when it is completed. */
+export async function setDeliverableAttorneyUserId(deliverableId: string, attorneyUserId: string | null) {
+  const client = await createPerformanceClient();
+  const { data, error } = await client
+    .from("performance_deliverables")
+    .update({
+      attorney_user_id: attorneyUserId,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", deliverableId)
+    .select("*")
+    .single();
+  if (error) throw error;
+  return rowToDeliverable(data as UnknownRow);
 }

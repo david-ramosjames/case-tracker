@@ -1,17 +1,21 @@
 import { NextResponse } from "next/server";
 import { unauthorizedResponse, requireApiSession } from "@/lib/auth/api";
 import { findContactForSession } from "@/lib/auth/access";
+import { hasContactRole } from "@/lib/contacts/roles";
 import { canViewPerformance } from "@/lib/performance/access";
+import { isLitAttendanceType, litEventCreditAttorneyId } from "@/lib/performance/lit-event-credit";
 import {
   completeDeliverable,
   createDeliverable,
+  findDoneLitAttendanceForDocketEvent,
   listAllOpenDeliverables,
+  setDeliverableAttorneyUserId,
   stampDeliverableCreatedAt,
 } from "@/lib/performance/deliverables";
 import { asDateText } from "@/lib/performance/weeks";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createPerformanceClient } from "@/lib/performance/db";
-import { getUsers } from "@/lib/supabase/services";
+import { getCaseById, getUsers } from "@/lib/supabase/services";
 import { errorMessage } from "@/lib/utils";
 
 /**
@@ -51,6 +55,46 @@ export async function POST(request: Request) {
     const contact = findContactForSession(users, sessionUser);
     const type = body.deliverableType ?? "hearing";
 
+    const alreadyDone = await findDoneLitAttendanceForDocketEvent(body.docketEventId);
+    if (alreadyDone && body.outcome === "completed") {
+      return NextResponse.json({ deliverable: alreadyDone, outcome: body.outcome });
+    }
+
+    const record = await getCaseById(body.caseId);
+    const admin = createSupabaseAdminClient();
+    let event: { title: string; extraInternalContactIds: string[] } | null = body.eventTitle
+      ? { title: body.eventTitle, extraInternalContactIds: [] }
+      : null;
+    let eventCreatedAt: string | null = null;
+    if (admin) {
+      const { data } = await admin
+        .from("case_events")
+        .select("title, extra_internal_contact_ids, created_at")
+        .eq("id", body.docketEventId)
+        .maybeSingle();
+      if (data) {
+        event = {
+          title: String(data.title ?? body.eventTitle ?? ""),
+          extraInternalContactIds: Array.isArray(data.extra_internal_contact_ids)
+            ? data.extra_internal_contact_ids.map(String)
+            : [],
+        };
+        eventCreatedAt = asDateText(data.created_at) || null;
+      }
+    }
+    const creditAttorneyId =
+      litEventCreditAttorneyId({
+        assignedAttorneyId: record?.shared.attorneyId ?? body.attorneyUserId,
+        users,
+        event,
+      }) ?? body.attorneyUserId ?? contact?.id ?? null;
+    if (creditAttorneyId) {
+      const credited = users.find((user) => user.id === creditAttorneyId);
+      if (!credited || !hasContactRole(credited, "attorney")) {
+        return NextResponse.json({ error: "Litigation credit must go to an attorney." }, { status: 400 });
+      }
+    }
+
     const open = await listAllOpenDeliverables();
     let deliverable = open.find(
       (d) => d.docketEventId === body.docketEventId || d.identityKey === `docket:${body.docketEventId}`,
@@ -69,7 +113,7 @@ export async function POST(request: Request) {
           documentLabel: body.eventTitle ?? undefined,
           litPersonName: body.litPersonName,
           hearingType: body.hearingType,
-          attorneyUserId: body.attorneyUserId ?? contact?.id,
+          attorneyUserId: creditAttorneyId,
           assigneeUserId: body.assigneeUserId,
           identifiedBy: contact?.id,
         },
@@ -77,17 +121,17 @@ export async function POST(request: Request) {
       );
     }
 
-    if (createdFromDocket && deliverable) {
-      const admin = createSupabaseAdminClient();
-      if (admin) {
-        const { data: eventRow } = await admin
-          .from("case_events")
-          .select("created_at")
-          .eq("id", body.docketEventId)
-          .maybeSingle();
-        const createdAt = asDateText(eventRow?.created_at);
-        if (createdAt) await stampDeliverableCreatedAt(deliverable.id, createdAt);
-      }
+    if (
+      deliverable &&
+      isLitAttendanceType(deliverable.deliverableType) &&
+      creditAttorneyId &&
+      deliverable.attorneyUserId !== creditAttorneyId
+    ) {
+      deliverable = await setDeliverableAttorneyUserId(deliverable.id, creditAttorneyId);
+    }
+
+    if (createdFromDocket && deliverable && eventCreatedAt) {
+      await stampDeliverableCreatedAt(deliverable.id, eventCreatedAt);
     }
 
     if (body.outcome === "completed") {

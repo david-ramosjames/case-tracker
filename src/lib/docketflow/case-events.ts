@@ -17,6 +17,7 @@ type CaseEventRow = {
   calendar_origin?: string | null;
   created_at?: string | Date | null;
   updated_at?: string | Date | null;
+  extra_internal_contact_ids?: string[] | null;
 };
 
 function todayYmd(date = new Date()): string {
@@ -55,6 +56,9 @@ function rowToScheduledEvent(row: CaseEventRow): DocketFlowScheduledEvent {
     calendarOrigin: row.calendar_origin === "google_ics_mirror" ? "google_ics_mirror" : "docketflow",
     createdAt: asDateText(row.created_at) || null,
     updatedAt: asDateText(row.updated_at) || null,
+    extraInternalContactIds: Array.isArray(row.extra_internal_contact_ids)
+      ? row.extra_internal_contact_ids.filter(Boolean)
+      : [],
   };
 }
 

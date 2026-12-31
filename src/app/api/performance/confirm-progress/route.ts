@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { unauthorizedResponse, requireApiSession } from "@/lib/auth/api";
 import { findContactForSession } from "@/lib/auth/access";
+import { hasContactRole } from "@/lib/contacts/roles";
 import { canViewPerformance } from "@/lib/performance/access";
 import { classifyLitDeliverableType } from "@/lib/performance/auto-progress";
+import { isLitAttendanceType, litEventCreditAttorneyId } from "@/lib/performance/lit-event-credit";
 import {
   shouldUpdateCaseStageOnProgressConfirm,
   stagePatchForProgressConfirm,
@@ -19,7 +21,9 @@ import { demandPartyKey } from "@/lib/performance/demand-credit";
 import {
   completeDeliverable,
   createDeliverable,
+  findDoneLitAttendanceForDocketEvent,
   listAllOpenDeliverables,
+  setDeliverableAttorneyUserId,
   stampDeliverableCreatedAt,
 } from "@/lib/performance/deliverables";
 import { currentSignals, workDay } from "@/lib/performance/live-work";
@@ -87,6 +91,53 @@ export async function POST(request: Request) {
 
     const users = await getUsers();
     const contact = findContactForSession(users, sessionUser);
+    const litAttendance = isLitAttendanceType(body.deliverableType);
+
+    if (litAttendance && body.docketEventId) {
+      const alreadyDone = await findDoneLitAttendanceForDocketEvent(body.docketEventId);
+      if (alreadyDone) {
+        return NextResponse.json({ deliverable: alreadyDone, caseStageUpdated: null });
+      }
+    }
+
+    let creditAttorneyId = body.attorneyUserId ?? contact?.id ?? null;
+    if (litAttendance) {
+      const record = await getCaseById(body.caseId);
+      let event: { title: string; extraInternalContactIds: string[] } | null = body.eventTitle
+        ? { title: body.eventTitle, extraInternalContactIds: [] }
+        : null;
+      if (body.docketEventId) {
+        const admin = createSupabaseAdminClient();
+        if (admin) {
+          const { data } = await admin
+            .from("case_events")
+            .select("title, extra_internal_contact_ids")
+            .eq("id", body.docketEventId)
+            .maybeSingle();
+          if (data) {
+            event = {
+              title: String(data.title ?? body.eventTitle ?? ""),
+              extraInternalContactIds: Array.isArray(data.extra_internal_contact_ids)
+                ? data.extra_internal_contact_ids.map(String)
+                : [],
+            };
+          }
+        }
+      }
+      creditAttorneyId =
+        litEventCreditAttorneyId({
+          assignedAttorneyId: record?.shared.attorneyId ?? body.attorneyUserId,
+          users,
+          event,
+        }) ?? creditAttorneyId;
+      if (creditAttorneyId) {
+        const credited = users.find((user) => user.id === creditAttorneyId);
+        if (!credited || !hasContactRole(credited, "attorney")) {
+          return NextResponse.json({ error: "Litigation credit must go to an attorney." }, { status: 400 });
+        }
+      }
+    }
+
     const open = await listAllOpenDeliverables();
 
     if (body.stageSuggestionId && body.deliverableId && !open.some(d =>
@@ -142,7 +193,7 @@ export async function POST(request: Request) {
             deliverableType: type,
             docketEventId: body.docketEventId ?? undefined,
             documentLabel: body.eventTitle ?? undefined,
-            attorneyUserId: body.attorneyUserId ?? contact?.id,
+            attorneyUserId: creditAttorneyId,
             assigneeUserId: body.assigneeUserId,
             identifiedBy: contact?.id,
             notes: (body.deliverableType === "demand_sent" ? demandSignalText : body.notes) ?? undefined,
@@ -152,6 +203,16 @@ export async function POST(request: Request) {
           contact?.id,
         );
         createdFromDocket = Boolean(body.docketEventId);
+      }
+
+      if (
+        litAttendance &&
+        deliverable &&
+        isLitAttendanceType(deliverable.deliverableType) &&
+        creditAttorneyId &&
+        deliverable.attorneyUserId !== creditAttorneyId
+      ) {
+        deliverable = await setDeliverableAttorneyUserId(deliverable.id, creditAttorneyId);
       }
 
       if (createdFromDocket && body.docketEventId && deliverable) {

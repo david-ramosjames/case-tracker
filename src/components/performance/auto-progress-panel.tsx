@@ -170,7 +170,12 @@ function canDeleteDocketLitEvent(candidate: AutoProgressCandidate) {
   }
 }
 
-export function AutoProgressPanel({ role, personId, weekStart, onApplied }: Props) {
+export function AutoProgressPanel({
+  role,
+  personId,
+  weekStart,
+  onApplied,
+}: Props) {
   const [work, setWork] = useState<WorkEvidence[]>([]);
   const [workUnavailable, setWorkUnavailable] = useState(false);
   const requestId = useRef(0);

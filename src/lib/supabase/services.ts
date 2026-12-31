@@ -111,6 +111,7 @@ type ContactRow = {
   roles?: string[] | null;
   slack_user_id?: string | null;
   slack_display_name?: string | null;
+  listed?: boolean | null;
 };
 
 type DatabaseValue = string | number | boolean | string[] | Record<string, unknown> | null;
@@ -129,7 +130,7 @@ import {
 
 const DOCKETFLOW_CASE_COLUMNS =
   "id,case_number,client_name,name,status,case_type,date_of_incident,preferred_language,secondary_language,uses_eve,assigned_contact_ids,created_at,updated_at";
-const CONTACT_COLUMNS = "id,name,email,role,roles,slack_user_id,slack_display_name";
+const CONTACT_COLUMNS = "id,name,email,role,roles,slack_user_id,slack_display_name,listed";
 
 const DEFAULT_SETTINGS: CaseTrackerSettings = {
   staleReviewThresholdDays: 30,
@@ -429,7 +430,7 @@ export async function deleteTrackerCase(
   };
 }
 
-const CONTACT_USER_SELECT = "id,name,email,role,roles,slack_user_id,slack_display_name";
+const CONTACT_USER_SELECT = "id,name,email,role,roles,slack_user_id,slack_display_name,listed";
 
 function isListedStaffContact(row: ContactRow) {
   return (
@@ -500,7 +501,7 @@ export async function getTrackerEntryByCaseId(caseId: string): Promise<TrackerEn
 }
 
 const CASE_EVENT_COLUMNS =
-  "id, case_id, title, date, deadline_end_date, start_date_time, end_date_time, category, event_kind, schedule_kind, included, completed, calendar_origin, created_at, updated_at";
+  "id, case_id, title, date, deadline_end_date, start_date_time, end_date_time, category, event_kind, schedule_kind, included, completed, calendar_origin, created_at, updated_at, extra_internal_contact_ids";
 
 /** Next upcoming DocketFlow calendar rows for a linked case (`case_events`). */
 export async function getNextScheduledDocketFlowEvents(
@@ -4239,7 +4240,8 @@ function contactToUser(row: ContactRow): AppUser {
     role,
     roles: roles.length ? roles : [role],
     avatarInitials: initials(row.name ?? "Unknown"),
-    active: true,
+    active: row.listed !== false,
+    listed: row.listed !== false,
     slackUserId: row.slack_user_id ?? null,
     slackDisplayName: row.slack_display_name ?? null,
   };

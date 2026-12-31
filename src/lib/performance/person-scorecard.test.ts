@@ -587,3 +587,40 @@ function closingCase(partial: {
     },
   } as CaseRecord;
 }
+
+describe("covering attorney lit credit", () => {
+  it("counts a covered deposition for the attorney who completed it and leaves the settlement with the assigned attorney", () => {
+    const weekStart = "2026-12-28";
+    const coveredDepo = deliverable({
+      id: "covered-depo",
+      deliverableType: "deposition",
+      assigneeUserId: "para",
+      attorneyUserId: "erin",
+      workflowStatus: "done",
+      completedAt: "2026-12-29T18:00:00Z",
+    });
+    const settlement = deliverable({
+      id: "case-settlement",
+      deliverableType: "settlement",
+      assigneeUserId: "para",
+      attorneyUserId: "travis",
+      workflowStatus: "done",
+      completedAt: "2026-12-29T18:00:00Z",
+    });
+    const shared = {
+      role: "attorney" as const,
+      weekStart,
+      lastWeekStart: "2026-12-21",
+      deliverables: [coveredDepo, settlement],
+      commitments: [],
+      targets: [],
+      trendWeeks: 1,
+    };
+    const erin = buildPersonScorecardBundle({ ...shared, personId: "erin" });
+    const travis = buildPersonScorecardBundle({ ...shared, personId: "travis" });
+    assert.equal(erin.thisWeekExpected.rows.find((row) => row.key === "lit_completed_combined")?.done, 1);
+    assert.equal(erin.thisWeekExpected.rows.find((row) => row.key === "settlement")?.done ?? 0, 0);
+    assert.equal(travis.thisWeekExpected.rows.find((row) => row.key === "lit_completed_combined")?.done ?? 0, 0);
+    assert.equal(travis.thisWeekExpected.rows.find((row) => row.key === "settlement")?.done, 1);
+  });
+});

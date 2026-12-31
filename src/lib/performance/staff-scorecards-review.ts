@@ -5,7 +5,10 @@ import {
   paralegalFinishedDocketCreatedWindow,
   type AttorneyBoardBuckets,
 } from "@/lib/performance/attorney-board";
-import { listDeliverablesForPerson } from "@/lib/performance/deliverables";
+import {
+  listDeliverablesForPerson,
+  listDoneLitAttendanceDocketEventIds,
+} from "@/lib/performance/deliverables";
 import { historicActualsByWeekForPerson } from "@/lib/performance/person-historic-actuals";
 import {
   aggregatePersonScorecardBundles,
@@ -22,6 +25,7 @@ import {
   type PerformanceWeekPair,
   type PerformanceWeekPairMetric,
 } from "@/lib/performance/week-pair-types";
+import { litCreditContext } from "@/lib/performance/lit-event-credit";
 import { listDocketFlowCaseEventsForCases } from "@/lib/supabase/services";
 import { type AppUser, type CaseRecord } from "@/lib/types";
 
@@ -50,6 +54,8 @@ export async function buildAllStaffBoard(input: {
   role: "paralegal" | "attorney";
   people: AppUser[];
   records: CaseRecord[];
+  /** Full staff list, including attorneys who have left, so covering credit can be resolved. */
+  users?: AppUser[];
   weekStart: string;
   lastWeekStart: string;
   currentWeekStart: string;
@@ -60,6 +66,10 @@ export async function buildAllStaffBoard(input: {
   historyMetrics: PerformanceWeekPairMetric[];
 }): Promise<AllStaffBoard> {
   const asAttorney = input.role === "attorney";
+  const litCredit = litCreditContext(input.users ?? input.people);
+  const departedCaseRecords = asAttorney
+    ? input.records.filter((record) => litCredit.departedAttorneyIds.has(record.shared.attorneyId))
+    : [];
   const personIds = new Set(input.people.map((p) => p.id));
   const recordsByPerson = new Map<string, CaseRecord[]>();
   for (const record of input.records) {
@@ -79,7 +89,12 @@ export async function buildAllStaffBoard(input: {
     listDocketFlowCaseEventsForCases(
       asAttorney
         ? {
-            caseIds: allRecords.map((r) => r.shared.id),
+            caseIds: [
+              ...new Set([
+                ...allRecords.map((r) => r.shared.id),
+                ...departedCaseRecords.map((r) => r.shared.id),
+              ]),
+            ],
             dateFrom: (window as ReturnType<typeof attorneyBoardDateWindow>).dateFrom,
             dateTo: (window as ReturnType<typeof attorneyBoardDateWindow>).dateTo,
           }
@@ -115,6 +130,9 @@ export async function buildAllStaffBoard(input: {
     list.push(event);
     eventsByCaseId[event.caseId] = list;
   }
+  const creditedAttendanceDocketIds = asAttorney
+    ? await listDoneLitAttendanceDocketEventIds(events.map((event) => event.id)).catch(() => new Set<string>())
+    : new Set<string>();
 
   const bundles: PersonScorecardBundle[] = [];
   const mergedBuckets: AttorneyBoardBuckets = { finished: [], committed: [], backlog: [] };
@@ -138,6 +156,9 @@ export async function buildAllStaffBoard(input: {
             currentWeekStart: input.currentWeekStart,
             dismissedDocketEventIds: dismissals.docketEventIds,
             dismissedAtByDocketId: dismissals.docketDismissedAt,
+            creditedAttendanceDocketIds,
+            coveringRecords: departedCaseRecords,
+            ...litCredit,
           })
         : buildParalegalBoardBuckets({
             weekStart: input.weekStart,

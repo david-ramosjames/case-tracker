@@ -94,6 +94,8 @@ export type AppUser = {
   roles?: UserRole[];
   avatarInitials: string;
   active: boolean;
+  /** contacts.listed. False means the person has left and is not taking new work. */
+  listed?: boolean;
   /** Slack user id (U…) when linked on contacts. */
   slackUserId?: string | null;
   /** Handle used in Slack topics (@Ryan). */
@@ -511,6 +513,8 @@ export type DocketFlowScheduledEvent = {
   createdAt: string | null;
   /** When the calendar row was last edited in DocketFlow (ISO). */
   updatedAt?: string | null;
+  /** Other firm contacts invited on the DocketFlow event, including a covering attorney. */
+  extraInternalContactIds?: string[];
 };
 
 export type DataQualityFlag = {

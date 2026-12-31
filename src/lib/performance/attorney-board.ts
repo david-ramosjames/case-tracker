@@ -22,6 +22,7 @@ import {
   weekEndFromStart,
 } from "@/lib/performance/weeks";
 import { coerceDisbursementPlan } from "@/lib/results-workflow-ui";
+import { coveringAttorneyForLitEvent } from "@/lib/performance/lit-event-credit";
 import { type CaseRecord, type DocketFlowScheduledEvent } from "@/lib/types";
 
 const LIT_COMPLETED_TYPES: PerformanceDeliverableType[] = [
@@ -195,6 +196,8 @@ function fromDocketEvent(input: {
   asScheduledCredit?: boolean;
   /** When set, row is a pinned “not completed” dismiss stub. */
   notCompletedDismiss?: { dismissedAt?: string | null; reason?: string | null };
+  /** Covering attorney on a departed attorney's case. Defaults to the assigned attorney. */
+  attorneyUserId?: string | null;
 }): PerformanceDeliverable {
   const day = eventDay(input.event);
   const created =
@@ -212,7 +215,7 @@ function fromDocketEvent(input: {
     caseNumber: input.record.shared.caseNumber,
     clientName: input.record.shared.clientName,
     deliverableType: type,
-    attorneyUserId: input.record.shared.attorneyId,
+    attorneyUserId: input.attorneyUserId ?? input.record.shared.attorneyId,
     assigneeUserId: input.record.shared.paralegalId,
     workflowStatus: input.notCompletedDismiss ? "cancelled" : input.workflowStatus,
     plannedDate: day || null,
@@ -370,6 +373,14 @@ export function buildAttorneyBoardBuckets(input: {
   dismissedDocketEventIds?: Set<string> | null;
   /** Earliest dismiss timestamp (ISO) per DocketFlow event — drives Monday-noon committed scoring. */
   dismissedAtByDocketId?: Map<string, string> | null;
+  /** Attendance already credited to any attorney, including a covering attorney. */
+  creditedAttendanceDocketIds?: Set<string> | null;
+  /** Cases still assigned to an attorney who has left the firm. */
+  coveringRecords?: CaseRecord[];
+  departedAttorneyIds?: Set<string>;
+  departedInitials?: Set<string>;
+  currentAttorneyIdsByInitials?: Map<string, string>;
+  currentAttorneyIds?: Set<string>;
 }): AttorneyBoardBuckets {
   const weekPlus1 = shiftWeekStart(input.weekStart, 1);
   const weekPlus2 = shiftWeekStart(input.weekStart, 2);
@@ -391,6 +402,7 @@ export function buildAttorneyBoardBuckets(input: {
       )
       .map((d) => d.docketEventId as string),
   );
+  for (const id of input.creditedAttendanceDocketIds ?? []) doneAttendanceDocketIds.add(id);
   const releasedHoldIds = releasedHoldDocketEventIds(
     input.deliverables,
     Object.values(input.eventsByCaseId).flat(),
@@ -499,84 +511,7 @@ export function buildAttorneyBoardBuckets(input: {
       }
     }
 
-    // Attendance events only — ignore DF deadlines/notices/motions around a trial.
-    const attendanceEvents = (input.eventsByCaseId[record.shared.id] ?? []).filter(
-      (e) =>
-        isLitigationAttendanceEvent(e) && e.included && e.calendarOrigin !== "google_ics_mirror",
-    );
-    // One board item per event (multi-day trials / alternate HOLD dates collapse to one).
-    const seenGroupBuckets = new Set<number>();
-    const eventGroups = groupLitEventsPerEvent(attendanceEvents);
-    for (const [groupIndex, group] of eventGroups.entries()) {
-      // Already verified/completed — skip the whole event.
-      if (group.some((e) => doneAttendanceDocketIds.has(e.id))) {
-        continue;
-      }
-      // Dismissed / not completed: keep a pinned stub on this week’s committed list.
-      const dismissedEvent = group.find((e) => dismissedDocketIds.has(e.id));
-      if (dismissedEvent) {
-        if (seenGroupBuckets.has(groupIndex)) continue;
-        const day = eventDay(dismissedEvent);
-        if (day && isDateInWeek(day, input.weekStart)) {
-          const alreadyPinned = input.deliverables.some(
-            (d) =>
-              d.docketEventId === dismissedEvent.id &&
-              isNotCompletedBoardDismiss(d) &&
-              d.attorneyUserId === input.personId,
-          );
-          if (!alreadyPinned) {
-            committed.push(
-              fromDocketEvent({
-                event: dismissedEvent,
-                record,
-                workflowStatus: "cancelled",
-                completedAt: null,
-                notCompletedDismiss: {
-                  dismissedAt: dismissedAtByDocketId.get(dismissedEvent.id) ?? null,
-                  reason: NOT_COMPLETED_DISMISS_REASON,
-                },
-              }),
-            );
-          }
-          seenGroupBuckets.add(groupIndex);
-        }
-        continue;
-      }
-      for (const event of group) {
-        if (seenGroupBuckets.has(groupIndex)) break;
-        const day = eventDay(event);
-        if (!day) continue;
-
-        const isHold = titleLooksLikeHold(event.title);
-        const upcomingWindow =
-          !historic &&
-          (isDateInWeek(day, input.weekStart) ||
-            isDateInWeek(day, weekPlus1) ||
-            isDateInWeek(day, weekPlus2));
-        // HOLD calendar placeholders are upcoming work only — never ask to confirm them.
-        if (isHold) {
-          if (upcomingWindow) {
-            backlog.push(
-              fromDocketEvent({ event, record, workflowStatus: "backlog", completedAt: null }),
-            );
-            seenGroupBuckets.add(groupIndex);
-          }
-          continue;
-        }
-
-        if (isDateInWeek(day, input.weekStart)) {
-          committed.push(
-            fromDocketEvent({ event, record, workflowStatus: "committed", completedAt: null }),
-          );
-          seenGroupBuckets.add(groupIndex);
-        } else if (!historic && (isDateInWeek(day, weekPlus1) || isDateInWeek(day, weekPlus2))) {
-          backlog.push(
-            fromDocketEvent({ event, record, workflowStatus: "backlog", completedAt: null }),
-          );
-          seenGroupBuckets.add(groupIndex);
-        }
-      }
-    }
+    appendAttendanceEvents(record);
 
     // Results Plan is live case state — only place on the current-week board.
     if (!historic) {
@@ -604,6 +539,132 @@ export function buildAttorneyBoardBuckets(input: {
               }),
             );
           }
+        }
+      }
+    }
+  }
+
+  for (const record of input.coveringRecords ?? []) {
+    if (record.shared.attorneyId === input.personId) continue;
+    appendAttendanceEvents(record);
+  }
+
+  function creditAttorneyFor(record: CaseRecord, event: DocketFlowScheduledEvent) {
+    if (
+      !input.departedAttorneyIds ||
+      !input.departedInitials ||
+      !input.currentAttorneyIdsByInitials ||
+      !input.currentAttorneyIds
+    ) {
+      return record.shared.attorneyId;
+    }
+    return coveringAttorneyForLitEvent({
+      assignedAttorneyId: record.shared.attorneyId,
+      departedAttorneyIds: input.departedAttorneyIds,
+      departedInitials: input.departedInitials,
+      currentAttorneyIdsByInitials: input.currentAttorneyIdsByInitials,
+      currentAttorneyIds: input.currentAttorneyIds,
+      event,
+    });
+  }
+
+  function appendAttendanceEvents(record: CaseRecord) {
+    // Attendance events only — ignore DF deadlines/notices/motions around a trial.
+    const attendanceEvents = (input.eventsByCaseId[record.shared.id] ?? []).filter(
+      (e) =>
+        isLitigationAttendanceEvent(e) && e.included && e.calendarOrigin !== "google_ics_mirror",
+    );
+    // One board item per event (multi-day trials / alternate HOLD dates collapse to one).
+    const seenGroupBuckets = new Set<number>();
+    const eventGroups = groupLitEventsPerEvent(attendanceEvents);
+    for (const [groupIndex, group] of eventGroups.entries()) {
+      const creditAttorneyId = creditAttorneyFor(record, group[0]!);
+      if (creditAttorneyId !== input.personId) continue;
+      // Already verified/completed — skip the whole event.
+      if (group.some((e) => doneAttendanceDocketIds.has(e.id))) {
+        continue;
+      }
+      // Dismissed / not completed: keep a pinned stub on this week’s committed list.
+      const dismissedEvent = group.find((e) => dismissedDocketIds.has(e.id));
+      if (dismissedEvent) {
+        if (seenGroupBuckets.has(groupIndex)) continue;
+        const day = eventDay(dismissedEvent);
+        if (day && isDateInWeek(day, input.weekStart)) {
+          const alreadyPinned = input.deliverables.some(
+            (d) =>
+              d.docketEventId === dismissedEvent.id &&
+              isNotCompletedBoardDismiss(d) &&
+              d.attorneyUserId === input.personId,
+          );
+          if (!alreadyPinned) {
+            committed.push(
+              fromDocketEvent({
+                event: dismissedEvent,
+                record,
+                workflowStatus: "cancelled",
+                completedAt: null,
+                attorneyUserId: creditAttorneyId,
+                notCompletedDismiss: {
+                  dismissedAt: dismissedAtByDocketId.get(dismissedEvent.id) ?? null,
+                  reason: NOT_COMPLETED_DISMISS_REASON,
+                },
+              }),
+            );
+          }
+          seenGroupBuckets.add(groupIndex);
+        }
+        continue;
+      }
+      for (const event of group) {
+        if (seenGroupBuckets.has(groupIndex)) break;
+        const day = eventDay(event);
+        if (!day) continue;
+
+        const isHold = titleLooksLikeHold(event.title);
+        const upcomingWindow =
+          !historic &&
+          (isDateInWeek(day, input.weekStart) ||
+            isDateInWeek(day, weekPlus1) ||
+            isDateInWeek(day, weekPlus2));
+        // HOLD calendar placeholders are upcoming work only — never ask to confirm them.
+        if (isHold) {
+          if (upcomingWindow) {
+            backlog.push(
+              fromDocketEvent({
+                event,
+                record,
+                workflowStatus: "backlog",
+                completedAt: null,
+                attorneyUserId: creditAttorneyId,
+              }),
+            );
+            seenGroupBuckets.add(groupIndex);
+          }
+          continue;
+        }
+
+        if (isDateInWeek(day, input.weekStart)) {
+          committed.push(
+            fromDocketEvent({
+              event,
+              record,
+              workflowStatus: "committed",
+              completedAt: null,
+              attorneyUserId: creditAttorneyId,
+            }),
+          );
+          seenGroupBuckets.add(groupIndex);
+        } else if (!historic && (isDateInWeek(day, weekPlus1) || isDateInWeek(day, weekPlus2))) {
+          backlog.push(
+            fromDocketEvent({
+              event,
+              record,
+              workflowStatus: "backlog",
+              completedAt: null,
+              attorneyUserId: creditAttorneyId,
+            }),
+          );
+          seenGroupBuckets.add(groupIndex);
         }
       }
     }

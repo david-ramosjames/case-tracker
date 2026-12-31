@@ -14,6 +14,7 @@ import {
   createDeliverable,
   listCommitmentsSince,
   listDeliverablesForPerson,
+  listDoneLitAttendanceDocketEventIds,
 } from "@/lib/performance/deliverables";
 import { listProgressDismissalsForPerson } from "@/lib/performance/progress-dismissals";
 import { asYmdPrefix, shiftWeekStart, weekEndFromStart, weekStartMondayCt } from "@/lib/performance/weeks";
@@ -21,6 +22,7 @@ import { asYmdPrefix, shiftWeekStart, weekEndFromStart, weekStartMondayCt } from
 /** Keep unconfirmed Weekly goal progress on the main board across recent weeks. */
 const PROGRESS_LOOKBACK_WEEKS = 8;
 import { loadViewerCaseBundle } from "@/lib/data/viewer-data";
+import { litCreditContext } from "@/lib/performance/lit-event-credit";
 import { listDocketFlowCaseEventsForCases, getUsers } from "@/lib/supabase/services";
 import { observeHoldEventReleases } from "@/lib/performance/hold-event-releases";
 import { type DocketFlowScheduledEvent } from "@/lib/types";
@@ -58,10 +60,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "personId is required." }, { status: 400 });
     }
 
-    const { records } = await loadViewerCaseBundle();
+    const { records, allRecords } = await loadViewerCaseBundle();
     const assigned = records.filter((r) =>
       role === "attorney" ? r.shared.attorneyId === personId : r.shared.paralegalId === personId,
     );
+    const litCredit = litCreditContext(users);
+    const coveringRecords =
+      role === "attorney"
+        ? allRecords.filter((record) => litCredit.departedAttorneyIds.has(record.shared.attorneyId))
+        : [];
 
     const [deliverables, commitments, progressDismissals] = await Promise.all([
       listDeliverablesForPerson({
@@ -79,7 +86,7 @@ export async function POST(request: Request) {
 
     const weekEnd = weekEndFromStart(weekStart);
     const nextWeekStart = shiftWeekStart(weekStart, 1);
-    const caseIds = assigned.map((r) => r.shared.id);
+    const caseIds = [...new Set([...assigned, ...coveringRecords].map((r) => r.shared.id))];
     const eventsByCaseId: Record<string, DocketFlowScheduledEvent[]> = {};
     for (const id of caseIds) eventsByCaseId[id] = [];
 
@@ -116,6 +123,11 @@ export async function POST(request: Request) {
       (eventsByCaseId[event.caseId] ??= []).push(event);
     }
 
+    const creditedAttendanceDocketIds =
+      role === "attorney"
+        ? await listDoneLitAttendanceDocketEventIds([...seen]).catch(() => new Set<string>())
+        : new Set<string>();
+
     const { candidates, autoCompletes } = buildAutoProgress({
       role,
       personId,
@@ -128,6 +140,9 @@ export async function POST(request: Request) {
       dismissedCandidateIds: progressDismissals.candidateIds,
       dismissedDocketEventIds: progressDismissals.docketEventIds,
       holdReleaseDayByEventId: holdReleases.releaseDayByEventId,
+      creditedAttendanceDocketIds,
+      coveringRecords,
+      ...litCredit,
     });
 
     const applied: Array<{ deliverableId: string; kind: string; caseNumber: string }> = [];
