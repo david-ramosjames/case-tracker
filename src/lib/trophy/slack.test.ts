@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { it } from "node:test";
 import { canControlTrophySlack } from "./access";
+import { evaluate, type Fact } from "./achievements";
 import { CATALOG } from "./catalog";
 import { trophyClock } from "./clock";
 import { trophyFixture } from "./fixtures";
-import { figure, hasStreakUpgrades, revealWin, STREAK_TIERS, streakTier, winKey } from "./showcase";
+import { figure, hasStreakUpgrades, isStreakRestart, pendingWins, revealWin, STREAK_TIERS, streakTier, winKey } from "./showcase";
 import { noticeDestination, noticeGroups, noticePoints, publicationNotices, trophyPost } from "./slack";
 import type { Progress } from "./snapshots";
 
@@ -32,9 +33,60 @@ it("uses the same confirmed win as Claim and skips historic imports, unconfirmed
     const item = (row.owner_key === "firm" ? firm : personal).find(s => winKey(s) === row.win_key)!;
     const win = revealWin(item)!;
     if (item.def.period === "week") assert.equal(win.start, clock.prior);
-    if (item.def.kind === "streak" && item.history.length > 1) assert.ok(win.milestone);
+    if (item.def.kind === "streak" && item.history.length > 1) assert.ok(win.milestone || isStreakRestart(item));
   }
   assert.deepEqual(publicationNotices(room, trophyClock(new Date("2027-03-09T18:00:00Z")), false), []);
+});
+
+const settlement = CATALOG.find(d => d.id === "attorney-run-settlement")!;
+const run = ["2026-11-16", "2026-11-23", "2026-11-30", "2026-12-07", "2026-12-14"]
+  .map(start => ({ start, value: 1 }));
+const missed = { start: "2026-12-21", value: 0 };
+const hit = { start: "2026-12-28", value: 1 };
+
+it("links a restarted streak to its own week, keeping the prior jewel and the regular milestone schedule", () => {
+  const item = evaluate(settlement, [...run, missed, { ...hit, open: true, live: true }]);
+  const key = "attorney-run-settlement/2026-12-28/0";
+  assert.equal(winKey(item), key);
+  assert.equal(streakTier(item, "best")?.name, "Sapphire");
+  assert.equal(streakTier(item, "reveal"), undefined);
+  const clock = trophyClock(new Date("2026-12-31T12:00:00-06:00"));
+  const notices = publicationNotices({ personal: new Map([[person.id, { person, personal: [item] }]]),
+    firm: { ...room.firm, firm: [] } }, clock, false);
+  assert.deepEqual(notices, [{ owner_key: person.id, win_key: key }]);
+  assert.equal(noticeDestination(notices[0], person.id), "/trophy?award=" + encodeURIComponent(key));
+  const payload = trophyPost(origin, [{ id: "restart", item, points: 100 }], { person, slackId: "U12345678" })!;
+  assert.match(payload.text, /Settlements · Streak restarted.*Dec 28.*\+100 points.*Claim your trophy/);
+  assert.match(JSON.stringify(payload.blocks), /Settlements · Streak restarted/);
+  assert.doesNotMatch(JSON.stringify(payload), /new trophy|Sapphire|sapphire|Streak started/);
+  const continued = [...run, missed, hit, { start: "2027-01-04", value: 1 }];
+  const next = evaluate(settlement, continued);
+  assert.equal(winKey(next), key);
+  assert.deepEqual(pendingWins([next], new Set([key])), []);
+  const upgraded = evaluate(settlement, [...continued, ...["2027-01-11", "2027-01-18", "2027-01-25"]
+    .map(start => ({ start, value: 1 }))]);
+  assert.equal(winKey(upgraded), "attorney-run-settlement/2027-01-25/5");
+  assert.ok(!isStreakRestart(upgraded));
+  assert.equal(streakTier(upgraded, "reveal")?.name, "Sapphire");
+});
+
+it("distinguishes first wins and confirmed restarts from pauses, gaps and open weeks", () => {
+  const first = evaluate(settlement, [missed, hit]);
+  assert.match(trophyPost(origin, [{ id: "first", item: first }], { person, slackId: "U12345678" })!.text, /Streak started/);
+  for (const gap of [{ ...missed, eligible: false }, { start: missed.start }, { ...missed, open: true, live: true }]) {
+    const item = evaluate(settlement, [...run, gap, hit]);
+    assert.ok(!isStreakRestart(item));
+    assert.equal(revealWin(item)?.milestone, 5);
+  }
+  const facts: Fact[] = [run[0], { ...run[1], value: 0 }, run[2]];
+  assert.equal(revealWin(evaluate(settlement, facts))?.start, run[0].start);
+  const restart = evaluate(settlement, [run[0], missed, hit]);
+  assert.ok(isStreakRestart(restart));
+  const shared = evaluate(CATALOG.find(d => d.id === "firm-run-settlement")!,
+    [{ ...run[0], value: 4 }, missed, { ...hit, value: 4 }]);
+  const post = trophyPost(origin, [{ id: "shared", item: shared }])!;
+  assert.match(post.text, /Streak restarted/);
+  assert.doesNotMatch(post.text, /points|<@/);
 });
 
 it("groups wins by person and keeps the firm announcement separate", () => {

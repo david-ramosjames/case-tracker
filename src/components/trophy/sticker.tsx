@@ -10,7 +10,7 @@ import { presenterLine, REVEALS, type RevealStyle } from "@/lib/trophy/reveals";
 import { CATEGORIES, METRICS, ROLE_LABEL } from "@/lib/trophy/catalog";
 import { displayValue, periodLabel, type Sticker, type Win } from "@/lib/trophy/achievements";
 import {
-  currentAward, figure, type Figure, hasStreakUpgrades, isLit, progressLabel, revealWin, shelfLit, shelves,
+  currentAward, figure, type Figure, hasStreakUpgrades, isLit, isStreakRestart, progressLabel, revealWin, shelfLit, shelves,
   STREAK_TIERS, streakMilestone, streakProgress, streakTier, type StreakTier, valueFor, VALUES,
 } from "@/lib/trophy/showcase";
 
@@ -313,6 +313,7 @@ export function StickerDetail({ item, close, since, claim, replay, saving, error
 
 function revealCopy(item: Sticker, win: Win) {
   const { def } = item;
+  if (isStreakRestart(item, win)) return { title: def.title, detail: "Streak restarted" };
   if (def.kind === "streak") {
     const detail = win.milestone ? win.milestone + " " + def.period + "s in a row" : "First qualifying " + def.period;
     const tier = streakTier(item, "reveal");
@@ -344,7 +345,8 @@ export function AwardReveal({ items, close, next, firm, theme, preview, replay, 
   const win = revealWin(item)!;
   const value = valueFor[item.def.metric];
   const batch = items.length > 1;
-  const label = replay ? "Celebration replay" : batch ? "Trophies claimed" : revealTitles[item.def.kind];
+  const label = replay ? "Celebration replay" : batch ? "Trophies claimed" :
+    isStreakRestart(item, win) ? "Back on track" : revealTitles[item.def.kind];
   const copy = revealCopy(item, win);
   const art = items.filter((s, i) => items.findIndex(other => figure(other) === figure(s)) === i).slice(0, 3);
   return (

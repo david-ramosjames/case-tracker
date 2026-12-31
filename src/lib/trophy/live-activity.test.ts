@@ -140,6 +140,24 @@ it("does not bridge a missing Monday review week or lose a fifth-week milestone 
   assert.equal(winKey(run(1, "final")), winKey(run(1, "review")));
 });
 
+it("uses one regular weekly credit for a settlement restart through corrections and Monday publication", () => {
+  const previous = [frame("2026-12-14", { settlement: 1 }), frame(launch, { settlement: 0 })];
+  function settlement(count: number, stage: Frame["stage"]) {
+    const source = [...previous, frame(now.current, { settlement: count }, stage)];
+    if (stage !== "current") source.push(frame(next.current, { settlement: 0 }, "current"));
+    const room = compileProgress(source, stage === "current" ? now : next, launch);
+    const id = "attorney-run-settlement";
+    const item = room.personal.get("a")!.personal.find(s => s.def.id === id)!;
+    return { key: winKey(item), credits: room.credits.filter(c => c.achievement === id).map(c => [c.win_key, c.points]) };
+  }
+  const key = "attorney-run-settlement/2026-12-28/0";
+  for (const stage of ["current", "review", "sealed", "final"] as const) {
+    assert.deepEqual(settlement(1, stage), { key, credits: [[key, 100]] });
+  }
+  assert.deepEqual(settlement(0, "current"), { key: "attorney-run-settlement/2026-12-14/0", credits: [] });
+  assert.deepEqual(settlement(2, "current"), { key, credits: [[key, 100]] });
+});
+
 it("never guesses a mention from a name or reuses a coworker's ID", async () => {
   const a = { id: "a", name: "A", role: "attorney", email: "a@ramosjames.com" };
   const b = { ...a, id: "b", email: "b@ramosjames.com", slackUserId: "U12345678" };

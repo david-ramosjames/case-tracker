@@ -1,7 +1,7 @@
 import { periodLabel, type Sticker } from "./achievements";
 import { CATALOG, ROLE_LABEL } from "./catalog";
 import type { TrophyClock } from "./clock";
-import { figure, revealWin, streakTier, winKey } from "./showcase";
+import { figure, isStreakRestart, revealWin, streakTier, winKey } from "./showcase";
 import type { Progress } from "./snapshots";
 import { reportingStart, type TrophyPerson } from "./wall";
 
@@ -63,8 +63,10 @@ export function trophyPost(origin: string, awards: { id: string; item: Sticker; 
   const count = awards.length;
   const role = recipient?.person.roles.map(key => ROLE_LABEL[key]).join(" & ");
   const who = recipient ? (role ? role + " " : "") + "<@" + recipient.slackId + ">" : "team";
-  const intro = "🏆 Congratulations, " + who + "! " + (recipient ? "You earned " : "We earned ") +
-    (count === 1 ? "a new " : count + " new ") + (recipient ? "" : "firm ") + (count === 1 ? "trophy!" : "trophies!");
+  const hasRestart = awards.some(({ item }) => isStreakRestart(item));
+  const intro = "🏆 Congratulations, " + who + "!" + (hasRestart ? "" :
+    (recipient ? " You earned " : " We earned ") + (count === 1 ? "a new " : count + " new ") +
+    (recipient ? "" : "firm ") + (count === 1 ? "trophy!" : "trophies!"));
   const blocks: Record<string, unknown>[] = [{ type: "section", text: { type: "mrkdwn", text: intro } }];
   const text = [intro];
   for (const { id, item, points } of awards) {
@@ -74,7 +76,8 @@ export function trophyPost(origin: string, awards: { id: string; item: Sticker; 
     const tier = streakTier(item, "reveal");
     const image = String(figure(item)) + (tier ? "-" + tier.name.toLowerCase() : "");
     const name = def.kind === "streak" ? def.title + " · " + (win.milestone
-      ? win.milestone + "-" + def.period + " streak" + (tier ? " · " + tier.name : "") : "Streak started")
+      ? win.milestone + "-" + def.period + " streak" + (tier ? " · " + tier.name : "")
+      : isStreakRestart(item, win) ? "Streak restarted" : "Streak started")
       : def.kind === "record" ? def.title + " · " + (recipient ? "Personal record" : "Firm record")
         : def.title + (win.milestone ? " · " + win.milestone + "+" : "");
     const link = "<" + origin + "/trophy/claim/" + id + "|" + (recipient ? "Claim your trophy" : "Claim for the firm") + ">";

@@ -141,14 +141,17 @@ export function shelves(items: Sticker[]) {
   })).filter(s => s.items.length);
 }
 
-// The latest confirmed win represents each collectible. A streak celebrates its
-// first success and every verified milestone, never the weekly counter alone.
+// A restart remains claimable while the new streak grows. The next milestone
+// supersedes it without replacing the previous run's personal best.
 export function revealWin(item: Sticker): Win | undefined {
   return item.def.kind === "streak"
-    ? item.history.find(win => win.milestone != null) ?? item.history.at(-1)
+    ? item.history.find(win => win.milestone != null || win.start === item.restartedAt) ?? item.history.at(-1)
     : item.history[0];
 }
 
+export function isStreakRestart(item: Sticker, win = revealWin(item)) {
+  return item.def.kind === "streak" && !!win && win.start === item.restartedAt;
+}
 
 export function winKey(item: Sticker) {
   const win = revealWin(item);

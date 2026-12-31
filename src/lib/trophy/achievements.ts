@@ -37,6 +37,8 @@ export type Sticker = {
   highest?: number;
   run?: number;
   longest?: number;
+  /** Latest confirmed restart. A reveal uses the existing qualifying period's credit. */
+  restartedAt?: string;
   pending?: boolean;
   unavailable?: boolean;
   met?: boolean;
@@ -213,6 +215,7 @@ export function evaluate(def: Definition, input: Fact[], comparison: Fact[] = []
   let uncertain = false;
   let observed = false;
   let openGap = false;
+  let missed = false;
   for (const period of facts) {
     if (period.eligible === false) continue;
     if (period.open && !period.live && (def.kind === "streak" || def.rule === "perfect" || def.period === "week")) continue;
@@ -222,17 +225,20 @@ export function evaluate(def: Definition, input: Fact[], comparison: Fact[] = []
     // week overlap, a new hit must not bridge an unearned intervening week.
     if (period.open && def.kind === "streak" && !hit) {
       openGap = true;
+      missed = false;
       continue;
     }
     if (openGap) { run = 0; uncertain = false; openGap = false; }
     if (hit == null) {
       // A gap proves neither a break nor a continuation. Only count verifiable runs.
+      missed = false;
       uncertain = observed;
       run = 0;
       continue;
     }
     observed = true;
     if (!hit) {
+      missed = true;
       uncertain = false;
       run = 0;
       continue;
@@ -240,6 +246,10 @@ export function evaluate(def: Definition, input: Fact[], comparison: Fact[] = []
     const value = fact.value!;
     const win: Win = { start: fact.start, value, target: threshold(def, fact), ...(fact.live && { live: true }) };
     if (def.kind === "streak") {
+      // Keep pre-rollout claims unchanged. Only a confirmed miss after an
+      // earlier win can restart a streak. Ineligible periods remain paused.
+      if (missed && sticker.history.length && fact.start >= "2026-12-28") sticker.restartedAt = fact.start;
+      missed = false;
       run += 1;
       longest = Math.max(longest, run);
       if (run % 5 === 0 && !uncertain) win.milestone = run;
