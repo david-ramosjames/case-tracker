@@ -45,7 +45,7 @@ import {
   DisengageConfirmDialog,
   type DisengageConfirmResult,
 } from "@/components/cases/disengage-confirm-dialog";
-import { deriveResultFeePercent } from "@/lib/calculations";
+import { deriveResultFeePercent, getProjectedFeeValue } from "@/lib/calculations";
 import { getCasePipelineFilter, isActivePipelineCase, type CasePipelineFilter, type ViewerContext } from "@/lib/auth/access";
 import {
   getCaseListQualityFilterLabel,
@@ -66,7 +66,7 @@ import { cn, formatCurrency, formatDate, formatOptionalDate, parseCalendarDate }
 import { cleanCaseNumber, compareCaseNumbers } from "@/lib/csv/parse";
 import { buildFilteredCaseTableCsv, sumFilteredCaseValues } from "@/lib/cases/filtered-case-totals";
 
-type SortKey = "attorneyScore" | "caseNumber" | "clientName" | "dateSigned" | "dol" | "minimumValue" | "policyLimits";
+type SortKey = "attorneyScore" | "caseNumber" | "clientName" | "dateSigned" | "dol" | "minimumValue" | "expectedFees" | "policyLimits";
 type SortDirection = "asc" | "desc";
 
 type CaseTablePersistPatch = {
@@ -328,6 +328,13 @@ export function CaseTable({
         if (sortKey === "minimumValue") {
           const aValue = a.tracker.minimumValue ?? -Infinity;
           const bValue = b.tracker.minimumValue ?? -Infinity;
+          const cmp = aValue - bValue;
+          return cmp !== 0 ? dir * cmp : tieBreak();
+        }
+
+        if (sortKey === "expectedFees") {
+          const aValue = getProjectedFeeValue(a) ?? -Infinity;
+          const bValue = getProjectedFeeValue(b) ?? -Infinity;
           const cmp = aValue - bValue;
           return cmp !== 0 ? dir * cmp : tieBreak();
         }
@@ -883,6 +890,11 @@ export function CaseTable({
                 ? ` (${filteredTotals.minimumValueCount} with a value)`
                 : ""}
               {" · "}
+              Expected fees {formatCurrency(filteredTotals.expectedFees)}
+              {filteredTotals.expectedFeesCount < filteredTotals.caseCount
+                ? ` (${filteredTotals.expectedFeesCount} with a value)`
+                : ""}
+              {" · "}
               Policy limits {formatCurrency(filteredTotals.policyLimits)}
               {filteredTotals.policyLimitsCount < filteredTotals.caseCount
                 ? ` (${filteredTotals.policyLimitsCount} with a value)`
@@ -1063,6 +1075,7 @@ export function CaseTable({
                 </TableHead>
                 <SortableHead label="Minimum Value" sortKey="minimumValue" active={sortKey} direction={sortDirection} onSort={requestSort} className="w-36" />
                 <TableHead className="w-32">Referral Fee</TableHead>
+                <SortableHead label="Expected fees" sortKey="expectedFees" active={sortKey} direction={sortDirection} onSort={requestSort} className="w-36" />
                 <TableHead className="w-44">Policy Coverage</TableHead>
                 <SortableHead label="Policy Limits" sortKey="policyLimits" active={sortKey} direction={sortDirection} onSort={requestSort} className="w-40" />
                 <TableHead className="w-36">Actions</TableHead>
@@ -1072,6 +1085,7 @@ export function CaseTable({
               {filteredRecords.map((record) => {
                 const saveStatus = rowSaveStatus[record.shared.id];
                 const saveError = rowSaveErrors[record.shared.id];
+                const expectedFees = getProjectedFeeValue(record);
 
                 return (
                   <TableRow key={record.shared.id}>
@@ -1144,6 +1158,9 @@ export function CaseTable({
                         value={record.tracker.referralFee}
                         onCommit={(value) => updateTrackerField(record.shared.id, "referralFee", value)}
                       />
+                    </TableCell>
+                    <TableCell className="text-sm text-navy-950" title="Calculated from minimum value, stage, and referral fee. This field cannot be edited.">
+                      {expectedFees == null ? "—" : formatCurrency(expectedFees)}
                     </TableCell>
                     <TableCell className="align-top">
                       <PolicyCoverageFields

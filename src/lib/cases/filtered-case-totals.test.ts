@@ -7,6 +7,9 @@ function record(partial: {
   caseNumber: string;
   minimumValue?: number | null;
   policyLimits?: number | null;
+  caseStage?: "Txt" | "Lit";
+  referralFee?: number | null;
+  estimatedFeeValue?: number | null;
 }): CaseRecord {
   return {
     shared: {
@@ -21,10 +24,12 @@ function record(partial: {
     paralegal: { name: "Paralegal" },
     legalAssistant: null,
     tracker: {
-      caseStage: "Txt",
+      caseStage: partial.caseStage ?? "Txt",
       minimumValue: partial.minimumValue ?? null,
       policyLimits: partial.policyLimits ?? null,
-      referralFee: null,
+      referralFee: partial.referralFee ?? null,
+      estimatedFeeValue: partial.estimatedFeeValue ?? null,
+      expectedLitigation: null,
       liability: null,
       targetResolutionQuarter: null,
       caseSize: null,
@@ -46,6 +51,8 @@ describe("filtered case totals", () => {
     assert.equal(totals.minimumValueCount, 2);
     assert.equal(totals.policyLimits, 75000);
     assert.equal(totals.policyLimitsCount, 2);
+    assert.equal(totals.expectedFees, 500);
+    assert.equal(totals.expectedFeesCount, 2);
   });
 
   it("exports the filtered table rows", () => {
@@ -53,8 +60,20 @@ describe("filtered case totals", () => {
       record({ caseNumber: "1170", minimumValue: 1000, policyLimits: 25000 }),
     ]);
     assert.match(csv, /Case #/);
+    assert.match(csv, /Expected fees/);
     assert.match(csv, /1170/);
     assert.match(csv, /1000/);
+    assert.match(csv, /333/);
     assert.match(csv, /25000/);
+  });
+
+  it("calculates expected fees from minimum value, stage, and referral fee", () => {
+    const csv = buildFilteredCaseTableCsv([
+      record({ caseNumber: "1", caseStage: "Lit", minimumValue: 30000, referralFee: 50 }),
+      record({ caseNumber: "2", minimumValue: null, estimatedFeeValue: 999 }),
+    ]);
+    const lines = csv.trim().split(/\r?\n/);
+    assert.equal(lines[1]?.split(",")[16], "6000");
+    assert.equal(lines[2]?.split(",")[16], "999");
   });
 });

@@ -1,4 +1,5 @@
 import { getCaseAttorneyScore } from "@/lib/attorney-score";
+import { getProjectedFeeValue } from "@/lib/calculations";
 import { deriveCaseStatusFromTracker } from "@/lib/case-status";
 import { escapeCsvCell } from "@/lib/csv/case-export";
 import { type CaseRecord } from "@/lib/types";
@@ -7,6 +8,8 @@ export type FilteredCaseTotals = {
   caseCount: number;
   minimumValue: number;
   minimumValueCount: number;
+  expectedFees: number;
+  expectedFeesCount: number;
   policyLimits: number;
   policyLimitsCount: number;
 };
@@ -14,12 +17,19 @@ export type FilteredCaseTotals = {
 export function sumFilteredCaseValues(records: CaseRecord[]): FilteredCaseTotals {
   let minimumValue = 0;
   let minimumValueCount = 0;
+  let expectedFees = 0;
+  let expectedFeesCount = 0;
   let policyLimits = 0;
   let policyLimitsCount = 0;
   for (const record of records) {
     if (record.tracker.minimumValue != null) {
       minimumValue += record.tracker.minimumValue;
       minimumValueCount += 1;
+    }
+    const fees = getProjectedFeeValue(record);
+    if (fees != null) {
+      expectedFees += fees;
+      expectedFeesCount += 1;
     }
     if (record.tracker.policyLimits != null) {
       policyLimits += record.tracker.policyLimits;
@@ -30,6 +40,8 @@ export function sumFilteredCaseValues(records: CaseRecord[]): FilteredCaseTotals
     caseCount: records.length,
     minimumValue,
     minimumValueCount,
+    expectedFees,
+    expectedFeesCount,
     policyLimits,
     policyLimitsCount,
   };
@@ -53,6 +65,7 @@ export function buildFilteredCaseTableCsv(records: CaseRecord[]): string {
     "Case size",
     "Minimum value",
     "Referral fee",
+    "Expected fees",
     "Policy coverage",
     "Policy limits",
   ];
@@ -76,6 +89,7 @@ export function buildFilteredCaseTableCsv(records: CaseRecord[]): string {
         record.tracker.caseSize ?? "",
         record.tracker.minimumValue ?? "",
         record.tracker.referralFee ?? "",
+        getProjectedFeeValue(record) ?? "",
         record.tracker.policyCoverage ?? "",
         record.tracker.policyLimits ?? "",
       ]
