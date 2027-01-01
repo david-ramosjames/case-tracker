@@ -30,6 +30,13 @@ export function canViewCaseCsvExport(email: string | null | undefined) {
   return (ADMIN_EMAILS as readonly string[]).includes(normalizeEmail(email));
 }
 
+/** Filtered case-list totals and table export. */
+export function canUseFilteredCaseTotals(email: string | null | undefined) {
+  if (!email) return false;
+  const normalized = normalizeEmail(email);
+  return normalized === "jon@ramosjames.com" || normalized === "david@ramosjames.com";
+}
+
 export function displayNameFromEmail(email: string, metadataName?: string | null) {
   if (metadataName?.trim()) return metadataName.trim();
   const localPart = normalizeEmail(email).split("@")[0] ?? "User";

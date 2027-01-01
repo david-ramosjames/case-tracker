@@ -62,8 +62,9 @@ import {
   type TrackerUpdateInput,
 } from "@/lib/types";
 import { createSyncedHorizontalScroll } from "@/lib/ui/synced-horizontal-scroll";
-import { cn, formatDate, formatOptionalDate, parseCalendarDate } from "@/lib/utils";
+import { cn, formatCurrency, formatDate, formatOptionalDate, parseCalendarDate } from "@/lib/utils";
 import { cleanCaseNumber, compareCaseNumbers } from "@/lib/csv/parse";
+import { buildFilteredCaseTableCsv, sumFilteredCaseValues } from "@/lib/cases/filtered-case-totals";
 
 type SortKey = "attorneyScore" | "caseNumber" | "clientName" | "dateSigned" | "dol" | "minimumValue" | "policyLimits";
 type SortDirection = "asc" | "desc";
@@ -133,6 +134,7 @@ export function CaseTable({
   initialSearch = "",
   initialStatus = "Active",
   initialQualityFilter = null,
+  canUseFilteredTotals = false,
 }: {
   records: CaseRecord[];
   users: AppUser[];
@@ -142,6 +144,7 @@ export function CaseTable({
   initialSearch?: string;
   initialStatus?: CasePipelineFilter;
   initialQualityFilter?: CaseListQualityFilter | null;
+  canUseFilteredTotals?: boolean;
 }) {
   const [workingRecords, setWorkingRecords] = useState(records);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -336,6 +339,8 @@ export function CaseTable({
       });
   }, [deferredAttorneyIds, caseSize, caseType, goals, legalAssistant, liability, paralegal, qualityFilter, quarter, rowSaveStatus, search, settings, sortDirection, sortKey, stage, status, workingRecords]);
 
+  const filteredTotals = useMemo(() => sumFilteredCaseValues(filteredRecords), [filteredRecords]);
+
   function requestSort(nextKey: SortKey) {
     if (nextKey === sortKey) {
       setSortDirection((current) => (current === "asc" ? "desc" : "asc"));
@@ -366,6 +371,19 @@ export function CaseTable({
     setCaseSize("all");
     setQuarter("all");
     setQualityFilter(null);
+  }
+
+  function handleExportFilteredTable() {
+    const csv = buildFilteredCaseTableCsv(filteredRecords);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `filtered-cases-${new Date().toISOString().split("T")[0]}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
   }
 
   async function handleExportToExcel() {
@@ -804,6 +822,17 @@ export function CaseTable({
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
+            {canUseFilteredTotals ? (
+              <Button
+                variant="outline"
+                onClick={handleExportFilteredTable}
+                disabled={filteredRecords.length === 0}
+                className="shrink-0"
+              >
+                <Download className="h-4 w-4" />
+                Export filtered cases
+              </Button>
+            ) : null}
             <Button
               variant="outline"
               onClick={handleExportToExcel}
@@ -845,6 +874,21 @@ export function CaseTable({
               )}
             </p>
           </div>
+          {canUseFilteredTotals ? (
+            <p className="text-sm text-navy-950">
+              Filtered totals: {filteredTotals.caseCount} case{filteredTotals.caseCount === 1 ? "" : "s"}
+              {" · "}
+              Minimum value {formatCurrency(filteredTotals.minimumValue)}
+              {filteredTotals.minimumValueCount < filteredTotals.caseCount
+                ? ` (${filteredTotals.minimumValueCount} with a value)`
+                : ""}
+              {" · "}
+              Policy limits {formatCurrency(filteredTotals.policyLimits)}
+              {filteredTotals.policyLimitsCount < filteredTotals.caseCount
+                ? ` (${filteredTotals.policyLimitsCount} with a value)`
+                : ""}
+            </p>
+          ) : null}
           {saveMessage ? <p className="text-sm font-medium text-pink-600">{saveMessage}</p> : null}
           <p className="text-xs text-muted-foreground">Changes save automatically when you update a field. A green checkmark confirms the server accepted the update.</p>
 
