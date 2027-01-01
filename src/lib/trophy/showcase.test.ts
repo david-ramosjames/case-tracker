@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { canBrowseTrophyRooms, canManageTrophyAwards, canPreviewTrophyReveals, trophyOwnerId } from "./access";
+import { periodThresholds } from "./catalog";
 import { formatPct } from "./compute";
 import { evaluate } from "./achievements";
 import { trophyFixture } from "./fixtures";
@@ -88,7 +89,7 @@ it("resets period awards, retaining previous wins and any unclaimed reveal", () 
   const { personal, firm } = trophyFixture("paralegal");
   for (const { def } of [...personal, ...firm].filter(s => s.def.kind === "award" && s.def.rule !== "manual")) {
     const start = def.period === "week" ? "2026-07-06" : "2026-07-01";
-    const previous = { start, value: def.thresholds?.at(-1) ?? 5, goal: 5 };
+    const previous = { start, value: periodThresholds(def, start)?.at(-1) ?? 5, goal: 5 };
     const open = { start: def.period === "week" ? "2026-10-05" : "2026-10-01", value: 0, goal: 5, open: true, confirmed: 0 };
     const before = evaluate(def, [previous]);
     const after = evaluate(def, [previous, open]);

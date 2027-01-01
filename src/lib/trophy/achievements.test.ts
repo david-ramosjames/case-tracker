@@ -78,6 +78,21 @@ describe("one sticker per achievement", () => {
     }
   });
 
+  it("unlocks the firm's monthly discovery trophy at 40 from December 2026 without changing personal targets", () => {
+    const def = find("firm", "award", "discovery_responses");
+    const month = (value: number) => evaluate(def, [{ start: "2026-12-01", value, open: true }]);
+    assert.equal(month(24).progress, "24 of 40 this month");
+    assert.equal(month(24).remaining, 16);
+    assert.match(month(24).criteria, /40\+ discovery responses in a month/);
+    assert.equal(month(39).history.length, 0);
+    assert.equal(month(40).history[0].milestone, 40);
+    assert.equal(month(50).highest, 40);
+    const closed = evaluate(def, ["2026-11-01", "2026-12-01", "2027-01-01"].map(start => ({ start, value: 40 })));
+    assert.deepEqual(closed.history.map(win => win.start), ["2027-01-01", "2026-12-01"]);
+    assert.equal(evaluate(def, [{ start: "2026-11-01", value: 50 }]).history[0].milestone, 50);
+    assert.deepEqual(find("paralegal", "streak", "discovery_responses").thresholds, [2]);
+  });
+
   it("counts only the named exceptional weeks", () => {
     for (const [role, metric, low, high] of [
       ["attorney", "lit_completed_combined", 3, 5], ["intake", "signed", 5, 10],

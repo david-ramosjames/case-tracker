@@ -1,6 +1,6 @@
 import type { SessionUser } from "@/lib/auth/types";
 import { canBrowseTrophyRooms, trophyOwnerId } from "./access";
-import { ATTORNEY_SCHEDULED_MONTH, HISTORY_START, METRICS } from "./catalog";
+import { ATTORNEY_SCHEDULED_MONTH, FIRM_DISCOVERY_MONTH, HISTORY_START, METRICS } from "./catalog";
 import { trophyClock } from "./clock";
 import { pages } from "./paging";
 import { trophyDb } from "./repository";
@@ -65,14 +65,15 @@ export async function loadTrophyWall(input: { sessionUser: SessionUser; personId
   let firm: FirmProgress = shared.payload;
   let account: PersonalProgress | undefined = data.find((r) =>
     r.owner_key === selected && r.revision === shared.revision && r.payload?.person?.id === selected)?.payload;
-  // Between deployment and the next scheduled publication, the cached wall
-  // may still include pre-2026 results and one-case signing streaks. Rebuild
-  // from the Trophy Room snapshots only. Never write from a page request.
+  // Rebuild stale shelves from Trophy Room snapshots until the next scheduled
+  // publication. Never write from a page request.
   const oldClosingShelf = account?.personal.some(item =>
     item.def.id === "legal_assistant-run-disbursement" && !item.def.closingOnly);
   const oldSchedulingGoals = account?.personal.some(item =>
     item.def.id === ATTORNEY_SCHEDULED_MONTH && item.def.thresholds?.[0] === 15);
-  if (oldSchedulingGoals || oldClosingShelf || !firm.individualRecords || firm.historySince < HISTORY_START) {
+  const oldDiscoveryGoal = firm.firm.some(item =>
+    item.def.id === FIRM_DISCOVERY_MONTH && item.def.thresholds?.[0] === 50);
+  if (oldDiscoveryGoal || oldSchedulingGoals || oldClosingShelf || !firm.individualRecords || firm.historySince < HISTORY_START) {
     const rows = await pages((from, to) => db.from("trophy_weekly_snapshots").select("snapshot")
       .gte("week_start", HISTORY_START).lte("week_start", firm.currentWeek).order("week_start").range(from, to));
     const compiled = compileProgress(rows.map(row => row.snapshot as Frame), trophyClock(new Date(shared.refreshed_at)));

@@ -126,11 +126,16 @@ export function canReceiveSpotlight(roles: readonly string[], handlesDisbursemen
 }
 
 export const ATTORNEY_SCHEDULED_MONTH = "attorney-month-lit_event_scheduled";
+export const FIRM_DISCOVERY_MONTH = "firm-month-discovery_responses";
 const revisedMonth = "2026-12-01";
 
 export function periodThresholds(def: Definition, start: string, open = false) {
   // A refresh replays the entire collection. Keep closed months on their original goals.
-  return !open && def.id === ATTORNEY_SCHEDULED_MONTH && start < revisedMonth ? [15, 30] : def.thresholds;
+  if (!open && start < revisedMonth) {
+    if (def.id === ATTORNEY_SCHEDULED_MONTH) return [15, 30];
+    if (def.id === FIRM_DISCOVERY_MONTH) return [50];
+  }
+  return def.thresholds;
 }
 
 export function milestoneKey(def: Definition, start: string, tier: number) {
@@ -230,7 +235,7 @@ const baseCatalog: Definition[] = [
   award(firm, "disbursement", [20]),
   award(firm, "lawsuit_filed", [25]),
   award(firm, "demand_sent", [25]),
-  award(firm, "discovery_responses", [50]),
+  award(firm, "discovery_responses", [40]),
   award(firm, "lit_event_scheduled", [75]),
   award(firm, "reviews", [5, 10], "Five-star reviews", "week"),
   award(firm, "fees", [], "Quarterly fees goal", "quarter"),
