@@ -535,6 +535,18 @@ export async function listStaleSmsPendingApprovals(maxAgeDays: number) {
   return ((data ?? []) as ApprovalRow[]).map(rowToApproval);
 }
 
+export async function listPendingSmsApprovals(): Promise<SmsPendingApproval[]> {
+  const admin = requireAdmin();
+  const { data, error } = await admin
+    .from("sms_pending_approvals")
+    .select("*")
+    .eq("status", "pending")
+    .order("created_at", { ascending: true });
+
+  if (error) throw new Error(error.message);
+  return ((data ?? []) as ApprovalRow[]).map(rowToApproval);
+}
+
 export async function hasPendingSmsApprovalForCase(caseId: string, automationId: string, phone: string) {
   const admin = requireAdmin();
   const { data, error } = await admin

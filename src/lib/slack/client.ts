@@ -423,6 +423,25 @@ export async function postSlackMessage(input: {
   }
 }
 
+/** Replace an existing Slack message. Used when a queued SMS preview is reminted. */
+export async function updateSlackMessage(input: {
+  channel: string;
+  ts: string;
+  text: string;
+}) {
+  if (!isSlackEnabled()) return null;
+
+  const channel = resolveSlackChannelParam(input.channel);
+  await reserveSlackPostSlot();
+  const payload = await slackApi<SlackPostMessageResponse>("chat.update", {
+    channel,
+    ts: input.ts,
+    text: input.text,
+    unfurl_links: false,
+  });
+  return { channel: payload.channel ?? input.channel, ts: payload.ts ?? input.ts };
+}
+
 let channelNameCache: Map<string, string> | null = null;
 let channelIdToNameCache: Map<string, string> | null = null;
 let channelCacheExpiresAt = 0;

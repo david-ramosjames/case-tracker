@@ -9,6 +9,7 @@ import { cleanupStaleCompletenessFreshnessPosts } from "@/lib/slack/reminder-cle
 import { sendSettledUndisbursedSlackNotices } from "@/lib/slack/settled-undisbursed-notify";
 import { processDailyPulseRecap } from "@/lib/slack/stage-confirmation";
 import { promoteOnboardingToTreatment } from "@/lib/slack/stage-workflow";
+import { remintPendingCasePathApprovals } from "@/lib/sms/casepath-remint";
 import { processSmsContactGapAutomations } from "@/lib/sms/contact-gap-workflow";
 import { syncQuoPhonesToTrackerIfConfigured, processSmsTimeInStageAutomations, autoRejectStaleSmsPendingApprovals } from "@/lib/sms/workflow";
 import { persistSignFlowDateSignedToTrackers } from "@/lib/sign-flow/date-signed";
@@ -368,7 +369,11 @@ export async function runDailyCronGroup(group: DailyCronGroup, options: DailyJob
       dryRun: Boolean(options.dryRun),
       caseNumber: options.caseNumber,
     });
-    return { ...timeTriggers, staleRejections, contactGap };
+    const casePathRemint = await remintPendingCasePathApprovals({
+      dryRun: Boolean(options.dryRun),
+      caseNumber: options.caseNumber,
+    });
+    return { ...timeTriggers, staleRejections, contactGap, casePathRemint };
   });
   if (smsTimeTriggersResult.error) errors.push(smsTimeTriggersResult.error);
 
@@ -428,7 +433,8 @@ export async function runDailyJob(step: DailyJobStep, options: DailyJobOptions =
       const staleRejections = await autoRejectStaleSmsPendingApprovals({ dryRun });
       const timeTriggers = await processSmsTimeInStageAutomations({ dryRun, caseNumber: options.caseNumber });
       const contactGap = await processSmsContactGapAutomations({ dryRun, caseNumber: options.caseNumber });
-      return { ...timeTriggers, staleRejections, contactGap };
+      const casePathRemint = await remintPendingCasePathApprovals({ dryRun, caseNumber: options.caseNumber });
+      return { ...timeTriggers, staleRejections, contactGap, casePathRemint };
     });
     if (smsTimeTriggersResult.error) errors.push(smsTimeTriggersResult.error);
 
@@ -600,7 +606,8 @@ export async function runDailyJob(step: DailyJobStep, options: DailyJobOptions =
       const staleRejections = await autoRejectStaleSmsPendingApprovals({ dryRun });
       const timeTriggers = await processSmsTimeInStageAutomations({ dryRun, caseNumber: options.caseNumber });
       const contactGap = await processSmsContactGapAutomations({ dryRun, caseNumber: options.caseNumber });
-      return { ...timeTriggers, staleRejections, contactGap };
+      const casePathRemint = await remintPendingCasePathApprovals({ dryRun, caseNumber: options.caseNumber });
+      return { ...timeTriggers, staleRejections, contactGap, casePathRemint };
     });
     if (result.error) {
       return { ok: false, step, dryRun, error: result.error.error, errors: [result.error] };
