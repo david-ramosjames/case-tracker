@@ -8,10 +8,49 @@ import {
   shiftWeekStart,
   sumPairRowsToFirmActuals,
 } from "./team-rollup";
-import { type PerformanceDeliverable } from "@/lib/performance/types";
+import { resolveTargetValue } from "./target-resolve";
+import { type PerformanceDeliverable, type PerformanceTarget } from "@/lib/performance/types";
 import { type CaseRecord } from "@/lib/types";
 
 describe("firm weekly rollup", () => {
+  it("raises only firm settlements and disbursements to six from the first reporting Monday of 2027", () => {
+    const totals = (weekStart: string, count: number) => buildFirmWeekRollupFromPairActuals({
+      weekStart, pairActuals: { settlement: count, disbursement: count }, newCaseCount: 0, targets: [],
+    }).metrics;
+    const prior = totals("2026-12-28", 4);
+    const january = totals("2027-01-04", 5);
+    const later = totals("2027-02-01", 6);
+    for (const row of prior) {
+      const next = january.find(m => m.key === row.key)!;
+      if (row.key !== "settlement" && row.key !== "disbursement") {
+        assert.deepEqual(next, row);
+        continue;
+      }
+      const met = later.find(m => m.key === row.key)!;
+      assert.deepEqual([row.goal, row.status], [4, "met"]);
+      assert.deepEqual([next.goal, next.status], [6, "behind"]);
+      assert.deepEqual([met.goal, met.status], [6, "met"]);
+    }
+  });
+
+  it("keeps saved firm closing goals separate from attorney scorecards and respects personal overrides", () => {
+    const onDate = "2027-01-04";
+    for (const metricKey of ["settlement", "disbursement"]) {
+      const firm: PerformanceTarget = {
+        id: "firm", metricKey, periodGrain: "week", targetValue: 7, scope: "firm",
+        scopeRole: null, scopeUserId: null, effectiveFrom: onDate, effectiveTo: null, notes: null,
+      };
+      const role: PerformanceTarget = { ...firm, id: "role", scope: "role", scopeRole: "attorney", targetValue: 2 };
+      const user: PerformanceTarget = { ...firm, id: "person", scope: "user", scopeUserId: "a", targetValue: 3 };
+      const individual = { onDate, metricKey, role: "attorney", userId: "a" };
+      assert.equal(resolveTargetValue({ onDate, metricKey, targets: [firm] }), 7);
+      assert.equal(resolveTargetValue({ ...individual, targets: [] }), 1);
+      assert.equal(resolveTargetValue({ ...individual, targets: [firm] }), 1);
+      assert.equal(resolveTargetValue({ ...individual, targets: [firm, role] }), 2);
+      assert.equal(resolveTargetValue({ ...individual, targets: [firm, role, user] }), 3);
+    }
+  });
+
   it("marks metrics critical when attainment is under 60%", () => {
     const rollup = buildFirmWeekRollup({
       weekStart: "2026-11-10",

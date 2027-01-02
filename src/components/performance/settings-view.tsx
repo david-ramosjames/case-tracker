@@ -6,7 +6,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { FIRM_WEEKLY_METRICS, defaultFirmWeeklyTarget } from "@/lib/performance/firm-metrics";
+import { FIRM_WEEKLY_METRICS } from "@/lib/performance/firm-metrics";
 import {
   ATTORNEY_TARGET_METRICS,
   PARALEGAL_SCORE_METRICS,
@@ -106,20 +106,7 @@ export function PerformanceSettingsView({
       }),
     ) as Record<string, { start: string; end: string }>,
   );
-  const [weeklyGoals, setWeeklyGoals] = useState(() =>
-    Object.fromEntries(
-      FIRM_WEEKLY_METRICS.map((metric) => {
-        const open = initialTargets.find(
-          (t) =>
-            t.metricKey === metric.key &&
-            t.periodGrain === "week" &&
-            t.scope === "firm" &&
-            !t.effectiveTo,
-        );
-        return [metric.key, String(open?.targetValue ?? metric.defaultTarget)];
-      }),
-    ) as Record<string, string>,
-  );
+  const [weeklyGoals, setWeeklyGoals] = useState<Record<string, string>>({});
   const [weeklyEffectiveFrom, setWeeklyEffectiveFrom] = useState(weekStartMondayCt());
   const [roleEffectiveFrom, setRoleEffectiveFrom] = useState(weekStartMondayCt());
   const [paralegalRoleGoals, setParalegalRoleGoals] = useState(() =>
@@ -321,13 +308,20 @@ export function PerformanceSettingsView({
     }
   }
 
+  // Untouched fields follow the selected Monday, including the year-end goal change.
+  function weeklyGoalValue(metricKey: string) {
+    return weeklyGoals[metricKey] ?? String(resolveTargetValue({
+      targets, metricKey, periodGrain: "week", onDate: weeklyEffectiveFrom,
+    }));
+  }
+
   async function saveWeeklyGoals() {
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
       for (const metric of FIRM_WEEKLY_METRICS) {
-        const value = Number(weeklyGoals[metric.key] ?? defaultFirmWeeklyTarget(metric.key));
+        const value = Number(weeklyGoalValue(metric.key));
         const res = await fetch("/api/performance/targets", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -741,7 +735,7 @@ export function PerformanceSettingsView({
                   {metric.label} <span className="font-normal text-muted-foreground">/wk</span>
                 </span>
                 <Input
-                  value={weeklyGoals[metric.key] ?? String(metric.defaultTarget)}
+                  value={weeklyGoalValue(metric.key)}
                   onChange={(e) =>
                     setWeeklyGoals((cur) => ({
                       ...cur,

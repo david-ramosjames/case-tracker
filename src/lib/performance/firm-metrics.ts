@@ -9,8 +9,8 @@ export const FIRM_WEEKLY_METRICS = [
   { key: "mediation", label: "MEDIATIONS", defaultTarget: 4 },
   { key: "hearing", label: "HEARINGS/TRIAL", defaultTarget: 4 },
   { key: "disengagement", label: "DISENGAGE", defaultTarget: 0 },
-  { key: "settlement", label: "SETTLEMENTS", defaultTarget: 4 },
-  { key: "disbursement", label: "DISBURSEMENTS", defaultTarget: 4 },
+  { key: "settlement", label: "SETTLEMENTS", defaultTarget: 6 },
+  { key: "disbursement", label: "DISBURSEMENTS", defaultTarget: 6 },
   { key: "new_case", label: "NEW CASES", defaultTarget: 10 },
 ] as const;
 
@@ -43,7 +43,15 @@ export const FIRM_METRIC_GROUPS = [
   },
 ];
 
-export function defaultFirmWeeklyTarget(metricKey: string): number {
+// The week ending January 3 still belongs to its December reporting Monday.
+export const FIRM_CLOSING_GOALS_START = "2027-01-04";
+
+export function isClosingMetric(key: string): key is "settlement" | "disbursement" {
+  return key === "settlement" || key === "disbursement";
+}
+
+export function defaultFirmWeeklyTarget(metricKey: string, weekStart?: string): number {
+  if (weekStart && weekStart < FIRM_CLOSING_GOALS_START && isClosingMetric(metricKey)) return 4;
   return FIRM_WEEKLY_METRICS.find((m) => m.key === metricKey)?.defaultTarget ?? 0;
 }
 

@@ -1,5 +1,5 @@
 import { DEFAULT_ATTORNEY_TARGETS, DEFAULT_PARALEGAL_TARGETS } from "@/lib/performance/scoring";
-import { defaultFirmWeeklyTarget } from "@/lib/performance/firm-metrics";
+import { defaultFirmWeeklyTarget, FIRM_CLOSING_GOALS_START, isClosingMetric } from "@/lib/performance/firm-metrics";
 import { type PerformanceTarget } from "@/lib/performance/types";
 
 function coversDate(target: PerformanceTarget, onDate: string) {
@@ -29,6 +29,11 @@ export function resolveTargetValue(input: {
     ? matches.find((t) => t.scope === "role" && t.scopeRole === input.role)
     : undefined;
   if (roleHit) return roleHit.targetValue;
+  // Saving the firm's weekly goals must not raise an attorney's closing targets.
+  if (grain === "week" && input.role === "attorney" &&
+      input.onDate >= FIRM_CLOSING_GOALS_START && isClosingMetric(input.metricKey)) {
+    return DEFAULT_ATTORNEY_TARGETS[input.metricKey];
+  }
   const firmHit = matches.find((t) => t.scope === "firm");
   if (firmHit) return firmHit.targetValue;
 
@@ -43,7 +48,7 @@ export function resolveTargetValue(input: {
         return DEFAULT_ATTORNEY_TARGETS[input.metricKey as keyof typeof DEFAULT_ATTORNEY_TARGETS];
       }
     }
-    const firmDefault = defaultFirmWeeklyTarget(input.metricKey);
+    const firmDefault = defaultFirmWeeklyTarget(input.metricKey, input.onDate);
     if (firmDefault > 0) return firmDefault;
   }
   return 0;
