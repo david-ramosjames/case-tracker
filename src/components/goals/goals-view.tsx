@@ -1,10 +1,11 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AchievementCard, QuarterlyGoalChart } from "@/components/goals/goal-achievement-summary";
+import { CommissionYearSwitcher } from "@/components/goals/commission-year-switcher";
 import { QuarterPerformanceTables } from "@/components/goals/quarter-performance-tables";
 import { PersonSwitcher } from "@/components/performance/person-switcher";
 import { PERSON_SWITCHER_ALL } from "@/lib/performance/person-switcher-all";
-import { type ViewerContext } from "@/lib/auth/access";
+import { getAttorneyCommissionStartMonth, type ViewerContext } from "@/lib/auth/access";
 import {
   getAttorneyCommissionQuarterRows,
   getAttorneyGoalProgress,
@@ -14,8 +15,15 @@ import {
 import {
   formatCommissionYearPeriod,
   getCommissionYearStartMonthLabel,
+  getCurrentCommissionYear,
 } from "@/lib/commission-year";
 import { getCurrentFirmOutperformGoal, isFirmOutperformGoal, partitionGoals } from "@/lib/firm-goals";
+import { goalsAttorneyFilterPeople } from "@/lib/goals-attorney-filter";
+import {
+  goalsCommissionYearOptions,
+  goalsCommissionYearsWithGoals,
+  resolveGoalsCommissionYear,
+} from "@/lib/goals-commission-year";
 import { type AppUser, type AttorneyGoal, type CaseRecord } from "@/lib/types";
 import { formatCurrency, percent } from "@/lib/utils";
 
@@ -25,12 +33,14 @@ export function GoalsView({
   users,
   viewer,
   person,
+  year,
 }: {
   records: CaseRecord[];
   goals: AttorneyGoal[];
   users: AppUser[];
   viewer: ViewerContext;
   person?: string;
+  year?: string;
 }) {
   const attorneyUsers = users.filter((user) => user.role === "attorney");
   const visibleAttorneyIds =
@@ -71,28 +81,77 @@ export function GoalsView({
   const firmGoalYear = firmOutperformGoal?.year ?? scopedGoals[0]?.year;
   const attorneysWithGoals = scopedProgress
     .map((item) => users.find((user) => user.id === item.goal.attorneyId))
-    .filter((user): user is AppUser => Boolean(user))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  const canFilterPeople = !viewer.isAttorney && attorneysWithGoals.length > 1;
+    .filter((user): user is AppUser => Boolean(user));
+  const filterAttorneys = goalsAttorneyFilterPeople(
+    users,
+    attorneysWithGoals.map((attorney) => attorney.id),
+  );
+  const canFilterPeople = !viewer.isAttorney && filterAttorneys.length > 1;
   const viewingAll = canFilterPeople && person === PERSON_SWITCHER_ALL;
   const selectedAttorney =
-    attorneysWithGoals.find((attorney) => attorney.id === person) ?? attorneysWithGoals[0] ?? null;
-  const visibleProgress =
-    canFilterPeople && !viewingAll && selectedAttorney
-      ? scopedProgress.filter((item) => item.goal.attorneyId === selectedAttorney.id)
-      : scopedProgress;
+    filterAttorneys.find((attorney) => attorney.id === person) ?? filterAttorneys[0] ?? null;
+  const focusAttorney =
+    viewer.isAttorney && viewer.contactId
+      ? (users.find((user) => user.id === viewer.contactId) ?? null)
+      : viewingAll
+        ? null
+        : selectedAttorney;
+  const focusCurrentYear = focusAttorney
+    ? getCurrentCommissionYear(getAttorneyCommissionStartMonth(attorneyGoals, focusAttorney.id))
+    : null;
+  const focusYearsWithGoals = focusAttorney ? goalsCommissionYearsWithGoals(attorneyGoals, focusAttorney.id) : [];
+  const focusYearOptions =
+    focusAttorney && focusCurrentYear != null
+      ? goalsCommissionYearOptions(attorneyGoals, focusAttorney.id, focusCurrentYear)
+      : [];
+  const selectedYear =
+    focusAttorney && focusCurrentYear != null
+      ? resolveGoalsCommissionYear({
+          requestedYear: year,
+          yearsWithGoals: focusYearsWithGoals,
+          currentYear: focusCurrentYear,
+        })
+      : null;
+  const visibleProgress = focusAttorney && selectedYear != null
+    ? progress.filter((item) => item.goal.attorneyId === focusAttorney.id && item.goal.year === selectedYear)
+    : scopedProgress;
+  const selectedAttorneyMissingGoal = focusAttorney != null && selectedYear != null && visibleProgress.length === 0;
+  const yearLabels = Object.fromEntries(
+    focusYearOptions.map((optionYear) => {
+      const goal = attorneyGoals.find(
+        (item) => item.attorneyId === focusAttorney?.id && item.year === optionYear,
+      );
+      const period = goal
+        ? formatCommissionYearPeriod(goal.year, goal.commissionYearStartMonth, goal.commissionMonthCount)
+        : null;
+      const current = optionYear === focusCurrentYear ? " · current" : "";
+      return [optionYear, period ? `${optionYear} · ${period}${current}` : `${optionYear} commission year${current}`];
+    }),
+  );
 
   return (
     <div className="space-y-10">
-      {canFilterPeople ? (
-        <PersonSwitcher
-          people={attorneysWithGoals}
-          selectedId={selectedAttorney?.id ?? null}
-          basePath="/goals"
-          label="Attorney"
-          includeAll
-          allSelected={viewingAll}
-        />
+      {canFilterPeople || focusAttorney ? (
+        <div className="flex flex-wrap items-center gap-4">
+          {canFilterPeople ? (
+            <PersonSwitcher
+              people={filterAttorneys}
+              selectedId={selectedAttorney?.id ?? null}
+              basePath="/goals"
+              label="Attorney"
+              includeAll
+              allSelected={viewingAll}
+            />
+          ) : null}
+          {focusAttorney && selectedYear != null ? (
+            <CommissionYearSwitcher
+              years={focusYearOptions}
+              selectedYear={selectedYear}
+              personId={canFilterPeople ? focusAttorney.id : null}
+              labels={yearLabels}
+            />
+          ) : null}
+        </div>
       ) : null}
       {showFirmCombined ? (
         <section className="space-y-4">
@@ -135,7 +194,7 @@ export function GoalsView({
         </section>
       ) : null}
 
-      {scopedProgress.length === 0 ? (
+      {scopedProgress.length === 0 && !focusAttorney ? (
         <Card>
           <CardHeader>
             <CardTitle>{viewer.isAttorney ? "No goals set for you yet" : "No attorney goals for the current commission year"}</CardTitle>
@@ -143,6 +202,19 @@ export function GoalsView({
               {viewer.isAttorney
                 ? "Ask an admin to add your fee goals in Settings → Attorney goals. Until then, this page stays empty so you do not see another attorney’s targets."
                 : "Add goals in Settings → Attorney goals for each attorney’s current commission year."}
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      ) : null}
+
+      {selectedAttorneyMissingGoal ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              No {selectedYear} commission-year goal for {focusAttorney?.name}
+            </CardTitle>
+            <CardDescription>
+              Add {focusAttorney?.name}’s {selectedYear} commission-year goals in Settings → Attorney goals.
             </CardDescription>
           </CardHeader>
         </Card>
