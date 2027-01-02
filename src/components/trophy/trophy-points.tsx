@@ -136,7 +136,7 @@ export function TrophyPoints() {
         <p>Points post as you reach personal goals. Replays and shared firm trophies earn no points.</p>
       </header>
       {closings ? <p className="tr-points-periods">
-        Your targets match the firm’s. Every completed disbursement counts. Five-star reviews count only when dated after settlement, regardless of who handled the case.
+        Every completed firm disbursement counts toward your personal goals. Five-star reviews count only when dated after settlement, regardless of who handled the case.
       </p> : <><div className="tr-points-tiers">
         {tiers.map(({ tier, label, art, example }) => (
           <section className="tr-points-tier" key={tier}>

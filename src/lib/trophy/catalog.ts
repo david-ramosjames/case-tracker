@@ -130,6 +130,12 @@ export const FIRM_DISCOVERY_MONTH = "firm-month-discovery_responses";
 const revisedMonth = "2026-12-01";
 
 export function periodThresholds(def: Definition, start: string, open = false) {
+  // Reporting weeks belong to their Monday. The Dec 28 week stays on 4
+  // through Monday review, even while the first January week is live.
+  if (def.roles.includes("firm") && (def.metric === "settlement" || def.metric === "disbursement")) {
+    if (def.kind === "streak" && start < "2027-01-04") return [4];
+    if (def.kind === "award" && start < "2027-01-01") return [20];
+  }
   // A refresh replays the entire collection. Keep closed months on their original goals.
   if (!open && start < revisedMonth) {
     if (def.id === ATTORNEY_SCHEDULED_MONTH) return [15, 30];
@@ -225,14 +231,14 @@ const baseCatalog: Definition[] = [
   award(assistant, "signed", [20, 30]),
 
   streak(firm, "lit_completed_combined", 13),
-  streak(firm, "settlement", 4),
-  streak(firm, "disbursement", 4),
+  streak(firm, "settlement", 5),
+  streak(firm, "disbursement", 5),
   streak(firm, "reviews", 1),
   streak(firm, "fees", "goal", "Above the fee goal"),
   award(firm, "signed", [40, 50]),
   award(firm, "lit_completed_combined", [50]),
-  award(firm, "settlement", [20]),
-  award(firm, "disbursement", [20]),
+  award(firm, "settlement", [25]),
+  award(firm, "disbursement", [25]),
   award(firm, "lawsuit_filed", [25]),
   award(firm, "demand_sent", [25]),
   award(firm, "discovery_responses", [40]),
@@ -246,11 +252,14 @@ const baseCatalog: Definition[] = [
   record(firm, "disbursement"),
 ];
 
-// The closing assistant earns personal points on exactly these two firm goals.
-// Share periods and thresholds with the firm while keeping claims and records separate.
-const closingAwards: Definition[] = baseCatalog
-  .filter(def => def.roles.includes("firm") && (def.metric === "disbursement" || def.metric === "reviews"))
-  .map(def => ({ ...def, id: def.id.replace(/^firm-/, "legal_assistant-"), roles: ["legal_assistant"], closingOnly: true }));
+// The closing assistant uses firm-wide activity but keeps personal goals and claim IDs.
+const closingAwards: Definition[] = [
+  streak(["legal_assistant"], "disbursement", 4),
+  streak(["legal_assistant"], "reviews", 1),
+  award(["legal_assistant"], "disbursement", [20]),
+  award(["legal_assistant"], "reviews", [5, 10], "Five-star reviews", "week"),
+  record(["legal_assistant"], "disbursement"),
+].map(def => ({ ...def, closingOnly: true }));
 
 export const CATALOG = [...baseCatalog, ...closingAwards];
 

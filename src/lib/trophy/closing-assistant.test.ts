@@ -16,17 +16,20 @@ const staff = [
 ];
 const people = trophyPeopleFromUsers(staff);
 
-it("gives only the designated assistant the two firm goals, even with Intake access or signing credit", () => {
+it("keeps the designated assistant's personal goals independent of the firm, even with signing credit", () => {
   assert.equal(disbursementAssistantId(staff, people, first), "a");
   assert.equal(disbursementAssistantId(staff, people, "2026-12-14"), undefined);
   assert.equal(disbursementAssistantId([...staff, { ...staff[0], id: "c" }], people, first), undefined);
   const personal = definitionsFor(["legal_assistant", "intake"], true, true);
-  const firm = definitionsFor(["firm"]).filter(d => d.metric === "disbursement" || d.metric === "reviews");
   assert.equal(personal.length, 5);
   assert.ok(personal.every(d => d.closingOnly && !d.roles.includes("firm") && !d.compareRole));
-  const goals = (items: typeof firm) => items.map(({ metric, kind, rule, period, thresholds }) =>
-    ({ metric, kind, rule, period, thresholds }));
-  assert.deepEqual(goals(personal), goals(firm));
+  assert.deepEqual(personal.map(d => [d.id, d.thresholds]), [
+    ["legal_assistant-run-disbursement", [4]],
+    ["legal_assistant-run-reviews", [1]],
+    ["legal_assistant-month-disbursement", [20]],
+    ["legal_assistant-week-reviews", [5, 10]],
+    ["legal_assistant-best-disbursement", undefined],
+  ]);
   assert.ok(definitionsFor(["legal_assistant"]).every(d => !d.closingOnly));
   const wall = trophyFixture("closings");
   assert.deepEqual(wall.person.roles, ["paralegal"]);
@@ -76,6 +79,19 @@ function snapshot(start: string, reviews: number, disbursement: number): Frame {
     },
   };
 }
+
+it("still credits Ana at 4 weekly and 20 monthly when the new firm goals have not been met", () => {
+  const clock = trophyClock(new Date("2027-01-18T14:00:00-06:00"));
+  const live = snapshot(clock.current, 0, 4);
+  live.stage = "current";
+  const room = compileProgress([snapshot("2027-01-04", 0, 8), snapshot(clock.prior, 0, 8), live], clock, first);
+  const firm = room.firm.firm.filter(s => s.def.metric === "disbursement" && s.def.kind !== "record");
+  assert.deepEqual(firm.map(s => [s.current, s.target, s.met]), [[4, 5, false], [20, 25, false]]);
+  assert.deepEqual(room.credits.filter(c => c.owner_key === "a" && c.week_start === clock.current)
+    .map(c => [c.achievement, c.points]), [
+      ["legal_assistant-run-disbursement", 100], ["legal_assistant-month-disbursement", 500],
+    ]);
+});
 
 it("picks up late settlement dates at close and keeps those decisions until the review is corrected or removed", () => {
   const frame = snapshot(first, 0, 4);

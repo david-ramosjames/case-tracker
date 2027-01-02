@@ -93,6 +93,38 @@ describe("one sticker per achievement", () => {
     assert.deepEqual(find("paralegal", "streak", "discovery_responses").thresholds, [2]);
   });
 
+  it("uses 5 weekly and 25 monthly for firm closings from January without changing December or attorneys", () => {
+    for (const metric of ["settlement", "disbursement"] as const) {
+      const streak = find("firm", "streak", metric);
+      const award = find("firm", "award", metric);
+      const previous = { start: "2026-12-28", value: 4, open: true, live: true };
+      const current = { start: "2027-01-04", value: 4.5, open: true, live: true, goal: 6 };
+      assert.equal(evaluate(streak, [previous]).target, 4);
+      assert.match(evaluate(streak, [previous]).criteria, /Reach 4\+/);
+      const pending = evaluate(streak, [previous, current]);
+      assert.equal(pending.met, false);
+      assert.equal(pending.remaining, 0.5);
+      assert.match(pending.criteria, /Reach 5\+/);
+      assert.equal(pending.run, 1);
+      const earned = evaluate(streak, [previous, { ...current, value: 5 }]);
+      assert.equal(earned.run, 2);
+      assert.deepEqual(earned.history.map(w => w.target), [5, 4]);
+      assert.equal(evaluate(streak, [previous, { ...current, open: false }]).run, 0);
+
+      const december = { start: "2026-12-01", value: 20, open: true };
+      const january = { start: "2027-01-01", value: 24.5, open: true };
+      assert.equal(evaluate(award, [december]).progress, "20 of 20 this month");
+      const locked = evaluate(award, [december, january]);
+      assert.equal(locked.target, 25);
+      assert.match(locked.criteria, /Reach 25\+/);
+      assert.deepEqual(locked.history.map(w => w.milestone), [20]);
+      const result = evaluate(award, [{ ...december, open: false }, { ...january, value: 25 }]);
+      assert.deepEqual(result.history.map(w => w.milestone), [25, 20]);
+      assert.deepEqual(find("attorney", "streak", metric).thresholds, [1]);
+      assert.deepEqual(find("attorney", "award", metric).thresholds, [5, 10]);
+    }
+  });
+
   it("counts only the named exceptional weeks", () => {
     for (const [role, metric, low, high] of [
       ["attorney", "lit_completed_combined", 3, 5], ["intake", "signed", 5, 10],

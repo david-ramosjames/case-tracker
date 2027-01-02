@@ -188,10 +188,13 @@ function openProgress(sticker: Sticker, fact?: Fact) {
 export function evaluate(def: Definition, input: Fact[], comparison: Fact[] = []): Sticker {
   const facts = [...new Map(input.map((fact) => [fact.start, fact])).values()]
     .sort((a, b) => a.start.localeCompare(b.start));
-  const sticker: Sticker = {
-    def, criteria: criteria(def), history: [], roleHistory: [], progress: "",
-  };
   const last = facts.at(-1);
+  // Keep the shelf, drawer and progress bar on the open period's actual goals.
+  const targets = last?.open ? periodThresholds(def, last.start, true) : def.thresholds;
+  const displayDef = targets === def.thresholds ? def : { ...def, thresholds: targets };
+  const sticker: Sticker = {
+    def: displayDef, criteria: criteria(displayDef), history: [], roleHistory: [], progress: "",
+  };
   if (def.kind === "record") {
     sticker.history = recordHistory(facts);
     sticker.roleHistory = recordHistory(comparison);

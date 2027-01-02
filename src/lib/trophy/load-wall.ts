@@ -1,6 +1,6 @@
 import type { SessionUser } from "@/lib/auth/types";
 import { canBrowseTrophyRooms, trophyOwnerId } from "./access";
-import { ATTORNEY_SCHEDULED_MONTH, FIRM_DISCOVERY_MONTH, HISTORY_START, METRICS } from "./catalog";
+import { ATTORNEY_SCHEDULED_MONTH, CATALOG, HISTORY_START, METRICS, periodThresholds } from "./catalog";
 import { trophyClock } from "./clock";
 import { pages } from "./paging";
 import { trophyDb } from "./repository";
@@ -71,9 +71,13 @@ export async function loadTrophyWall(input: { sessionUser: SessionUser; personId
     item.def.id === "legal_assistant-run-disbursement" && !item.def.closingOnly);
   const oldSchedulingGoals = account?.personal.some(item =>
     item.def.id === ATTORNEY_SCHEDULED_MONTH && item.def.thresholds?.[0] === 15);
-  const oldDiscoveryGoal = firm.firm.some(item =>
-    item.def.id === FIRM_DISCOVERY_MONTH && item.def.thresholds?.[0] === 50);
-  if (oldDiscoveryGoal || oldSchedulingGoals || oldClosingShelf || !firm.individualRecords || firm.historySince < HISTORY_START) {
+  const oldFirmGoals = firm.firm.some(({ def, periodStart }) => {
+    const current = CATALOG.find(entry => entry.id === def.id);
+    if (!current?.thresholds) return false;
+    const targets = periodThresholds(current, periodStart ?? firm.currentWeek, true);
+    return targets?.length !== def.thresholds?.length || targets?.some((target, i) => target !== def.thresholds?.[i]);
+  });
+  if (oldFirmGoals || oldSchedulingGoals || oldClosingShelf || !firm.individualRecords || firm.historySince < HISTORY_START) {
     const rows = await pages((from, to) => db.from("trophy_weekly_snapshots").select("snapshot")
       .gte("week_start", HISTORY_START).lte("week_start", firm.currentWeek).order("week_start").range(from, to));
     const compiled = compileProgress(rows.map(row => row.snapshot as Frame), trophyClock(new Date(shared.refreshed_at)));
