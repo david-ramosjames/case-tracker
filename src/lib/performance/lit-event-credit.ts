@@ -14,11 +14,23 @@ export function isLitAttendanceType(type: string | null | undefined): type is Pe
   return LIT_ATTENDANCE_TYPES.includes(type as PerformanceDeliverableType);
 }
 
-/** Single-name attorneys whose DocketFlow titles use initials the name itself does not produce. */
+/** DocketFlow titles use initials the stored name itself does not produce. */
 const TITLE_INITIAL_OVERRIDES: Record<string, string[]> = {
   erin: ["EH"],
-  mike: ["MT", "MR"],
+  "erin hamilton": ["EH"],
+  mike: ["MT"],
+  matt: ["MR"],
+  "matt ray": ["MR"],
 };
+
+function titleInitialOverrides(name: string) {
+  const key = name.trim().toLowerCase();
+  const first = key.split(/\s+/)[0] ?? "";
+  return [
+    ...(TITLE_INITIAL_OVERRIDES[key] ?? []),
+    ...(first && first !== key ? TITLE_INITIAL_OVERRIDES[first] ?? [] : []),
+  ];
+}
 
 export function attorneyHasLeftFirm(user: Pick<AppUser, "listed" | "role" | "roles">) {
   return user.listed === false && hasContactRole(user, "attorney");
@@ -49,7 +61,7 @@ export function currentAttorneyIdsByTitleInitials(
     if (!hasContactRole(user, "attorney") || user.listed === false) continue;
     const initials = [
       ...nameTitleInitials(user.name),
-      ...(TITLE_INITIAL_OVERRIDES[user.name.trim().toLowerCase()] ?? []),
+      ...titleInitialOverrides(user.name),
     ];
     for (const initial of new Set(initials)) {
       const list = owners.get(initial) ?? [];
@@ -71,7 +83,7 @@ export function departedAttorneyInitials(
   for (const user of users) {
     if (!attorneyHasLeftFirm(user)) continue;
     for (const initial of nameTitleInitials(user.name)) initials.add(initial);
-    for (const initial of TITLE_INITIAL_OVERRIDES[user.name.trim().toLowerCase()] ?? []) initials.add(initial);
+    for (const initial of titleInitialOverrides(user.name)) initials.add(initial);
   }
   return initials;
 }

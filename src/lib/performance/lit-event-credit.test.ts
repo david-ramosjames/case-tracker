@@ -56,6 +56,28 @@ describe("lit event credit", () => {
     assert.equal(covering("Plaintiff's Deposition Via Zoom - EH", ["ryan", "erin"]), "erin");
   });
 
+  it("credits full attorney names from EH and MT titles", () => {
+    const fullNameUsers = [
+      attorney({ id: "erin", name: "Erin Hamilton" }),
+      attorney({ id: "ryan", name: "Ryan Toomey" }),
+      attorney({ id: "mike", name: "Michael Tucker" }),
+      attorney({ id: "matt", name: "Matt", listed: false }),
+      attorney({ id: "travis", name: "Travis Witherspoon", listed: false }),
+    ];
+    const credit = (title: string) =>
+      coveringAttorneyForLitEvent({
+        assignedAttorneyId: "travis",
+        departedAttorneyIds: departedAttorneyIds(fullNameUsers),
+        departedInitials: departedAttorneyInitials(fullNameUsers),
+        currentAttorneyIdsByInitials: currentAttorneyIdsByTitleInitials(fullNameUsers),
+        currentAttorneyIds: new Set(["erin", "ryan", "mike"]),
+        event: { title, extraInternalContactIds: [] },
+      });
+    assert.equal(credit("Plaintiff's Deposition Via Zoom - EH"), "erin");
+    assert.equal(credit("Hearing - MT"), "mike");
+    assert.equal(credit("Trial - MR"), "travis");
+  });
+
   it("leaves credit with the departed attorney while the title still says TW", () => {
     assert.equal(covering("D's Huerta's Deposition - TW", ["ryan"]), "travis");
   });

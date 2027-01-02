@@ -170,6 +170,21 @@ function isNaCell(value: unknown): boolean {
   return /^n\/?a$/i.test(text);
 }
 
+const FIRST_NAME_ALIASES: Record<string, string[]> = {
+  MIKE: ["MICHAEL"],
+  MICHAEL: ["MIKE"],
+};
+
+function firstNameTokens(name: string) {
+  const first = name.split(/\s+/)[0]?.toUpperCase() ?? "";
+  return new Set([first, ...(FIRST_NAME_ALIASES[first] ?? [])].filter(Boolean));
+}
+
+function tokenMatchesFirstName(token: string, name: string) {
+  const aliases = firstNameTokens(name);
+  return aliases.has(token) || [...aliases].some((first) => first.startsWith(token));
+}
+
 function classifySoloRole(
   token: string,
   contacts: Array<{ id: string; name: string; role?: string | null }>,
@@ -177,9 +192,8 @@ function classifySoloRole(
 ): "paralegal" | "attorney" {
   const t = token.trim().toUpperCase();
   const matched = contacts.find((c) => {
-    const first = c.name.split(/\s+/)[0]?.toUpperCase() ?? "";
     const upper = c.name.toUpperCase();
-    return first === t || upper === t || upper.startsWith(`${t} `);
+    return firstNameTokens(c.name).has(t) || upper === t || upper.startsWith(`${t} `);
   });
   const matchedRoles = [
     ...(((matched as { roles?: string[] | null } | undefined)?.roles ?? []) as string[]),
@@ -242,7 +256,7 @@ export function matchContactId(
     first: c.name.split(/\s+/)[0]?.toUpperCase() ?? "",
   }));
 
-  const exactFirst = normalized.filter((c) => c.first === t);
+  const exactFirst = normalized.filter((c) => firstNameTokens(c.name).has(t));
   if (exactFirst.length === 1) return exactFirst[0].id;
   if (exactFirst.length > 1) {
     // Prefer exact full-name start when ambiguous
@@ -250,7 +264,7 @@ export function matchContactId(
     return (full ?? exactFirst[0]).id;
   }
 
-  const starts = normalized.filter((c) => c.upper.startsWith(t) || c.first.startsWith(t));
+  const starts = normalized.filter((c) => c.upper.startsWith(t) || tokenMatchesFirstName(t, c.name));
   if (starts.length === 1) return starts[0].id;
 
   const includes = normalized.filter((c) => c.upper.includes(t));

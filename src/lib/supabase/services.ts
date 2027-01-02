@@ -4543,6 +4543,17 @@ function slug(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
+function canonicalAttorneyName(value: string) {
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "mike" || normalized === "michael" || normalized === "mike tucker" || normalized === "michael tucker") {
+    return "michael tucker";
+  }
+  if (normalized === "erin" || normalized === "erin hamilton") return "erin hamilton";
+  return normalized;
+}
+
 function namesMatch(a: string, b: string) {
-  return a.toLowerCase() === b.toLowerCase() || a.toLowerCase().includes(b.toLowerCase()) || b.toLowerCase().includes(a.toLowerCase());
+  const left = canonicalAttorneyName(a);
+  const right = canonicalAttorneyName(b);
+  return left === right || left.includes(right) || right.includes(left);
 }

@@ -38,6 +38,10 @@ describe("weekly check import helpers", () => {
     assert.equal(matchContactId("ADRIAN", contacts), "1");
     assert.equal(matchContactId("JESUS", contacts), "2");
     assert.equal(matchContactId("VALERIA", contacts), "3");
+    assert.equal(
+      matchContactId("MIKE", [...contacts, { id: "4", name: "Michael Tucker" }]),
+      "4",
+    );
     assert.equal(matchContactId("TBD", contacts), null);
     // Past Individual names (Eric, Katie, etc.) stay unmatched → stored as seat labels.
     assert.equal(matchContactId("ERIC", contacts), null);
