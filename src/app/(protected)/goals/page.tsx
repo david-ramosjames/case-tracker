@@ -7,10 +7,16 @@ import { loadViewerCaseBundle } from "@/lib/data/viewer-data";
 
 export const dynamic = "force-dynamic";
 
-export default async function GoalsPage() {
+export default async function GoalsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ person?: string | string[] }>;
+}) {
   const sessionUser = await requireSessionUser();
   if (!canViewOutputAndGoals(sessionUser.role)) redirect("/cases");
 
+  const params = searchParams ? await searchParams : {};
+  const person = Array.isArray(params.person) ? params.person[0] : params.person;
   const { records, goals, users, viewer } = await loadViewerCaseBundle();
 
   return (
@@ -24,7 +30,7 @@ export default async function GoalsPage() {
             : "Compare annual goals, quarterly target/plan/actual, settled fees, disbursed fees, and forecasted fees with pace indicators."
         }
       />
-      <GoalsView records={records} goals={goals} users={users} viewer={viewer} />
+      <GoalsView records={records} goals={goals} users={users} viewer={viewer} person={person} />
     </>
   );
 }

@@ -2,6 +2,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AchievementCard, QuarterlyGoalChart } from "@/components/goals/goal-achievement-summary";
 import { QuarterPerformanceTables } from "@/components/goals/quarter-performance-tables";
+import { PersonSwitcher } from "@/components/performance/person-switcher";
+import { PERSON_SWITCHER_ALL } from "@/lib/performance/person-switcher-all";
 import { type ViewerContext } from "@/lib/auth/access";
 import {
   getAttorneyCommissionQuarterRows,
@@ -22,11 +24,13 @@ export function GoalsView({
   goals,
   users,
   viewer,
+  person,
 }: {
   records: CaseRecord[];
   goals: AttorneyGoal[];
   users: AppUser[];
   viewer: ViewerContext;
+  person?: string;
 }) {
   const attorneyUsers = users.filter((user) => user.role === "attorney");
   const visibleAttorneyIds =
@@ -65,9 +69,31 @@ export function GoalsView({
     firmTotals.annualRjlFeesGoal > 0 ? (firmTotals.disbursedFees / firmTotals.annualRjlFeesGoal) * 100 : 0;
   const firmPace = firmGrossProgress >= firmTotals.yearElapsed ? "ahead" : "behind";
   const firmGoalYear = firmOutperformGoal?.year ?? scopedGoals[0]?.year;
+  const attorneysWithGoals = scopedProgress
+    .map((item) => users.find((user) => user.id === item.goal.attorneyId))
+    .filter((user): user is AppUser => Boolean(user))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const canFilterPeople = !viewer.isAttorney && attorneysWithGoals.length > 1;
+  const viewingAll = canFilterPeople && person === PERSON_SWITCHER_ALL;
+  const selectedAttorney =
+    attorneysWithGoals.find((attorney) => attorney.id === person) ?? attorneysWithGoals[0] ?? null;
+  const visibleProgress =
+    canFilterPeople && !viewingAll && selectedAttorney
+      ? scopedProgress.filter((item) => item.goal.attorneyId === selectedAttorney.id)
+      : scopedProgress;
 
   return (
     <div className="space-y-10">
+      {canFilterPeople ? (
+        <PersonSwitcher
+          people={attorneysWithGoals}
+          selectedId={selectedAttorney?.id ?? null}
+          basePath="/goals"
+          label="Attorney"
+          includeAll
+          allSelected={viewingAll}
+        />
+      ) : null}
       {showFirmCombined ? (
         <section className="space-y-4">
           <Card>
@@ -122,7 +148,7 @@ export function GoalsView({
         </Card>
       ) : null}
 
-      {scopedProgress.map((item) => {
+      {visibleProgress.map((item) => {
         if (isFirmOutperformGoal(item.goal)) return null;
         const attorney = users.find((user) => user.id === item.goal.attorneyId);
         const attorneyRecords = scopedRecords.filter((record) => record.shared.attorneyId === item.goal.attorneyId);
